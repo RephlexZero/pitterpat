@@ -597,9 +597,9 @@ impl Pet {
         } else {
             self.running_pose().lerp(&self.resting_pose(), w)
         };
-        for i in 0..2 {
-            pose.ears[i].x += self.ears[0].at.clamp(-1.1, 0.6);
-            pose.ears[i].y += self.ears[1].at.clamp(-0.4, 0.4);
+        for ear in &mut pose.ears {
+            ear.x += self.ears[0].at.clamp(-1.1, 0.6);
+            ear.y += self.ears[1].at.clamp(-0.4, 0.4);
         }
         for (i, t) in pose.tail.iter_mut().enumerate() {
             t.x += self.tail[0].at.clamp(-0.5, 0.5) * 0.4;

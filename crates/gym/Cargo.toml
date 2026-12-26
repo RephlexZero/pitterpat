@@ -6,3 +6,6 @@ license.workspace = true
 
 [dependencies]
 pitterpat-core.workspace = true
+
+[lints]
+workspace = true
