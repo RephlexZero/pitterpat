@@ -1,0 +1,604 @@
+use crate::contour::{Contour, Reach};
+use crate::model::{LayerKind, Mesh, Model, Vertex};
+use crate::rig::{Eyes, Pose};
+use crate::species::{BONES, HEAD, rgb};
+use glam::{Affine3A, Vec2, Vec3, Vec3A, vec3};
+
+pub const PITCH: f32 = 0.52;
+const SS: usize = 2;
+const FAR: f32 = f32::MIN;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Outline {
+    None,
+    Ink,
+    #[default]
+    Sticker,
+}
+
+impl Outline {
+    pub const ALL: [Outline; 3] = [Outline::Sticker, Outline::Ink, Outline::None];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Outline::None => "bare",
+            Outline::Ink => "ink",
+            Outline::Sticker => "sticker",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Outline> {
+        Outline::ALL.into_iter().find(|o| o.id().eq_ignore_ascii_case(id.trim()))
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Glyph {
+    Heart,
+    Zed,
+    Note,
+    Bang,
+    Spark,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Sprite {
+    pub glyph: Glyph,
+    pub at: Vec2,
+    pub size: f32,
+    pub alpha: f32,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Shot {
+    pub scale: f32,
+    pub outline: Outline,
+    pub shadow: bool,
+    pub ghost: f32,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Canvas {
+    pub width: usize,
+    pub height: usize,
+    pub anchor: Vec2,
+    pub nudge: Vec2,
+    pub pixels: Vec<u32>,
+    colour: Vec<u32>,
+    depth: Vec<f32>,
+    margin: usize,
+    stride: usize,
+    contour: Contour,
+    across: Vec<(usize, f32)>,
+    verts: Vec<Projected>,
+    drawn: [usize; 4],
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Projected {
+    at: Vec3,
+    light: f32,
+}
+
+pub fn ground_to_screen(p: Vec3) -> Vec2 {
+    let (s, c) = PITCH.sin_cos();
+    Vec2::new(p.x, -(p.y * s + p.z * c))
+}
+
+pub fn screen_to_ground(p: Vec2) -> Vec2 {
+    Vec2::new(p.x, -p.y / PITCH.sin())
+}
+
+fn project(p: Vec3, scale: f32, anchor: Vec2) -> Vec3 {
+    let (s, c) = PITCH.sin_cos();
+    let xy = ground_to_screen(p) * scale + anchor;
+    vec3(xy.x, xy.y, -p.y * c + p.z * s)
+}
+
+impl Canvas {
+    pub fn for_scale(scale: f32) -> Canvas {
+        let mut c = Canvas::default();
+        c.fit(scale);
+        c
+    }
+
+    pub fn fit(&mut self, scale: f32) {
+        let width = (scale * 2.5).ceil() as usize;
+        let height = (scale * 2.35).ceil() as usize;
+        self.anchor = Vec2::new(width as f32 * 0.5, height as f32 * 0.74);
+        if (width, height) != (self.width, self.height) {
+            self.width = width;
+            self.height = height;
+            self.margin = ink_reach(scale) + SS;
+            self.stride = width * SS + self.margin * 2;
+            let area = self.stride * (height * SS + self.margin * 2);
+            self.pixels = vec![0; width * height];
+            self.colour = vec![0; area];
+            self.depth = vec![FAR; area];
+            self.drawn = [0, 0, width, height];
+        }
+    }
+
+    pub fn solid_bounds(&self) -> [usize; 4] {
+        let mut b = [self.width, self.height, 0, 0];
+        for (i, p) in self.pixels.iter().enumerate() {
+            if p >> 24 > 96 {
+                let (x, y) = (i % self.width, i / self.width);
+                b = [b[0].min(x), b[1].min(y), b[2].max(x + 1), b[3].max(y + 1)];
+            }
+        }
+        b
+    }
+
+    fn spot(&self, x: usize, y: usize) -> usize {
+        (y + self.margin) * self.stride + self.margin + x
+    }
+
+    pub fn bounds(&self) -> [usize; 4] {
+        self.drawn
+    }
+
+    pub fn draw(&mut self, model: &Model, pose: &Pose, shot: &Shot) {
+        self.fit(shot.scale);
+        let [x0, y0, x1, y1] = self.drawn;
+        for y in y0 * SS..y1 * SS {
+            let row = self.spot(0, y);
+            self.colour[row + x0 * SS..row + x1 * SS].fill(0);
+            self.depth[row + x0 * SS..row + x1 * SS].fill(FAR);
+        }
+        for y in y0..y1 {
+            self.pixels[y * self.width + x0..y * self.width + x1].fill(0);
+        }
+        self.drawn = [self.width, self.height, 0, 0];
+        let bones = pose.bones(&model.blueprint);
+        let scale = shot.scale * SS as f32;
+        let anchor = (self.anchor + self.nudge) * SS as f32;
+        self.mesh(&model.body, &bones, scale, anchor, 0.0, &model.palette, |p| p);
+        for layer in &model.layers {
+            let open = pose.eye_open.clamp(0.0, 1.0);
+            let blink = open < 0.3;
+            let (show, stretch) = match layer.kind {
+                LayerKind::Eye => (pose.eyes == Eyes::Open && !blink, open),
+                LayerKind::EyeHappy => (pose.eyes == Eyes::Happy, 1.0),
+                LayerKind::EyeAsleep => {
+                    (pose.eyes == Eyes::Asleep || (pose.eyes == Eyes::Open && blink), 1.0)
+                }
+                LayerKind::Fixed => (true, 1.0),
+                LayerKind::Tongue => (pose.tongue > 0.05, pose.tongue),
+                LayerKind::Prop => (pose.prop > 0.05, pose.prop),
+                LayerKind::MouthOpen => (pose.mouth > 0.08, pose.mouth),
+            };
+            let facing = bones[HEAD].transform_vector3(layer.out).dot(VIEW);
+            let solid = matches!(layer.kind, LayerKind::Prop | LayerKind::Tongue);
+            if show && (solid || facing > -0.25) {
+                let (c, up) = (layer.centre, layer.up);
+                self.mesh(&layer.mesh, &bones, scale, anchor, 0.003, &[], |p| {
+                    if layer.kind == LayerKind::Prop {
+                        c + (p - c) * stretch.min(1.15)
+                    } else {
+                        p + up * (p - c).dot(up) * (stretch - 1.0)
+                    }
+                });
+            }
+        }
+        self.resolve(shot, pose);
+    }
+
+    pub fn sprite(&mut self, s: &Sprite, scale: f32) {
+        let r = s.size * scale;
+        let c = s.at * scale + self.anchor + self.nudge;
+        let pad = r * 1.35 + 1.5;
+        let x0 = (c.x - pad).max(0.0) as usize;
+        let y0 = (c.y - pad).max(0.0) as usize;
+        let x1 = ((c.x + pad).max(0.0) as usize + 1).min(self.width);
+        let y1 = ((c.y + pad).max(0.0) as usize + 1).min(self.height);
+        if x0 >= x1 || y0 >= y1 || r < 0.5 {
+            return;
+        }
+        self.drawn =
+            [self.drawn[0].min(x0), self.drawn[1].min(y0), self.drawn[2].max(x1), self.drawn[3].max(y1)];
+        let fill = match s.glyph {
+            Glyph::Heart => rgb(0xFF6B8B),
+            Glyph::Zed => rgb(0x9CC4FF),
+            Glyph::Note => rgb(0x8FD694),
+            Glyph::Bang => rgb(0xFFB347),
+            Glyph::Spark => rgb(0xFFE27A),
+        };
+        let ink = rgb(0x332438);
+        let edge = (INK_WIDTH * 1.3 * scale / r).max(1.0 / r);
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let p = (Vec2::new(x as f32 + 0.5, y as f32 + 0.5) - c) / r;
+                let d = glyph_distance(s.glyph, p);
+                let cover = |d: f32| (0.5 - d * r).clamp(0.0, 1.0);
+                let outer = cover(d - edge) * s.alpha.clamp(0.0, 1.0);
+                if outer <= 0.0 {
+                    continue;
+                }
+                let colour = ink.lerp(fill, cover(d)) * outer * 255.0;
+                let under = self.pixels[y * self.width + x];
+                let mut out = 0;
+                for (k, v) in [colour.x, colour.y, colour.z, outer * 255.0].into_iter().enumerate() {
+                    let u = ((under >> (k * 8)) & 255) as f32;
+                    out |= ((v + u * (1.0 - outer)).min(255.0) as u32) << (k * 8);
+                }
+                self.pixels[y * self.width + x] = out;
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn mesh(
+        &mut self,
+        mesh: &Mesh,
+        bones: &[Affine3A; BONES],
+        scale: f32,
+        anchor: Vec2,
+        bias: f32,
+        palette: &[Vec3],
+        shape: impl Fn(Vec3) -> Vec3,
+    ) {
+        let inks: Vec<[u32; 2]> = palette.iter().map(|c| tones(*c).map(pack)).collect();
+        let mut verts = std::mem::take(&mut self.verts);
+        verts.clear();
+        verts.extend(mesh.vertices.iter().map(|v| {
+            let local = Vec3A::from(shape(v.pos));
+            let mut p = Vec3A::ZERO;
+            let mut n = Vec3A::ZERO;
+            for i in 0..3 {
+                let w = v.weights[i];
+                if w > 0.01 {
+                    let m = &bones[v.bones[i] as usize];
+                    p += m.transform_point3a(local) * w;
+                    n += m.transform_vector3a(v.normal.into()) * w;
+                }
+            }
+            let mut at = project(p.into(), scale, anchor);
+            at.z += bias;
+            let normal = Vec3::from(n).normalize_or(Vec3::Z);
+            Projected { at, light: normal.dot(LIGHT) - (1.0 - v.ao) * 0.3 }
+        }));
+        let (mut lo, mut hi) = (Vec3::MAX, Vec3::MIN);
+        for v in &verts {
+            lo = lo.min(v.at);
+            hi = hi.max(v.at);
+        }
+        let ss = SS as f32;
+        let cap = |v: f32, max: usize| (v.max(0.0) as usize).min(max);
+        self.drawn = [
+            self.drawn[0].min(cap(lo.x / ss, self.width)),
+            self.drawn[1].min(cap(lo.y / ss, self.height)),
+            self.drawn[2].max(cap(hi.x / ss + 1.0, self.width)),
+            self.drawn[3].max(cap(hi.y / ss + 1.0, self.height)),
+        ];
+        for t in &mesh.triangles {
+            self.triangle(t.map(|i| verts[i as usize]), t.map(|i| &mesh.vertices[i as usize]), &inks);
+        }
+        self.verts = verts;
+    }
+
+    fn triangle(&mut self, [a, b, c]: [Projected; 3], paint: [&Vertex; 3], inks: &[[u32; 2]]) {
+        let (w, h) = ((self.width * SS) as i32, (self.height * SS) as i32);
+        let area = (b.at.x - a.at.x) * (c.at.y - a.at.y) - (b.at.y - a.at.y) * (c.at.x - a.at.x);
+        if area >= -1e-6 {
+            return;
+        }
+        let lo = a.at.min(b.at).min(c.at);
+        let hi = a.at.max(b.at).max(c.at);
+        let x0 = ((lo.x - 0.5).ceil() as i32).max(0);
+        let x1 = ((hi.x - 0.5).floor() as i32).min(w - 1);
+        let y0 = ((lo.y - 0.5).ceil() as i32).max(0);
+        let y1 = ((hi.y - 0.5).floor() as i32).min(h - 1);
+        if x0 > x1 || y0 > y1 {
+            return;
+        }
+        let tone = paint.map(|v| v.tone.main);
+        let single = tone[0] == tone[1] && tone[1] == tone[2];
+        let flat = pack(paint[0].colour);
+        let inv = area.recip();
+        let grad = |p: Vec3, q: Vec3| (-(q.y - p.y) * inv, (q.x - p.x) * inv);
+        let (ax, ay) = grad(b.at, c.at);
+        let (bx, by) = grad(c.at, a.at);
+        let origin = Vec2::new(x0 as f32 + 0.5, y0 as f32 + 0.5);
+        let start = |p: Vec3, gx: f32, gy: f32| (origin.x - p.x) * gx + (origin.y - p.y) * gy;
+        let mut wa_row = start(b.at, ax, ay);
+        let mut wb_row = start(c.at, bx, by);
+        for y in y0..=y1 {
+            let (mut wa, mut wb) = (wa_row, wb_row);
+            let row = self.spot(0, y as usize);
+            for x in x0..=x1 {
+                let wc = 1.0 - wa - wb;
+                if wa >= 0.0 && wb >= 0.0 && wc >= 0.0 {
+                    let z = a.at.z * wa + b.at.z * wb + c.at.z * wc;
+                    let i = row + x as usize;
+                    if z > self.depth[i] {
+                        self.depth[i] = z;
+                        self.colour[i] = if inks.is_empty() {
+                            flat
+                        } else {
+                            let light = a.light * wa + b.light * wb + c.light * wc;
+                            let tone = if single {
+                                tone[0]
+                            } else {
+                                let score = |t: u8| {
+                                    paint[0].tone.score(t) * wa
+                                        + paint[1].tone.score(t) * wb
+                                        + paint[2].tone.score(t) * wc
+                                };
+                                let best = if score(tone[1]) > score(tone[0]) { tone[1] } else { tone[0] };
+                                if score(tone[2]) > score(best) { tone[2] } else { best }
+                            };
+                            inks[usize::from(tone)][usize::from(light > SHADOW_EDGE)]
+                        };
+                    }
+                }
+                wa += ax;
+                wb += bx;
+            }
+            wa_row += ay;
+            wb_row += by;
+        }
+    }
+
+    fn resolve(&mut self, shot: &Shot, pose: &Pose) {
+        let ink = ink_reach(shot.scale);
+        let outer = if shot.outline == Outline::Sticker { halo_reach(ink) } else { ink };
+        let pad = outer / SS + 2;
+        let (sx, sy) = (
+            self.anchor.x + self.nudge.x + pose.position.x * shot.scale,
+            self.anchor.y + self.nudge.y - pose.position.y * shot.scale * PITCH.sin(),
+        );
+        let lift = (pose.position.z - 0.35).max(0.0);
+        let spread = shot.scale * (0.36 - lift * 0.12).max(0.16);
+        let tall = spread * PITCH.sin();
+        let dark = if shot.shadow { (0.20 - lift * 0.15).max(0.06) * 255.0 } else { 0.0 };
+        let grow = |lo: f32, hi: f32, a: usize, b: usize, max: usize| {
+            let lo = if shot.shadow { a.min((lo - 1.0).max(0.0) as usize) } else { a };
+            let hi = if shot.shadow { b.max((hi + 2.0).max(0.0) as usize) } else { b };
+            (lo.saturating_sub(pad), (hi + pad).min(max))
+        };
+        let (x0, x1) = grow(sx - spread, sx + spread, self.drawn[0], self.drawn[2], self.width);
+        let (y0, y1) = grow(sy - tall, sy + tall, self.drawn[1], self.drawn[3], self.height);
+        self.drawn = [x0, y0, x1, y1];
+        if x0 >= x1 || y0 >= y1 {
+            return;
+        }
+        let reach = Reach::new(ink, outer);
+        let mut contour = std::mem::take(&mut self.contour);
+        contour.fit(((x1 - x0) * SS).div_ceil(reach.cell), ((y1 - y0) * SS).div_ceil(reach.cell), reach);
+        self.find_edges(&mut contour, reach, ink, [x0 * SS, y0 * SS]);
+        contour.trace(reach, shot.outline != Outline::None);
+
+        let place = |i: usize| {
+            let at = ((i * SS) as f32 + SS as f32 * 0.5) / reach.cell as f32 + 0.5;
+            (at as usize, at.fract())
+        };
+        self.across.clear();
+        self.across.extend((0..x1 - x0).map(place));
+        let unit = reach.cell as f32 / SS as f32;
+        let (ink, outer) = (ink as f32 / SS as f32, outer as f32 / SS as f32);
+        let sharp = (reach.round * 2 + 1) as f32 * unit;
+        for y in y0..y1 {
+            let (row, down) = place(y - y0);
+            let top = contour.spot(0, row) - contour.spot(0, 1);
+            let next = top + contour.spot(0, 1) - contour.spot(0, 0);
+            let base = contour.spot(0, 0) - 1;
+            let fine = [self.spot(x0 * SS, y * SS), self.spot(x0 * SS, y * SS + 1)];
+            let out = &mut self.pixels[y * self.width + x0..y * self.width + x1];
+            for (x, (o, (column, right))) in out.iter_mut().zip(&self.across).enumerate() {
+                let (a, b) = (base + top + column, base + next + column);
+                let mix = |f: &[f32]| {
+                    let above = f[a] + (f[a + 1] - f[a]) * right;
+                    let below = f[b] + (f[b + 1] - f[b]) * right;
+                    above + (below - above) * down
+                };
+                let corners = [a, a + 1, b, b + 1];
+                if corners.iter().all(|i| contour.plain[*i]) {
+                    let i = fine[0] + x * SS;
+                    let j = fine[1] + x * SS;
+                    *o = average([self.colour[i], self.colour[i + 1], self.colour[j], self.colour[j + 1]]);
+                    if *o >> 24 == 255 {
+                        if shot.ghost < 1.0 {
+                            *o = fade(*o, shot.ghost.max(0.0));
+                        }
+                        continue;
+                    }
+                }
+                let away = if shot.outline == Outline::None { 0.0 } else { mix(&contour.away) * unit };
+                let body_cover = ((mix(&contour.inside) - BITE) * sharp * 1.4 + 0.5).clamp(0.0, 1.0);
+                let cover = |edge: f32| (edge + 0.5 - away).clamp(0.0, 1.0);
+                let four = fine.map(|f| [self.colour[f + x * SS], self.colour[f + x * SS + 1]]);
+                let body = average([four[0][0], four[0][1], four[1][0], four[1][1]]);
+                let whole = match shot.outline {
+                    Outline::None => fade(body, body_cover),
+                    _ if away > outer + 0.5 => 0,
+                    kind => {
+                        let folded = ((mix(&contour.crease) - 0.5) * sharp + 0.5).clamp(0.0, 1.0);
+                        let painted = over(body, INK);
+                        let inked = blend(painted, INK, (1.0 - body_cover).max(folded));
+                        if kind == Outline::Ink {
+                            fade(inked, cover(ink))
+                        } else {
+                            fade(blend(HALO, inked, cover(ink)), cover(outer))
+                        }
+                    }
+                };
+                *o = whole;
+                let bare = 255 - (whole >> 24);
+                if bare > 0 && dark > 0.0 {
+                    let (dx, dy) = ((x + x0) as f32 + 0.5 - sx, y as f32 + 0.5 - sy);
+                    let ring = (dx * dx / (spread * spread) + dy * dy / (tall * tall)).sqrt();
+                    let shade = dark * ((1.0 - ring) * tall + 0.5).clamp(0.0, 1.0);
+                    *o += ((shade * bare as f32 / 255.0) as u32) << 24;
+                }
+                if shot.ghost < 1.0 {
+                    *o = fade(*o, shot.ghost.max(0.0));
+                }
+            }
+        }
+        self.contour = contour;
+    }
+
+    fn find_edges(&self, contour: &mut Contour, reach: Reach, ink: usize, [left, top]: [usize; 2]) {
+        let fold = (ink * 3 / 4).max(1);
+        let up = self.stride;
+        let share = (reach.cell * reach.cell) as f32;
+        let mut line = vec![(0.0f32, 0.0f32); contour.wide];
+        for y in 0..contour.tall {
+            line.fill((0.0, 0.0));
+            for v in 0..reach.cell {
+                let fine = top + y * reach.cell + v;
+                if fine >= self.height * SS {
+                    break;
+                }
+                let n = (contour.wide * reach.cell).min(self.width * SS - left);
+                let at = self.spot(left, fine);
+                let near =
+                    [at, at - fold, at + fold, at - fold * up, at + fold * up].map(|i| &self.depth[i..i + n]);
+                for i in 0..n {
+                    let mine = near[0][i];
+                    if mine != FAR {
+                        let most = near[1][i].max(near[2][i]).max(near[3][i]).max(near[4][i]);
+                        let l = &mut line[i / reach.cell];
+                        l.0 += 1.0;
+                        l.1 += ((most - mine - 0.05) * 12.5).clamp(0.0, 1.0);
+                    }
+                }
+            }
+            let at = contour.spot(0, y);
+            for (i, (solid, folded)) in line.iter().enumerate() {
+                contour.solid[at + i] = (solid / share * 255.0) as u8;
+                contour.fold[at + i] = (folded / share * 255.0) as u8;
+            }
+        }
+    }
+}
+
+fn blend(a: u32, b: u32, t: f32) -> u32 {
+    if t <= 0.0 {
+        return a;
+    }
+    let t = (t.min(1.0) * 256.0) as u32;
+    let mix = |a: u32, b: u32| ((a & 0x00FF_00FF) * (256 - t) + (b & 0x00FF_00FF) * t) >> 8 & 0x00FF_00FF;
+    mix(a, b) | mix(a >> 8, b >> 8) << 8
+}
+
+fn fade(c: u32, t: f32) -> u32 {
+    if t >= 1.0 { c } else { blend(0, c, t) }
+}
+
+fn over(top: u32, under: u32) -> u32 {
+    let bare = 255 - (top >> 24);
+    if bare == 0 { top } else { top + blend(0, under, bare as f32 / 255.0) }
+}
+
+fn ink_reach(scale: f32) -> usize {
+    ((scale * SS as f32 * INK_WIDTH).round() as usize).max(SS)
+}
+
+fn halo_reach(ink: usize) -> usize {
+    ink + (ink * 3 / 4).max(3)
+}
+
+fn average(four: [u32; 4]) -> u32 {
+    const EVEN: u32 = 0x00FF_00FF;
+    const HALF: u32 = 0x0002_0002;
+    let low: u32 = four.iter().map(|c| c & EVEN).sum();
+    let high: u32 = four.iter().map(|c| (c >> 8) & EVEN).sum();
+    (((low + HALF) >> 2) & EVEN) | ((((high + HALF) >> 2) & EVEN) << 8)
+}
+
+fn glyph_distance(g: Glyph, p: Vec2) -> f32 {
+    let bar = |a: Vec2, b: Vec2, r: f32| {
+        let ab = b - a;
+        let t = ((p - a).dot(ab) / ab.length_squared()).clamp(0.0, 1.0);
+        p.distance(a + ab * t) - r
+    };
+    let v = Vec2::new;
+    match g {
+        Glyph::Heart => bar(v(-0.42, -0.30), v(0.0, 0.42), 0.36).min(bar(v(0.42, -0.30), v(0.0, 0.42), 0.36)),
+        Glyph::Zed => bar(v(-0.5, -0.6), v(0.5, -0.6), 0.16)
+            .min(bar(v(0.5, -0.6), v(-0.5, 0.6), 0.16))
+            .min(bar(v(-0.5, 0.6), v(0.5, 0.6), 0.16)),
+        Glyph::Note => bar(v(0.2, -0.75), v(0.2, 0.5), 0.12)
+            .min(bar(v(0.2, -0.75), v(0.6, -0.45), 0.13))
+            .min(p.distance(v(-0.05, 0.52)) - 0.30),
+        Glyph::Bang => bar(v(0.0, -0.75), v(0.0, 0.15), 0.19).min(p.distance(v(0.0, 0.66)) - 0.2),
+        Glyph::Spark => {
+            let q = p.abs();
+            ((q.x + q.y * 3.0).min(q.x * 3.0 + q.y) - 1.0) / 3.2
+        }
+    }
+}
+
+fn pack(c: Vec3) -> u32 {
+    let c = (c.clamp(Vec3::ZERO, Vec3::ONE) * 255.0 + 0.5).as_uvec3();
+    c.x | (c.y << 8) | (c.z << 16) | 0xFF00_0000
+}
+
+const LIGHT: Vec3 = Vec3::new(-0.392, -0.522, 0.757);
+const VIEW: Vec3 = Vec3::new(0.0, -0.867_82, 0.496_88);
+const INK: u32 = 0xFF38_2433;
+const HALO: u32 = 0xFFF8_FCFF;
+const INK_WIDTH: f32 = 0.036;
+const BITE: f32 = 0.62;
+const SHADOW_EDGE: f32 = -0.12;
+
+fn tones(c: Vec3) -> [Vec3; 2] {
+    [c * vec3(0.82, 0.73, 0.86), c]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::species::Species;
+    use crate::wear::Accessory;
+
+    const SHOT: Shot = Shot { scale: 60.0, outline: Outline::Ink, shadow: true, ghost: 1.0 };
+
+    #[test]
+    fn view_vector_matches_the_camera_pitch() {
+        let (s, c) = PITCH.sin_cos();
+        assert!(VIEW.distance(vec3(0.0, -c, s)) < 1e-3);
+        assert!((LIGHT.length() - 1.0).abs() < 1e-2);
+    }
+
+    #[test]
+    fn no_animal_touches_the_canvas_edge_at_rest() {
+        for s in Species::ALL {
+            let model = Model::build_at(s, 0, Accessory::PartyHat, 0.03);
+            let mut c = Canvas::default();
+            c.draw(&model, &Pose::rest(&model.blueprint), &SHOT);
+            let solid = |x: usize, y: usize| c.pixels[y * c.width + x] >> 24 > 200;
+            assert!((0..c.width).all(|x| !solid(x, 0) && !solid(x, c.height - 1)));
+            assert!((0..c.height).all(|y| !solid(0, y) && !solid(c.width - 1, y)));
+            assert!(c.pixels.iter().filter(|p| **p >> 24 > 200).count() > 500);
+        }
+    }
+
+    #[test]
+    fn redrawing_leaves_no_trail() {
+        let model = Model::build_at(Species::Duck, 0, Accessory::None, 0.03);
+        let mut pose = Pose::rest(&model.blueprint);
+        let mut used = Canvas::default();
+        pose.position.x += 0.3;
+        pose.position.z += 0.4;
+        used.draw(&model, &pose, &SHOT);
+        let mut fresh = Canvas::default();
+        for c in [&mut used, &mut fresh] {
+            c.draw(&model, &Pose::rest(&model.blueprint), &SHOT);
+        }
+        assert!(used.pixels == fresh.pixels);
+    }
+
+    #[test]
+    fn pixels_are_premultiplied() {
+        let model = Model::build_at(Species::Fox, 0, Accessory::None, 0.03);
+        let mut c = Canvas::default();
+        c.draw(&model, &Pose::rest(&model.blueprint), &SHOT);
+        for p in &c.pixels {
+            let a = p >> 24;
+            assert!((p & 255) <= a && ((p >> 8) & 255) <= a && ((p >> 16) & 255) <= a);
+        }
+    }
+}

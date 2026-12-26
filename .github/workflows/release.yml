@@ -1,0 +1,61 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-latest, name: linux-x64, targets: x86_64-unknown-linux-musl }
+          - { os: ubuntu-24.04-arm, name: linux-arm64, targets: aarch64-unknown-linux-musl }
+          - { os: macos-latest, name: macos-universal, targets: aarch64-apple-darwin x86_64-apple-darwin }
+          - { os: windows-latest, name: windows-x64, targets: x86_64-pc-windows-msvc }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup target add ${{ matrix.targets }}
+      - uses: Swatinem/rust-cache@v2
+      - run: for t in ${{ matrix.targets }}; do cargo build --release --locked -p pitterpat --target $t; done
+      - run: mkdir out
+      - if: runner.os == 'Linux'
+        run: tar -czf out/pitterpat-${{ matrix.name }}.tar.gz -C target/${{ matrix.targets }}/release pitterpat -C "$PWD/assets" icon.png
+      - if: runner.os == 'Windows'
+        run: 7z a out/pitterpat-${{ matrix.name }}.zip ./target/${{ matrix.targets }}/release/pitterpat.exe ./assets/pitterpat.ico
+      - if: runner.os == 'macOS'
+        run: |
+          app=Pitterpat.app/Contents
+          mkdir -p $app/MacOS $app/Resources
+          lipo -create target/*-apple-darwin/release/pitterpat -output $app/MacOS/pitterpat
+          sed "s/VERSION/${GITHUB_REF_NAME#v}/" assets/mac/Info.plist > $app/Info.plist
+          cp assets/mac/pitterpat.icns $app/Resources/
+          codesign --force --sign - Pitterpat.app
+          tar -czf out/pitterpat-${{ matrix.name }}.tar.gz Pitterpat.app
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: out/*
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+      - run: sha256sum pitterpat-* > SHA256SUMS
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --generate-notes pitterpat-* SHA256SUMS
