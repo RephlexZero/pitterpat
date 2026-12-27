@@ -4,7 +4,7 @@ As of 2026-12-27 (log.md to 2026-12-27).
 
 ## In progress
 
-Version 0.6.0 is built and waits for the owner to look at it before it is pushed or released. It adds fifteen sea animals, which makes forty-four. They swim through the air after the cursor on motion written by hand, without legs, training or a race on the website.
+Nothing. Version 0.6.0 has forty-seven animals, eighteen of them new from the sea. Those swim through the air after the cursor on motion written by hand, without legs, training or a race on the website. The rest is as before: natural gaits, flying birds, matte fur, reactions to dragging, scrolling and clicking, follow speed up to instant, and settings on the website.
 
 ## Next, in order
 

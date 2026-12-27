@@ -16,7 +16,7 @@ use crate::raster::{Canvas, Glyph, Outline, PITCH, Shot, Sprite, ground_to_scree
 use crate::rig::{Eyes, Pose};
 use crate::sim::{Body, Command, POLICY_HZ, Sim};
 use crate::swat::Swat;
-use crate::swim::Swimmer;
+use crate::swim::{Stroke, Swimmer};
 use crate::wear::Accessory;
 use glam::{Quat, Vec2, Vec3, vec2, vec3};
 use std::f32::consts::{PI, TAU};
@@ -35,6 +35,7 @@ const DRAGGED: f32 = 0.07;
 const HELD_FOR: f32 = 0.4;
 const DOUBLE: f32 = 0.35;
 const BODY_WIDE: f32 = 0.52;
+const SNAKING: [f32; 5] = [0.75, 0.55, -0.45, -0.85, -0.75];
 const POUNCE: f32 = 1.25;
 const TOYING: f32 = 0.3;
 const LIFTING: f32 = 0.34;
@@ -503,6 +504,10 @@ impl Pet {
         let mut pose = Pose::rest(b);
         pose.head = Quat::from_rotation_y(-0.25);
         let aside = if b.swim.is_some() && b.arms.is_empty() { 0.33 } else { 0.42 };
+        if b.swim.is_some_and(|s| s.stroke == Stroke::Slither) {
+            pose.bend.y = -0.25;
+            pose.tail.iter_mut().zip(SNAKING).for_each(|(link, turn)| link.y += turn);
+        }
         pose = pose.turned(b, Quat::from_rotation_z(-PI * aside));
         canvas.draw(&self.model, &pose, &Shot { scale, outline, shadow: false, fine: true });
     }

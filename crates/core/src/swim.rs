@@ -23,6 +23,7 @@ pub const ARM_BONES: usize = 3;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stroke {
     Sweep,
+    Slither,
     Pump,
     Soar,
     Jet,
@@ -189,14 +190,16 @@ impl Swimmer {
     pub fn wave(&self, s: &Swim, pose: &mut Pose, much: f32) {
         let at = self.phase * TAU;
         let far = s.reach * (0.22 + 0.78 * self.effort) * much;
-        let links = |i: usize| (0.35 + 0.24 * i as f32, at - 0.65 * (i as f32 + 1.0));
+        let [first, more, lag] =
+            if s.stroke == Stroke::Slither { [0.70, 0.10, 1.05] } else { [0.35, 0.24, 0.65] };
+        let links = |i: usize| (first + more * i as f32, at - lag * (i as f32 + 1.0));
         let turning = (self.spin * 0.10).clamp(-0.42, 0.42) * much;
         pose.bend.y += turning;
         for link in &mut pose.tail {
             link.y -= turning * 0.45;
         }
         match s.stroke {
-            Stroke::Sweep => {
+            Stroke::Sweep | Stroke::Slither => {
                 pose.bend.y += 0.30 * far * at.sin();
                 for (i, link) in pose.tail.iter_mut().enumerate() {
                     let (share, late) = links(i);

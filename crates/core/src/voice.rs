@@ -205,10 +205,10 @@ fn note(species: Species, sound: Sound) -> Note {
         (Species::Manatee, Sound::Greet | Sound::Play | Sound::Happy) => {
             Note::new(0.24, [1.0, 1.45, 1.40, 1.15]).times(3, 0.12).breath(0.06)
         }
-        (Species::Seal, Sound::Call) => {
+        (Species::Seal | Species::SeaLion, Sound::Call) => {
             Note::new(0.20, [0.85, 1.15, 1.0, 0.70]).times(5, 0.13).rough(0.5).slide(1.0).breath(0.15)
         }
-        (Species::Seal, Sound::Greet | Sound::Play | Sound::Happy) => {
+        (Species::Seal | Species::SeaLion, Sound::Greet | Sound::Play | Sound::Happy) => {
             Note::new(0.17, [0.95, 1.25, 1.10, 0.80]).times(3, 0.10).rough(0.4).slide(1.03)
         }
         (Species::Octopus | Species::Squid, Sound::Greet | Sound::Play | Sound::Happy) => {

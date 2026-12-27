@@ -1571,6 +1571,16 @@ fn prop_layers(species: Species, b: &Blueprint, coat: &Coat) -> Vec<Layer> {
             }
             vec![prop(LayerKind::Prop, HEAD, c, way, toy)]
         }
+        Species::SeaLion => {
+            let (p, n) = on_head(b, 0.0, b.face.mouth_el + 4.0);
+            let c = p + n * 0.030;
+            let mut fish = blob(c, [Vec3::X * 0.036, Vec3::Y * 0.095, Vec3::Z * 0.046], rgb(0x9CC7EC));
+            for up in [1.0, -1.0] {
+                let axes = [Vec3::X * 0.020, vec3(0.0, 0.040, 0.026 * up), vec3(0.0, -0.014, 0.024 * up)];
+                join(&mut fish, blob(c + vec3(0.0, 0.112, 0.022 * up), axes, rgb(0x7FAEDB)));
+            }
+            vec![prop(LayerKind::Prop, HEAD, c, n, fish)]
+        }
         Species::Manatee => {
             let (p, n) = on_head(b, 0.0, b.face.mouth_el - 5.0);
             let c = p + n * 0.030 - Vec3::Z * 0.030;

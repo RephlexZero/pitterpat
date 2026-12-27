@@ -20,6 +20,7 @@ mod dolphin;
 mod donkey;
 mod dragon;
 mod duck;
+mod eel;
 mod ferret;
 mod fox;
 mod frog;
@@ -44,6 +45,7 @@ mod rat;
 mod sea;
 mod seahorse;
 mod seal;
+mod sealion;
 mod shark;
 mod sheep;
 mod shiba;
@@ -94,11 +96,13 @@ pub enum Species {
     Manta,
     Manatee,
     Seal,
+    SeaLion,
     Turtle,
     Octopus,
     Squid,
     Jellyfish,
     Seahorse,
+    Eel,
     Clownfish,
     Tang,
     Goldfish,
@@ -106,7 +110,7 @@ pub enum Species {
 }
 
 impl Species {
-    pub const ALL: [Species; 45] = [
+    pub const ALL: [Species; 47] = [
         Species::Cat,
         Species::Shiba,
         Species::Fox,
@@ -143,11 +147,13 @@ impl Species {
         Species::Manta,
         Species::Manatee,
         Species::Seal,
+        Species::SeaLion,
         Species::Turtle,
         Species::Octopus,
         Species::Squid,
         Species::Jellyfish,
         Species::Seahorse,
+        Species::Eel,
         Species::Clownfish,
         Species::Tang,
         Species::Goldfish,
@@ -192,11 +198,13 @@ impl Species {
             Species::Manta => "manta",
             Species::Manatee => "manatee",
             Species::Seal => "seal",
+            Species::SeaLion => "sealion",
             Species::Turtle => "turtle",
             Species::Octopus => "octopus",
             Species::Squid => "squid",
             Species::Jellyfish => "jellyfish",
             Species::Seahorse => "seahorse",
+            Species::Eel => "eel",
             Species::Clownfish => "clownfish",
             Species::Tang => "tang",
             Species::Goldfish => "goldfish",
@@ -250,11 +258,13 @@ impl Species {
             Species::Manta => manta::blueprint(),
             Species::Manatee => manatee::blueprint(),
             Species::Seal => seal::blueprint(),
+            Species::SeaLion => sealion::blueprint(),
             Species::Turtle => turtle::blueprint(),
             Species::Octopus => octopus::blueprint(),
             Species::Squid => squid::blueprint(),
             Species::Jellyfish => jellyfish::blueprint(),
             Species::Seahorse => seahorse::blueprint(),
+            Species::Eel => eel::blueprint(),
             Species::Clownfish => clownfish::blueprint(),
             Species::Tang => tang::blueprint(),
             Species::Goldfish => goldfish::blueprint(),
@@ -285,11 +295,13 @@ impl Species {
             Species::Manta => Some(manta::SWIM),
             Species::Manatee => Some(manatee::SWIM),
             Species::Seal => Some(seal::SWIM),
+            Species::SeaLion => Some(sealion::SWIM),
             Species::Turtle => Some(turtle::SWIM),
             Species::Octopus => Some(octopus::SWIM),
             Species::Squid => Some(squid::SWIM),
             Species::Jellyfish => Some(jellyfish::SWIM),
             Species::Seahorse => Some(seahorse::SWIM),
+            Species::Eel => Some(eel::SWIM),
             Species::Clownfish => Some(clownfish::SWIM),
             Species::Tang => Some(tang::SWIM),
             Species::Goldfish => Some(goldfish::SWIM),
@@ -384,11 +396,13 @@ impl Species {
             Species::Manta => &manta::HABITS,
             Species::Manatee => &manatee::HABITS,
             Species::Seal => &seal::HABITS,
+            Species::SeaLion => &sealion::HABITS,
             Species::Turtle => &turtle::HABITS,
             Species::Octopus => &octopus::HABITS,
             Species::Squid => &squid::HABITS,
             Species::Jellyfish => &jellyfish::HABITS,
             Species::Seahorse => &seahorse::HABITS,
+            Species::Eel => &eel::HABITS,
             Species::Clownfish => &clownfish::HABITS,
             Species::Tang => &tang::HABITS,
             Species::Goldfish => &goldfish::HABITS,
