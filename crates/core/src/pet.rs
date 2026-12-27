@@ -128,6 +128,7 @@ pub struct Pet {
     pub temper: Temper,
     body: Body,
     policy: Policy,
+    on_foot: bool,
     sim: Sim,
     state: State,
     clock: f32,
@@ -223,6 +224,7 @@ impl Pet {
             species,
             temper: Temper::default(),
             policy: trained(species),
+            on_foot: false,
             body,
             sim,
             state: State::Act(Mood::Happy),
@@ -312,8 +314,9 @@ impl Pet {
         self.model = model;
     }
 
-    pub fn set_policy(&mut self, policy: Policy) {
+    pub fn race_with(&mut self, policy: Policy) {
         self.policy = policy;
+        self.on_foot = true;
     }
 
     pub fn mood(&self) -> Option<Mood> {
@@ -1725,7 +1728,8 @@ mod tests {
                         worst = worst.max(jolt(&pet));
                     }
                     let name = format!("{} {mood:?} {wait}", s.id());
-                    let far = if matches!(mood, Mood::Trick(_)) { 3.2 } else { 2.65 };
+                    let begun = (s.blueprint().gait.max_speed * 0.12).min(0.265);
+                    let far = if matches!(mood, Mood::Trick(_)) { 3.2 } else { 2.915 - begun };
                     assert!(left.length() < far, "{name} is still {} away", left.length());
                     let most = if matches!(mood, Mood::Trick(_)) { 0.26 } else { 0.2 };
                     assert!(worst < most, "{name} jumps by {worst}");

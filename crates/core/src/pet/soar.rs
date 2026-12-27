@@ -12,7 +12,7 @@ const TIED_FROM: f32 = 0.45;
 
 impl Pet {
     pub(super) fn glides(&mut self) -> bool {
-        let Some(g) = self.species.glide() else {
+        let Some(g) = self.species.glide().filter(|_| !self.on_foot) else {
             return false;
         };
         let travels = self.state == State::Travel;
@@ -109,6 +109,7 @@ impl Pet {
 mod tests {
     use super::*;
     use crate::animals::Species;
+    use crate::gaits::trained;
     use crate::pet::{Input, Outline};
     use crate::raster::Canvas;
     use crate::wear::Accessory;
@@ -143,6 +144,18 @@ mod tests {
             assert!(came < 5.5, "{} takes {came} s", s.id());
             assert!(at.distance(vec2(7.0, 2.0)) < 1.2, "{} stops at {at}", s.id());
             travel(s, vec2(g.from * 0.8, 0.0), 60.0, |p| assert!(!p.glider.up, "{} is lazy", s.id()));
+        }
+    }
+
+    #[test]
+    fn nobody_flies_in_a_race_on_foot() {
+        for (s, _) in gliders() {
+            let mut pet = Pet::with_grain(s, 0, Accessory::None, 7, 0.06);
+            pet.race_with(trained(s));
+            for _ in 0..240 {
+                pet.update(TICK, Input { pointer: Some(vec2(9.0, 0.0)), ..Input::default() });
+                assert!(!pet.glider.up, "{} cheats", s.id());
+            }
         }
     }
 

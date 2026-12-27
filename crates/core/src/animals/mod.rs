@@ -153,7 +153,7 @@ impl Species {
             push: 10.5,
             turn: 6.5,
             height: 0.55,
-            beat: 7.5,
+            beat: 6.0,
             prone: 0.22,
             from: 1.9,
             stop: 1.15,
@@ -164,7 +164,7 @@ impl Species {
             Species::Duck => Some(Glide {
                 speed: 4.2,
                 push: 8.5,
-                beat: 6.5,
+                beat: 5.6,
                 prone: 0.12,
                 height: 0.45,
                 from: 2.6,

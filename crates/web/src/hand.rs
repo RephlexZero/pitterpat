@@ -79,7 +79,7 @@ impl Hand {
                 }
                 let mut pet = Pet::with_model(look.species, model, number(m, 4) as u32);
                 if let Ok(gait) = m.get(5).dyn_into::<Uint8Array>() {
-                    pet.set_policy(Policy::decode(&gait.to_vec())?);
+                    pet.race_with(Policy::decode(&gait.to_vec())?);
                     pet.set_off();
                 }
                 self.actors.retain(|a| a.id != id);

@@ -18,7 +18,7 @@ fn main() {
     for pace in PACES {
         let mut pet = Pet::new(who, 0, Accessory::None, 5);
         if let Some(policy) = gait.as_ref().and_then(|bytes| Policy::decode(bytes)) {
-            pet.set_policy(policy);
+            pet.race_with(policy);
         }
         pet.temper.speed = pace;
         pet.set_off();
