@@ -1,6 +1,8 @@
 use crate::anatomy::*;
+use crate::model::field;
 use crate::sdf::Shape;
 use glam::{EulerRot, Quat, Vec3, vec3};
+use std::f32::consts::TAU;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum Accessory {
@@ -48,22 +50,31 @@ impl Accessory {
         let crown = b.head_centre + vec3(-0.02, 0.0, b.head_radius.z * 0.94);
         let neck = b.spine.neck.lerp(b.spine.atlas, 0.32);
         let lean = Quat::from_euler(EulerRot::ZYX, 0.0, 0.42, 0.0);
-        let collar = b.neck_ring * 0.98;
+        let bare = trunk(b);
+        let collar = snug(&bare, neck, lean, b.neck_ring);
         let part = |bone, shape, hex: u32| Part { bone, shape, paint: Paint::Fixed(rgb(hex)), k: 0.022 };
         let ball = |bone, c, r, hex| part(bone, Shape::Ball { c, r, q: Quat::IDENTITY }, hex);
         let cone = |bone, a, b, ra, rb, hex| {
             part(bone, Shape::Cone { a, b, ra, rb, flat: Vec3::X, squash: 1.0 }, hex)
         };
+        let around = |thick: f32, hex| {
+            let on = move |i: usize| {
+                let d = turned(i);
+                neck + lean * (d * (collar[i % AROUND] + thick * 0.25))
+            };
+            (0..AROUND).map(move |i| part(NECK, wrap(on(i), on(i + 1), thick), hex))
+        };
         let ring = |bone, c, q, major, minor, hex| part(bone, Shape::Ring { c, q, major, minor }, hex);
         match self {
             Accessory::None => vec![],
             Accessory::Scarf => {
-                let knot = neck + lean * vec3(collar * 0.92, 0.09, -0.01);
-                vec![
-                    ring(NECK, neck, lean, collar, 0.046, 0xE4572E),
-                    ball(NECK, knot, Vec3::splat(0.052), 0xE4572E),
-                    cone(NECK, knot, knot + vec3(0.03, 0.035, -0.17), 0.036, 0.046, 0xF2C14E),
-                ]
+                let knot = neck + lean * (turned(1) * (collar[1] + 0.022) - Vec3::Z * 0.01);
+                around(0.044, 0xE4572E)
+                    .chain([
+                        ball(NECK, knot, Vec3::splat(0.052), 0xE4572E),
+                        cone(NECK, knot, knot + vec3(0.03, 0.035, -0.17), 0.036, 0.046, 0xF2C14E),
+                    ])
+                    .collect()
             }
             Accessory::Bow => {
                 let c = b.head_centre + vec3(0.06, b.head_radius.y * 0.52, b.head_radius.z * 0.86);
@@ -83,13 +94,13 @@ impl Accessory {
                 let band = crown - Vec3::Z * 0.012;
                 let mut v = vec![ring(HEAD, band, Quat::IDENTITY, 0.108, 0.034, 0xF5C542)];
                 for i in 0..5 {
-                    let a = i as f32 / 5.0 * std::f32::consts::TAU;
+                    let a = i as f32 / 5.0 * TAU;
                     let out = vec3(a.cos(), a.sin(), 0.0);
                     let (low, high) = (band + out * 0.108, band + out * 0.130 + Vec3::Z * 0.115);
                     v.push(cone(HEAD, low, high, 0.044, 0.016, 0xF5C542));
                 }
                 for i in 0..5 {
-                    let a = i as f32 / 5.0 * std::f32::consts::TAU;
+                    let a = i as f32 / 5.0 * TAU;
                     let tip = band + vec3(a.cos() * 0.132, a.sin() * 0.132, 0.125);
                     v.push(ball(HEAD, tip, Vec3::splat(0.026), 0xEE6352));
                 }
@@ -99,7 +110,7 @@ impl Accessory {
                 let c = b.head_centre + vec3(0.07, -b.head_radius.y * 0.55, b.head_radius.z * 0.82);
                 let mut v = vec![ball(HEAD, c + vec3(0.02, 0.0, 0.0), Vec3::splat(0.046), 0xF7C948)];
                 for i in 0..5 {
-                    let a = i as f32 / 5.0 * std::f32::consts::TAU;
+                    let a = i as f32 / 5.0 * TAU;
                     v.push(ball(
                         HEAD,
                         c + vec3(0.0, a.cos() * 0.066, a.sin() * 0.066),
@@ -126,12 +137,47 @@ impl Accessory {
                 ),
                 ball(HEAD, crown + Vec3::Z * 0.10, Vec3::splat(0.048), 0xF4E285),
             ],
-            Accessory::Bell => vec![
-                ring(NECK, neck, lean, collar * 1.02, 0.036, 0xD7263D),
-                ball(NECK, neck + lean * vec3(collar + 0.045, 0.0, -0.028), Vec3::splat(0.050), 0xF5C542),
-            ],
+            Accessory::Bell => around(0.034, 0xD7263D)
+                .chain([ball(
+                    NECK,
+                    neck + lean * vec3(collar[0] + 0.045, 0.0, -0.030),
+                    Vec3::splat(0.050),
+                    0xF5C542,
+                )])
+                .collect(),
         }
     }
+}
+
+const AROUND: usize = 16;
+
+fn trunk(b: &Blueprint) -> Vec<Part> {
+    let loose = |p: &&Part| p.paint != Paint::Quill && p.bone < LIMBS;
+    b.parts.iter().filter(loose).copied().collect()
+}
+
+fn turned(i: usize) -> Vec3 {
+    let (y, x) = (i as f32 / AROUND as f32 * TAU).sin_cos();
+    vec3(x, y, 0.0)
+}
+
+fn wrap(a: Vec3, b: Vec3, thick: f32) -> Shape {
+    Shape::Cone { a, b, ra: thick, rb: thick, flat: Vec3::X, squash: 1.0 }
+}
+
+fn snug(parts: &[Part], neck: Vec3, lean: Quat, usual: f32) -> [f32; AROUND] {
+    let reach: [f32; AROUND] = std::array::from_fn(|i| {
+        let way = lean * turned(i);
+        let mut r = usual * 0.5;
+        while r < usual * 1.8 && field(parts, neck + way * r) < 0.0 {
+            r += 0.006;
+        }
+        r
+    });
+    std::array::from_fn(|i| {
+        let at = |by: usize| reach[(i + by) % AROUND];
+        at(0) * 0.4 + (at(1) + at(AROUND - 1)) * 0.3
+    })
 }
 
 #[cfg(test)]
@@ -142,6 +188,20 @@ mod tests {
     fn ids_round_trip() {
         for a in Accessory::ALL {
             assert_eq!(Accessory::from_id(a.id()), Some(a));
+        }
+    }
+
+    #[test]
+    fn collars_sit_on_the_neck_and_not_in_it() {
+        for s in crate::animals::Species::ALL {
+            let b = s.blueprint();
+            let bare = trunk(&b);
+            let loop_of = Accessory::Bell.parts(&b);
+            for part in loop_of[..AROUND / 4].iter().chain(&loop_of[AROUND * 3 / 4..AROUND]) {
+                let Shape::Cone { a, ra, .. } = part.shape else { panic!("a collar is a loop") };
+                let out = field(&bare, a);
+                assert!(out > -ra * 0.9, "{}'s collar is buried by {out}", s.id());
+            }
         }
     }
 }
