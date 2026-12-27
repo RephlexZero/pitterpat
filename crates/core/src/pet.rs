@@ -49,6 +49,7 @@ const EAGER: f32 = 1.35;
 const ERRAND: f32 = 0.6;
 const FULL_RATE: f32 = 144.0;
 const WHIPS: f32 = 17.0;
+const ROOMY: f32 = 1.0;
 const STARS: usize = 3;
 const AGES: f32 = 20.0;
 
@@ -1221,7 +1222,11 @@ impl Pet {
         };
         let jerked = moved - self.swung;
         self.swung = moved;
-        let highest = if self.grip == Grip::Cling { -0.84 } else { -0.68 };
+        let ends = pose.hang(b);
+        let tail: f32 = ends.windows(2).map(|w| w[0].distance(w[1])).sum();
+        let body = ends[0].distance(pivot) * 1.28;
+        let wide = ((ROOMY - tail) / body.max(0.1)).clamp(0.3, 0.73);
+        let highest = -(1.0 - wide * wide).sqrt();
         self.bob.swing(long, highest, vec3(jerked.x * 0.7, jerked.y * 0.2, jerked.y * 0.5), TICK);
         self.taut = self.bob.taut(long);
         let dir = self.bob.at.normalize_or(Vec3::NEG_Z);
