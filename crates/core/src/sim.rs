@@ -444,7 +444,7 @@ mod tests {
 
     #[test]
     fn untrained_quadrupeds_can_at_least_stand_still() {
-        for s in Species::ALL {
+        for s in Species::walkers() {
             let body = Body::new(&s.blueprint());
             let mut sim = Sim::new(&body, Vec3::ZERO, 0.0);
             for _ in 0..180 {

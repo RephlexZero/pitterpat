@@ -1,4 +1,5 @@
 use crate::anatomy::*;
+use crate::swim::{ARM_BONES, ARMS};
 use glam::{Affine3A, Mat3, Quat, Vec2, Vec3};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -24,6 +25,8 @@ pub struct Pose {
     pub tail: [Vec2; TAIL_LINKS],
     pub rope: [Vec3; TAIL_LINKS + 1],
     pub wings: [Vec2; 2],
+    pub tips: [f32; 2],
+    pub arms: [Vec2; ARMS],
     pub feet: [Vec3; 4],
     pub flat: [f32; 2],
     pub stretch: f32,
@@ -58,7 +61,9 @@ impl Pose {
             ears: [Vec2::ZERO; 2],
             tail: tail_at_rest(b),
             rope: b.tail,
-            wings: [Vec2::ZERO; 2],
+            wings: [Vec2::Y * b.swim.map_or(0.0, |s| s.fins); 2],
+            tips: [0.0; 2],
+            arms: [Vec2::ZERO; ARMS],
             feet: b.feet(),
             flat: [0.0; 2],
             stretch: 1.0,
@@ -109,6 +114,8 @@ impl Pose {
             tail: std::array::from_fn(|i| self.tail[i].lerp(to.tail[i], t)),
             rope: std::array::from_fn(|i| self.rope[i].lerp(to.rope[i], t)),
             wings: v(self.wings, to.wings),
+            tips: [f(self.tips[0], to.tips[0]), f(self.tips[1], to.tips[1])],
+            arms: std::array::from_fn(|i| self.arms[i].lerp(to.arms[i], t)),
             feet: std::array::from_fn(|i| self.feet[i].lerp(to.feet[i], t)),
             flat: [f(self.flat[0], to.flat[0]), f(self.flat[1], to.flat[1])],
             stretch: f(self.stretch, to.stretch),
@@ -143,6 +150,8 @@ impl Pose {
             bend(self.ears[1], from.ears[1]),
             bend(self.wings[0], from.wings[0]),
             bend(self.wings[1], from.wings[1]),
+            slide(self.tips[0], from.tips[0]),
+            slide(self.tips[1], from.tips[1]),
             slide(self.flat[0], from.flat[0]) * 0.3,
             slide(self.flat[1], from.flat[1]) * 0.3,
             slide(self.stretch, from.stretch),
@@ -156,6 +165,9 @@ impl Pose {
             slide(self.sink, from.sink),
         ] {
             most = most.max(d);
+        }
+        for (a, b) in self.arms.iter().zip(from.arms) {
+            most = most.max(bend(*a, b));
         }
         let far = |a: &[Vec3], b: &[Vec3]| a.iter().zip(b).map(|(a, b)| a.distance(*b)).fold(0.0, f32::max);
         most.max(far(&self.rope, &from.rope)).max(far(&self.feet, &from.feet))
@@ -251,16 +263,23 @@ impl Pose {
                 && let Some(wing) = &b.wing
             {
                 let pull = self.wings[leg];
-                let (rest, flat) = wing.bend(1.0, 0.0);
-                let (now, face) = wing.bend(pull.y, pull.x);
+                let (rest, [flat, ..]) = wing.bend(1.0, 0.0, 0.0);
+                let (now, face) = wing.bend(pull.y, pull.x, self.tips[leg]);
                 let place = |p: Vec3| hub.transform_point3(mirror(p, side(leg)));
-                let face = turn * mirror(face, side(leg));
                 for i in 0..3 {
                     let rest = [rest[i], rest[i + 1]].map(|p| mirror(p, side(leg)));
-                    m[limb(leg, UPPER + i)] =
-                        link(rest, mirror(flat, side(leg)), [now[i], now[i + 1]].map(place), face);
+                    m[limb(leg, UPPER + i)] = link(
+                        rest,
+                        mirror(flat, side(leg)),
+                        [now[i], now[i + 1]].map(place),
+                        turn * mirror(face[i], side(leg)),
+                    );
                 }
                 m[limb(leg, TOES)] = m[limb(leg, META)];
+                continue;
+            }
+            if b.swim.is_some() {
+                (UPPER..=TOES).for_each(|i| m[limb(leg, i)] = hub);
                 continue;
             }
             let rest = b.standing(leg);
@@ -278,6 +297,14 @@ impl Pose {
             let turn = ground.slerp(hanging, free);
             m[limb(leg, TOES)] = Affine3A::from_rotation_translation(turn, self.feet[leg])
                 * Affine3A::from_translation(-rest.at[TOES]);
+        }
+        for (i, arm) in b.arms.iter().enumerate() {
+            let now = arm.bend(self.arms[i].x, self.arms[i].y).map(|p| m[PELVIS].transform_point3(p));
+            for k in 0..ARM_BONES {
+                let across = hind * arm.across();
+                m[TAIL + i * ARM_BONES + k] =
+                    link([arm.at[k], arm.at[k + 1]], arm.across(), [now[k], now[k + 1]], across);
+            }
         }
         m
     }

@@ -108,7 +108,7 @@ pub fn blueprint() -> Blueprint {
 
 pub fn wings(f: &Frame, r: [f32; 4], flat: f32, paint: Paint, parts: &mut Vec<Part>) {
     let Some(wing) = &f.wing else { return };
-    let (at, _) = wing.bend(1.0, 0.0);
+    let (at, _) = wing.bend(1.0, 0.0, 0.0);
     for i in 0..3 {
         both(parts, [limb(0, UPPER + i), limb(1, UPPER + i)], |b, s| {
             let ends = [mirror(at[i], s), mirror(at[i + 1], s)];

@@ -49,7 +49,9 @@ impl Accessory {
     pub fn parts(self, b: &Blueprint) -> Vec<Part> {
         let crown = b.head_centre + vec3(-0.02, 0.0, b.head_radius.z * 0.94);
         let neck = b.spine.neck.lerp(b.spine.atlas, 0.32);
-        let lean = Quat::from_euler(EulerRot::ZYX, 0.0, 0.42, 0.0);
+        let along = b.spine.atlas - b.spine.neck;
+        let level = b.swim.is_some() && along.x > along.z.abs();
+        let lean = Quat::from_euler(EulerRot::ZYX, 0.0, if level { 1.30 } else { 0.42 }, 0.0);
         let bare = trunk(b);
         let collar = snug(&bare, neck, lean, b.neck_ring);
         let part = |bone, shape, hex: u32| Part { bone, shape, paint: Paint::Fixed(rgb(hex)), k: 0.022 };

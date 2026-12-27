@@ -11,6 +11,7 @@ const LEAN: f32 = 0.38;
 const BOW: f32 = 1.2;
 const HIDDEN_BEHIND: f32 = 0.45;
 const MUZZLE: usize = 2;
+const DIVES: f32 = 0.9;
 
 #[derive(Clone, Copy, Debug, Default)]
 struct Reach {
@@ -198,7 +199,9 @@ impl Swat {
             let level = gap.truncate().clamp_length_max(LEAN + 0.12);
             let turn = bow(r.ease());
             pose.position = hips + turn * (pose.position - hips);
-            pose.position += vec3(level.x, level.y, gap.z.clamp(-0.10, 0.04)) * r.ease();
+            pose.position +=
+                vec3(level.x, level.y, gap.z.clamp(if b.swim.is_some() { -DIVES } else { -0.10 }, 0.04))
+                    * r.ease();
             pose.rotation = turn * pose.rotation;
             pose.head = turn * pose.head;
         }

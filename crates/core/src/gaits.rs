@@ -38,6 +38,7 @@ pub fn trained(species: Species) -> Policy {
         Species::Donkey => gait!("donkey"),
         Species::Chicken => gait!("chicken"),
         Species::Orangutan => gait!("orangutan"),
+        _ => return Policy::zero(),
     };
     Policy::decode(bytes).unwrap_or_else(Policy::zero)
 }
@@ -66,7 +67,7 @@ mod tests {
 
     #[test]
     fn trained_animals_walk_and_run_where_they_are_told() {
-        for s in Species::ALL {
+        for s in Species::walkers() {
             for pace in [0.3, 0.6, 0.95] {
                 let want = s.blueprint().gait.max_speed * pace;
                 let (sim, _, _) = walk(s, want, 0.0);
@@ -82,7 +83,7 @@ mod tests {
 
     #[test]
     fn trained_animals_turn_both_ways_on_the_spot() {
-        for s in Species::ALL {
+        for s in Species::walkers() {
             let turn = s.blueprint().gait.max_turn * 0.6;
             assert!(walk(s, 0.0, turn).2 > 1.2, "{} left", s.id());
             assert!(walk(s, 0.0, -turn).2 < -1.2, "{} right", s.id());
@@ -128,7 +129,7 @@ mod tests {
 
     #[test]
     fn feet_land_when_that_animal_would_put_them_down() {
-        for s in Species::ALL {
+        for s in Species::walkers() {
             for pace in [0.25, 0.5, 0.9] {
                 let t = track(s, s.blueprint().gait.max_speed * pace);
                 let legs = t.body.legs();
@@ -144,7 +145,7 @@ mod tests {
 
     #[test]
     fn no_animal_scurries_faster_than_the_eye_can_follow() {
-        for s in Species::ALL {
+        for s in Species::walkers() {
             for pace in [0.1, 0.25, 0.5, 1.0] {
                 let hz = track(s, s.blueprint().gait.max_speed * pace).strides_each_second();
                 assert!(hz < 4.8, "{} takes {hz:.1} strides a second at {pace}", s.id());

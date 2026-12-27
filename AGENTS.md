@@ -13,7 +13,7 @@ Read `hot.md` first: it says what is in progress. Then grep `index.md` and open 
 
 ## How a frame is made
 
-Each file in `animals/` holds one animal: rounded shapes on the 33 bones of `anatomy.rs`, its coats, its gait, and its habits with the hand-made poses for each move. `sdf.rs` and `model.rs` melt the shapes into one skinned mesh. `pet.rs` decides what the animal does; `sim.rs` and `policy.rs` walk it, `flesh.rs` swings its ears, tail and belly, `den.rs` is where it hides. `glide.rs` flies the birds and slides the penguin. `swat.rs` puts a paw or beak on a click, `loft.rs` swings and drops it when it is picked up, `daze.rs` makes it dizzy, and `leash.rs` keeps it at the pointer in the instant mode. `--example film` draws any of these as a strip. `raster.rs` paints the mesh with soft light and `contour.rs` draws the smooth outline.
+Each file in `animals/` holds one animal: rounded shapes on the 33 bones of `anatomy.rs`, its coats, its gait, and its habits with the hand-made poses for each move. `sdf.rs` and `model.rs` melt the shapes into one skinned mesh. `pet.rs` decides what the animal does; `sim.rs` and `policy.rs` walk it, `flesh.rs` swings its ears, tail and belly, `den.rs` is where it hides. `glide.rs` flies the birds and slides the penguin. `swim.rs` and `pet/paddle.rs` swim the sea animals, which have no legs and no network; `animals/sea.rs` holds their shared shapes. `swat.rs` puts a paw or beak on a click, `loft.rs` swings and drops it when it is picked up, `daze.rs` makes it dizzy, and `leash.rs` keeps it at the pointer in the instant mode. `--example film` draws any of these as a strip. `raster.rs` paints the mesh with soft light and `contour.rs` draws the smooth outline.
 
 On the website, `page.rs` only handles taps and positions. Three workers (`hand.rs`) build, move and draw the animals, and `pace.rs` gives up smoothing first and then sharpness on slow phones. Nothing heavy belongs on the page's own thread.
 
@@ -36,7 +36,7 @@ Settings… in the tray opens the website with the app's address in the `#` part
 1. Give it a file in `animals/` with at least two coats, its real proportions, its habits and a den, and add it to `Species`, `ALL`, `id`, `blueprint` and `habits` in `animals/mod.rs`.
 2. Give it a voice in `voice.rs`.
 3. Look at it: `cargo run --release -p pitterpat-core --example portrait -- out.pam newt 400`.
-4. Train it: `cargo run --release -p pitterpat-gym -- newt 2600`, then add the file to `gaits.rs`.
+4. If it walks, train it: `cargo run --release -p pitterpat-gym -- newt 2600`, then add the file to `gaits.rs`. If it swims, give it a `Swim` instead.
 5. Run the tests. They check that it walks, turns, reaches the cursor, naps with its eyes closed and stays inside its canvas.
 
 Changing an animal's legs or weight means training it again.

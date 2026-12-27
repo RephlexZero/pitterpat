@@ -1,5 +1,6 @@
 use crate::sdf::Shape;
 use crate::sim::smooth;
+use crate::swim::{Arm, Swim};
 use glam::{EulerRot, Quat, Vec2, Vec3, vec2, vec3};
 use std::f32::consts::PI;
 
@@ -91,6 +92,17 @@ pub enum Pattern {
     Cross,
     Belt,
     Ape,
+    Underside,
+    Gills,
+    Starry,
+    Orca,
+    Manta,
+    Clown,
+    Tang,
+    Veil,
+    Rings,
+    Clover,
+    Bands,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -194,6 +206,10 @@ const ROOM: f32 = 1.3;
 const RISE: f32 = 2.0;
 
 impl Limb {
+    pub const fn none(at: Vec3) -> Limb {
+        Limb { root: at, foot: at, bones: [0.01; 4], blade: 0.0, stance: 0.0, pole: Vec3::X, fold: 0.5 }
+    }
+
     pub fn new(
         root: Vec3,
         foot: Vec3,
@@ -316,15 +332,16 @@ pub struct Wing {
 impl Wing {
     pub const SPREAD: [Vec3; 3] = [vec3(-0.10, 1.0, 0.06), vec3(0.10, 1.0, 0.0), vec3(-0.22, 1.0, -0.06)];
 
-    pub fn bend(&self, spread: f32, raise: f32) -> ([Vec3; 4], Vec3) {
-        let lift = Quat::from_rotation_x(raise);
+    pub fn bend(&self, spread: f32, raise: f32, tip: f32) -> ([Vec3; 4], [Vec3; 3]) {
+        let lift = [0.0, 0.45, 1.0].map(|share| Quat::from_rotation_x(raise + tip * share));
         let mut at = [self.root; 4];
         let (open, reach) = (spread.min(1.0), spread.max(1.0));
         for i in 0..3 {
             let dir = self.folded[i].lerp(Wing::SPREAD[i], open).normalize_or(Vec3::Y);
-            at[i + 1] = at[i] + lift * dir * self.bones[i] * reach;
+            at[i + 1] = at[i] + lift[i] * dir * self.bones[i] * reach;
         }
-        (at, lift * Vec3::Y.lerp(Vec3::Z, open).normalize_or(Vec3::Z))
+        let flat = Vec3::Y.lerp(Vec3::Z, open).normalize_or(Vec3::Z);
+        (at, lift.map(|l| l * flat))
     }
 }
 
@@ -369,6 +386,8 @@ pub struct Blueprint {
     pub tail_rest: Vec2,
     pub limbs: [Limb; 2],
     pub wing: Option<Wing>,
+    pub arms: Vec<Arm>,
+    pub swim: Option<Swim>,
     pub centre: Vec3,
     pub head_centre: Vec3,
     pub head_radius: Vec3,
@@ -384,7 +403,14 @@ pub struct Blueprint {
 
 impl Blueprint {
     pub fn biped(&self) -> bool {
-        self.wing.is_some()
+        self.wing.is_some() && self.swim.is_none()
+    }
+
+    pub fn swimming(self, swim: Swim) -> Blueprint {
+        let small = (0.195 * self.head_radius.y / self.face.eye_size.max_element()).min(1.0);
+        let face = Face { eye_size: self.face.eye_size * small, ..self.face };
+        let gait = GaitStyle { max_speed: swim.speed, ..self.gait };
+        Blueprint { swim: Some(swim), face, gait, ..self }
     }
 
     pub fn limb(&self, leg: usize) -> &Limb {
@@ -559,16 +585,20 @@ impl Frame {
         std::array::from_fn(|i| self.tail_from.lerp(self.tail_to, i as f32 / TAIL_LINKS as f32))
     }
 
-    pub fn body(&self) -> Vec<Part> {
+    pub fn trunk(&self) -> Vec<Part> {
         let s = &self.spine;
         let [chest, belly, rump] = [self.thorax, self.belly, self.rump];
-        let mut p = vec![
+        vec![
             ball(THORAX, chest[0], chest[1], Paint::Fur, 0.0),
             ball(LUMBAR, belly[0], belly[1], Paint::Fur, 0.16),
             ball(PELVIS, rump[0], rump[1], Paint::Fur, 0.16),
             cone(NECK, [s.neck, s.atlas], self.throat, Paint::Fur, 0.10),
             ball(HEAD, self.head[0], self.head[1], Paint::Fur, 0.05),
-        ];
+        ]
+    }
+
+    pub fn body(&self) -> Vec<Part> {
+        let mut p = self.trunk();
         for leg in 0..4 {
             if is_fore(leg) && self.wing.is_some() {
                 continue;
@@ -619,6 +649,8 @@ impl Frame {
             tail_rest: self.tail_rest,
             limbs: [self.fore, self.hind],
             wing: self.wing,
+            arms: Vec::new(),
+            swim: None,
             centre: (self.spine.sacrum + self.spine.waist) * 0.5,
             head_centre: self.head[0],
             head_radius: self.head[1],
@@ -685,7 +717,7 @@ mod tests {
 
     #[test]
     fn bones_keep_their_length_when_a_leg_moves() {
-        for s in Species::ALL {
+        for s in Species::walkers() {
             let b = s.blueprint();
             for leg in if b.biped() { 2..4 } else { 0..4 } {
                 let l = b.limb(leg);
@@ -703,7 +735,7 @@ mod tests {
 
     #[test]
     fn knees_point_forward_and_elbows_point_back() {
-        for s in Species::ALL {
+        for s in Species::walkers() {
             let b = s.blueprint();
             let bow = |leg: usize| {
                 let [_, top, knee, low, _] = b.standing(leg).at;
@@ -717,7 +749,7 @@ mod tests {
 
     #[test]
     fn every_animal_stands_with_its_weight_over_its_feet() {
-        for s in Species::ALL {
+        for s in Species::walkers() {
             let b = s.blueprint();
             let x = b.mass.centre.x;
             let (front, back) = if b.biped() {

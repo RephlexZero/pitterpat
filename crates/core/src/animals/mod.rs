@@ -4,6 +4,7 @@ use crate::glide::{Glide, Medium};
 use crate::moves::*;
 use crate::raster::Glyph;
 use crate::rig::Eyes;
+use crate::swim::{Arm, Stroke, Swim};
 use glam::{Vec3, vec3};
 use std::f32::consts::{PI, TAU};
 
@@ -13,7 +14,9 @@ mod bunny;
 mod capybara;
 mod cat;
 mod chicken;
+mod clownfish;
 mod cow;
+mod dolphin;
 mod donkey;
 mod dragon;
 mod duck;
@@ -22,19 +25,33 @@ mod fox;
 mod frog;
 mod gecko;
 mod goat;
+mod goldfish;
 pub(crate) mod hedgehog;
 mod horse;
+mod jellyfish;
+mod manatee;
+mod manta;
 mod mouse;
+mod octopus;
 mod orangutan;
+mod orca;
 mod panda;
 mod parrot;
 mod penguin;
 mod pig;
+mod puffer;
 mod rat;
+mod sea;
+mod seahorse;
+mod seal;
+mod shark;
 mod sheep;
 mod shiba;
 mod stoat;
+mod tang;
 mod tortoise;
+mod turtle;
+mod whaleshark;
 mod wolf;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
@@ -69,10 +86,25 @@ pub enum Species {
     Donkey,
     Chicken,
     Orangutan,
+    WhaleShark,
+    Shark,
+    Dolphin,
+    Orca,
+    Manta,
+    Manatee,
+    Seal,
+    Turtle,
+    Octopus,
+    Jellyfish,
+    Seahorse,
+    Clownfish,
+    Tang,
+    Goldfish,
+    Puffer,
 }
 
 impl Species {
-    pub const ALL: [Species; 29] = [
+    pub const ALL: [Species; 44] = [
         Species::Cat,
         Species::Shiba,
         Species::Fox,
@@ -102,6 +134,21 @@ impl Species {
         Species::Donkey,
         Species::Chicken,
         Species::Orangutan,
+        Species::WhaleShark,
+        Species::Shark,
+        Species::Dolphin,
+        Species::Orca,
+        Species::Manta,
+        Species::Manatee,
+        Species::Seal,
+        Species::Turtle,
+        Species::Octopus,
+        Species::Jellyfish,
+        Species::Seahorse,
+        Species::Clownfish,
+        Species::Tang,
+        Species::Goldfish,
+        Species::Puffer,
     ];
 
     pub fn id(self) -> &'static str {
@@ -135,6 +182,21 @@ impl Species {
             Species::Donkey => "donkey",
             Species::Chicken => "chicken",
             Species::Orangutan => "orangutan",
+            Species::WhaleShark => "whaleshark",
+            Species::Shark => "shark",
+            Species::Dolphin => "dolphin",
+            Species::Orca => "orca",
+            Species::Manta => "manta",
+            Species::Manatee => "manatee",
+            Species::Seal => "seal",
+            Species::Turtle => "turtle",
+            Species::Octopus => "octopus",
+            Species::Jellyfish => "jellyfish",
+            Species::Seahorse => "seahorse",
+            Species::Clownfish => "clownfish",
+            Species::Tang => "tang",
+            Species::Goldfish => "goldfish",
+            Species::Puffer => "puffer",
         }
     }
 
@@ -177,6 +239,21 @@ impl Species {
             Species::Donkey => donkey::blueprint(),
             Species::Chicken => chicken::blueprint(),
             Species::Orangutan => orangutan::blueprint(),
+            Species::WhaleShark => whaleshark::blueprint(),
+            Species::Shark => shark::blueprint(),
+            Species::Dolphin => dolphin::blueprint(),
+            Species::Orca => orca::blueprint(),
+            Species::Manta => manta::blueprint(),
+            Species::Manatee => manatee::blueprint(),
+            Species::Seal => seal::blueprint(),
+            Species::Turtle => turtle::blueprint(),
+            Species::Octopus => octopus::blueprint(),
+            Species::Jellyfish => jellyfish::blueprint(),
+            Species::Seahorse => seahorse::blueprint(),
+            Species::Clownfish => clownfish::blueprint(),
+            Species::Tang => tang::blueprint(),
+            Species::Goldfish => goldfish::blueprint(),
+            Species::Puffer => puffer::blueprint(),
         }
     }
 }
@@ -184,6 +261,35 @@ impl Species {
 impl Species {
     pub fn is_bird(self) -> bool {
         matches!(self, Species::Duck | Species::Penguin | Species::Birb | Species::Parrot | Species::Chicken)
+    }
+
+    pub fn is_winged(self) -> bool {
+        self.is_bird() || self.swim().is_some()
+    }
+
+    pub fn walkers() -> impl Iterator<Item = Species> {
+        Species::ALL.into_iter().filter(|s| s.swim().is_none())
+    }
+
+    pub fn swim(self) -> Option<Swim> {
+        match self {
+            Species::WhaleShark => Some(whaleshark::SWIM),
+            Species::Shark => Some(shark::SWIM),
+            Species::Dolphin => Some(dolphin::SWIM),
+            Species::Orca => Some(orca::SWIM),
+            Species::Manta => Some(manta::SWIM),
+            Species::Manatee => Some(manatee::SWIM),
+            Species::Seal => Some(seal::SWIM),
+            Species::Turtle => Some(turtle::SWIM),
+            Species::Octopus => Some(octopus::SWIM),
+            Species::Jellyfish => Some(jellyfish::SWIM),
+            Species::Seahorse => Some(seahorse::SWIM),
+            Species::Clownfish => Some(clownfish::SWIM),
+            Species::Tang => Some(tang::SWIM),
+            Species::Goldfish => Some(goldfish::SWIM),
+            Species::Puffer => Some(puffer::SWIM),
+            _ => None,
+        }
     }
 
     pub fn glide(self) -> Option<Glide> {
@@ -265,6 +371,21 @@ impl Species {
             Species::Donkey => &donkey::HABITS,
             Species::Chicken => &chicken::HABITS,
             Species::Orangutan => &orangutan::HABITS,
+            Species::WhaleShark => &whaleshark::HABITS,
+            Species::Shark => &shark::HABITS,
+            Species::Dolphin => &dolphin::HABITS,
+            Species::Orca => &orca::HABITS,
+            Species::Manta => &manta::HABITS,
+            Species::Manatee => &manatee::HABITS,
+            Species::Seal => &seal::HABITS,
+            Species::Turtle => &turtle::HABITS,
+            Species::Octopus => &octopus::HABITS,
+            Species::Jellyfish => &jellyfish::HABITS,
+            Species::Seahorse => &seahorse::HABITS,
+            Species::Clownfish => &clownfish::HABITS,
+            Species::Tang => &tang::HABITS,
+            Species::Goldfish => &goldfish::HABITS,
+            Species::Puffer => &puffer::HABITS,
         }
     }
 }

@@ -35,6 +35,15 @@ press('#moods button', 2000);
 press('#animals [data-id=fox]', 2500);
 setInterval(() => { document.body.dataset.at = location.href; }, 100);
 ";
+const SWIMMING: &str = "
+setTimeout(() => document.querySelector('#animals [data-id=octopus]').click(), 1500);
+setInterval(() => {
+  const asked = performance.getEntriesByType('resource').some(r => r.name.includes('gaits/octopus'));
+  const race = getComputedStyle(document.getElementById('race')).display;
+  const chosen = document.querySelector('#animals [data-id=octopus]').getAttribute('aria-pressed');
+  document.body.dataset.swimmer = `${chosen} ${race} ${asked}`;
+}, 300);
+";
 const CHOOSING_TAKES: u64 = 5;
 const RETURNED: &str = "data-returned=\"true\"";
 const PATIENCE: [u64; 3] = [2, 8, 25];
@@ -188,6 +197,21 @@ fn the_page_runs_only_its_own_files_and_talks_only_to_this_computer() {
     assert!(!policy.contains("'unsafe-inline'") && !policy.contains("'unsafe-eval'"), "{policy}");
     let scripts: Vec<&str> = page.split("<script").skip(1).collect();
     assert!(scripts.len() == 1 && scripts[0].contains("src=\"worker.js?"), "scripts: {scripts:?}");
+}
+
+#[test]
+fn an_animal_that_swims_has_no_race() {
+    let (Ok(site), Ok(browser)) = (built_site(), browser()) else {
+        return println!("skipped, see the other test");
+    };
+    let mut page = String::new();
+    for seconds in PATIENCE {
+        page = open(&site, &browser, &SCREENS[1], seconds, "", SWIMMING).page;
+        if page.contains("data-swimmer=\"true none false\"") {
+            return;
+        }
+    }
+    panic!("the race stays, or asks for training that does not exist: {}", tag_with(&page, "data-swimmer="));
 }
 
 #[test]

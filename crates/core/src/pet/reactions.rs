@@ -2,7 +2,8 @@ use super::*;
 use crate::moves::DIZZY;
 
 const NEAR: Vec2 = Vec2::new(0.1, 0.5);
-const GRIPS: [Grip; 6] = [Grip::Scruff, Grip::Belly, Grip::Cling, Grip::Flap, Grip::Ball, Grip::Shell];
+const GRIPS: [Grip; 7] =
+    [Grip::Scruff, Grip::Belly, Grip::Cling, Grip::Flap, Grip::Ball, Grip::Shell, Grip::Wriggle];
 
 type Scene = (&'static str, fn(&mut Stage));
 
@@ -71,7 +72,7 @@ impl Stage {
             for (rope, now) in was.rope.iter_mut().zip(pet.after.rope) {
                 *rope = rope.lerp(now, 0.4);
             }
-            if pet.species.is_bird() {
+            if pet.species.is_winged() {
                 was.feet[..2].copy_from_slice(&pet.after.feet[..2]);
             }
             let now = Pose { eyes: eyes.0, eye_open: eyes.1, ..pet.after }.apart(&was);
@@ -172,6 +173,9 @@ fn a_held_animal_hangs_exactly_from_the_pointer() {
 fn every_grip_suits_every_animal() {
     for s in Species::ALL {
         for grip in GRIPS {
+            if s.swim().is_some() && grip != s.habits().grip {
+                continue;
+            }
             let mut stage = Stage::new(s, 60.0);
             let mut canvas = Canvas::default();
             let mut count = 0;
@@ -203,7 +207,7 @@ fn a_released_animal_lands_and_carries_on() {
             let mut landed = false;
             let mut canvas = Canvas::default();
             stage.play(1.0 / 60.0, |_| hover(end));
-            assert_eq!(stage.pet.mood(), Some(Mood::Fall));
+            assert_eq!(stage.pet.mood(), Some(Mood::Fall), "{} thrown at {speed}", s.id());
             stage.watch(
                 0.9,
                 |_| hover(end),
@@ -236,7 +240,8 @@ fn a_toy_dragged_from_afar_is_caught_and_held_on_to() {
         stage.watch(1.5, |t| hold(far - vec2(t * 0.8, 0.0)), |s, _| was_toying |= s.pet.is_toying());
         assert!(was_toying);
         assert_eq!(stage.pet.mood(), Some(Mood::Held), "{} lets the toy go", s.id());
-        assert!(matches!(stage.pet.grip, Grip::Cling | Grip::Flap));
+        let grip = stage.pet.grip;
+        assert!(matches!(grip, Grip::Cling | Grip::Flap) || s.swim().is_some(), "{} {grip:?}", s.id());
         stage.assert_smooth(0.3, "catching a toy");
     }
 }

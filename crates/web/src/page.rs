@@ -704,8 +704,10 @@ fn race(page: &Shared) {
     spawn_local(async move {
         let species = page.borrow().look.species;
         page.borrow_mut().race = Some(species);
+        let swims = species.swim().is_some();
+        find::<HtmlElement>("race").set_hidden(swims);
         let mut gaits = Vec::new();
-        for i in 0..STAGES.len() {
+        for i in 0..if swims { 0 } else { STAGES.len() } {
             gaits.extend(stage(species, i).await.map(|g| (i, g)));
         }
         let mut p = page.borrow_mut();

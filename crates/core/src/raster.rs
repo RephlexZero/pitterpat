@@ -193,7 +193,7 @@ impl Canvas {
                 }
                 LayerKind::Fixed => (true, 1.0),
                 LayerKind::Tongue => (pose.tongue > 0.05, pose.tongue),
-                LayerKind::Prop => (pose.prop > 0.05, pose.prop),
+                LayerKind::Prop | LayerKind::Puff => (pose.prop > 0.05, pose.prop),
                 LayerKind::MouthOpen => (pose.mouth > 0.08, pose.mouth),
                 LayerKind::Throat => (pose.throat > 0.03, pose.throat),
             };

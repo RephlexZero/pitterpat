@@ -13,6 +13,8 @@ pub fn hiding(kind: Kind) -> &'static str {
         Kind::Hay => "Hide in the hay",
         Kind::Mud => "Sink into the mud",
         Kind::Leaves => "Hide in the leaves",
+        Kind::Weed => "Hide in the seaweed",
+        Kind::Anemone => "Hide in the anemone",
     }
 }
 

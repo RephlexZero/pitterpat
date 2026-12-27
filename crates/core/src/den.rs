@@ -12,6 +12,8 @@ pub enum Kind {
     Hay,
     Mud,
     Leaves,
+    Weed,
+    Anemone,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -44,6 +46,8 @@ impl Den {
             Kind::Pond => (rgb(0xD9F3FB), rgb(0xA6DDF3), rgb(0x7DBFE8)),
             Kind::Hay => (rgb(0xF3DC9A), rgb(0xE6C47C), rgb(0xB98F5C)),
             Kind::Leaves => (rgb(0xB9DDA0), rgb(0x8FBF86), rgb(0x5F8A6C)),
+            Kind::Weed => (rgb(0xA9DCC0), rgb(0x79BFA6), rgb(0x4F8C86)),
+            Kind::Anemone => (rgb(0xF6C6DC), rgb(0xD99AC4), rgb(0x9A6FA6)),
             Kind::Mud => (rgb(0xC9A690), rgb(0xA98472), rgb(0x86655C)),
             _ => (rgb(0xF4FBFF), rgb(0x9CCBEA), rgb(0x6A9BD0)),
         };
@@ -69,6 +73,12 @@ impl Den {
         }
         if self.kind == Kind::Leaves {
             return Some(heap(self.wide, [rgb(0x86C08A), rgb(0xC4E5A4)]));
+        }
+        if self.kind == Kind::Weed {
+            return Some(heap(self.wide, [rgb(0x6FBF9C), rgb(0xB4E6B8)]));
+        }
+        if self.kind == Kind::Anemone {
+            return Some(heap(self.wide, [rgb(0xE59AC4), rgb(0xFFD3E2)]));
         }
         if self.kind != Kind::Box {
             return None;

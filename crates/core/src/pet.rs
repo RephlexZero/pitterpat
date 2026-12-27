@@ -16,10 +16,12 @@ use crate::raster::{Canvas, Glyph, Outline, PITCH, Shot, Sprite, ground_to_scree
 use crate::rig::{Eyes, Pose};
 use crate::sim::{Body, Command, POLICY_HZ, Sim};
 use crate::swat::Swat;
+use crate::swim::Swimmer;
 use crate::wear::Accessory;
 use glam::{Quat, Vec2, Vec3, vec2, vec3};
 use std::f32::consts::{PI, TAU};
 
+mod paddle;
 mod soar;
 use std::sync::Arc;
 
@@ -193,6 +195,7 @@ pub struct Pet {
     airy: f32,
     bound: f32,
     glider: Glider,
+    swimmer: Swimmer,
     lean: [Spring; 2],
     smear: Spring,
     pace: Vec2,
@@ -290,6 +293,7 @@ impl Pet {
             airy: 0.0,
             bound: 0.0,
             glider: Glider::DOWN,
+            swimmer: Swimmer::STILL,
             lean: Default::default(),
             smear: Spring::default(),
             pace: Vec2::ZERO,
@@ -498,7 +502,8 @@ impl Pet {
         let b = &self.model.blueprint;
         let mut pose = Pose::rest(b);
         pose.head = Quat::from_rotation_y(-0.25);
-        pose = pose.turned(b, Quat::from_rotation_z(-PI * 0.42));
+        let aside = if b.swim.is_some() && b.arms.is_empty() { 0.33 } else { 0.42 };
+        pose = pose.turned(b, Quat::from_rotation_z(-PI * aside));
         canvas.draw(&self.model, &pose, &Shot { scale, outline, shadow: false, fine: true });
     }
 
@@ -875,7 +880,16 @@ impl Pet {
         }
     }
 
+    fn is_swimmer(&self) -> bool {
+        self.model.blueprint.swim.is_some()
+    }
+
+    fn kicked_up(&self) -> Glyph {
+        if self.is_swimmer() { Glyph::Bubble } else { Glyph::Dust }
+    }
+
     fn stand_still(&mut self) {
+        self.swimmer.drop_anchor();
         self.drift = Vec2::ZERO;
         self.rush = 0.0;
         self.airy = 0.0;
@@ -941,7 +955,7 @@ impl Pet {
             return false;
         }
         let habit = self.species.habits().grip;
-        let hangs_on = !press.on && habit != Grip::Flap;
+        let hangs_on = !press.on && habit != Grip::Flap && !self.is_swimmer();
         self.grip = if hangs_on { Grip::Cling } else { habit };
         if let State::Act(mood) = self.state {
             self.finish(mood);
@@ -976,8 +990,9 @@ impl Pet {
 
     fn land(&mut self) {
         self.squash.speed -= (0.8 + self.rise.abs() * 0.55).min(3.0);
+        let kicked_up = self.kicked_up();
         for _ in 0..6 {
-            self.scatter(Glyph::Dust);
+            self.scatter(kicked_up);
         }
         let fast = self.drift.length();
         self.rise = 0.0;
@@ -1038,8 +1053,9 @@ impl Pet {
             self.daze.give_in();
             self.stars = 0.02;
         }
+        let kicked_up = self.kicked_up();
         for _ in 0..3 {
-            self.scatter(Glyph::Dust);
+            self.scatter(kicked_up);
         }
     }
 
@@ -1131,7 +1147,7 @@ impl Pet {
 
         let g = self.body.gait;
         let over = if taut { self.leash.velocity.length() - g.max_speed * 0.95 } else { self.rush };
-        let flying = if self.state == State::Travel && !self.glider.up {
+        let flying = if self.state == State::Travel && !self.glider.up && !self.is_swimmer() {
             smooth(over / (g.max_speed * 0.6))
         } else {
             0.0
@@ -1201,7 +1217,7 @@ impl Pet {
                 let nape = b.spine.neck + vec3(-0.03, 0.0, b.neck_ring * 0.85);
                 bones[THORAX].transform_point3(nape)
             }
-            Grip::Belly | Grip::Ball | Grip::Shell => {
+            Grip::Belly | Grip::Ball | Grip::Shell | Grip::Wriggle => {
                 let bulk = b.bulk.iter().find(|l| l.bone == LUMBAR);
                 let top = bulk.map_or(b.centre, |l| l.centre + Vec3::Z * l.radius.z * 0.85);
                 bones[LUMBAR].transform_point3(top)
@@ -1243,7 +1259,8 @@ impl Pet {
         Loft { turn: hang, shift: about(hang), nod: 0.5 }.raise(&mut hung);
         self.dangle(&mut hung, Vec3::NEG_Z);
         let feet = hung.feet.iter().map(|f| f.z - 0.02).fold(f32::MAX, f32::min);
-        let high = pivot.z - self.lowest(&hung).min(feet) + CLEAR;
+        let floats = if self.is_swimmer() { self.lowest(&Pose::rest(b)).max(0.0) } else { 0.0 };
+        let high = pivot.z - self.lowest(&hung).min(feet) + CLEAR + floats;
         self.hover = if self.hover == 0.0 { high } else { self.hover + (high - self.hover) * TICK * 4.0 };
 
         let turn = Quat::from_rotation_arc(rest, dir);
@@ -1328,6 +1345,11 @@ impl Pet {
         let rise = if self.leash.taut { RISE * 2.0 } else { RISE };
         self.posing = (self.posing + if posing { TICK * 7.0 } else { -TICK * rise }).clamp(0.0, 1.0);
         let from = self.sim.position.truncate();
+        if let Some(swim) = self.model.blueprint.swim {
+            self.swims(&swim, act);
+            self.carry_along(from);
+            return;
+        }
         if self.glides() {
             self.carry_along(from);
             return;
@@ -1487,13 +1509,19 @@ impl Pet {
 
     fn stance_pose(&self) -> Pose {
         let w = smooth(self.posing).max(smooth(self.airy));
+        let swim = self.model.blueprint.swim;
+        let moving = || swim.map_or_else(|| self.running_pose(), |s| self.swimming_pose(&s));
         let mut pose = if w <= 0.0 {
-            self.running_pose()
+            moving()
         } else if w >= 1.0 {
             self.resting_pose()
         } else {
-            self.running_pose().lerp(&self.resting_pose(), w)
+            moving().lerp(&self.resting_pose(), w)
         };
+        if let Some(s) = &swim {
+            let p = Posture::from_channels(&self.posture.map(|s| s.at));
+            self.tread_water(s, &mut pose, (p.settle * w).clamp(0.0, 1.0));
+        }
         let along = matches!(self.grip, Grip::Scruff | Grip::Cling);
         if self.glider.aloft > 0.0
             && let Some(g) = self.species.glide()
@@ -1524,6 +1552,9 @@ impl Pet {
     fn dangle(&self, pose: &mut Pose, trail: Vec3) {
         let limp = Posture::from_channels(&self.posture.map(|s| s.at)).limp;
         let w = smooth(self.posing);
+        if self.is_swimmer() {
+            return;
+        }
         if limp[0].max(limp[1]) * w < 1e-3 {
             return;
         }
@@ -1574,6 +1605,7 @@ impl Pet {
         let p = Posture::from_channels(&self.posture.map(|s| s.at));
         let heading = Quat::from_rotation_z(self.sim.heading() + p.yaw);
         let rotation = heading * Quat::from_rotation_y(p.pitch) * Quat::from_rotation_x(p.roll);
+
         let under = b.mass.centre.with_z(0.0);
         let base = b.centre - under;
         let mut pose = Pose::rest(b);
@@ -1595,7 +1627,15 @@ impl Pet {
             let [pitch, yaw] = if i == 0 { [p.tail_pitch, p.tail_yaw] } else { [p.tail_curl, p.tail_sway] };
             *t = *t * (1.0 - p.tail_drop) + vec2(pitch, yaw);
         }
-        pose.wings = [0, 1].map(|i| vec2(p.wings[i], p.spread[i].clamp(0.0, 1.0)));
+        let fins = b.swim.map_or(0.0, |s| s.fins);
+        pose.wings = [0, 1].map(|i| vec2(p.wings[i], fins + (1.0 - fins) * p.spread[i].clamp(0.0, 1.0)));
+        pose.tips = p.tips;
+        for (i, arm) in pose.arms.iter_mut().enumerate() {
+            *arm = vec2(p.open, p.coil);
+            if let Some(side) = [1, 6].iter().position(|front| *front == i) {
+                *arm += vec2(p.raise[side], p.raise[side] * 0.25);
+            }
+        }
         pose.mouth = p.mouth.max(0.0);
         pose.tongue = p.tongue.max(0.0);
         pose.throat = p.throat.max(0.0);
@@ -1614,6 +1654,14 @@ impl Pet {
             let carried = pose.position + rotation * (foot - b.centre);
             pose.feet[leg] = planted.lerp(carried, p.tuck.clamp(0.0, 1.0));
             pose.feet[leg].z = pose.feet[leg].z.max(-pose.sink);
+        }
+        if self.is_swimmer() {
+            pose.bend.y += self.look[0].at * p.look * 0.2;
+            pose.feet = b.feet().map(|f| pose.position + rotation * (f - b.centre));
+            pose.head = rotation
+                * Quat::from_rotation_z(p.head_yaw + p.bend_yaw * 0.5 + self.look[0].at * p.look * 0.6)
+                * Quat::from_rotation_y(p.head_pitch + self.look[1].at * p.look)
+                * Quat::from_rotation_x(p.head_roll);
         }
         pose
     }
@@ -1675,7 +1723,7 @@ mod tests {
 
     #[test]
     fn knees_and_ankles_never_jump_between_frames() {
-        for s in Species::ALL {
+        for s in Species::walkers() {
             let b = s.blueprint();
             for pace in [0.3, 0.5, 0.75, 1.0] {
                 let mut pet = Pet::new(s, 0, Accessory::None, 5);

@@ -67,6 +67,7 @@ pub enum Grip {
     Flap,
     Ball,
     Shell,
+    Wriggle,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,6 +89,7 @@ impl Tap {
             | Species::Sheep
             | Species::Goat => Tap::Nudge,
             s if s.is_bird() => Tap::Peck,
+            s if s.swim().is_some() => Tap::Nudge,
             _ => Tap::Bat,
         }
     }
@@ -211,8 +213,10 @@ posture!(
         tongue = 0.0,
         throat = 0.0,
         prop = 0.0,
+        open = 0.0,
+        coil = 0.0,
     ],
-    [ear_pitch, ear_spread, wings, spread, flat, limp]
+    [ear_pitch, ear_spread, wings, spread, tips, raise, flat, limp]
 );
 
 impl Posture {
@@ -233,6 +237,8 @@ impl Posture {
             ear_spread: over(self.ear_spread),
             wings: swap(self.wings),
             spread: swap(self.spread),
+            tips: swap(self.tips),
+            raise: swap(self.raise),
             feet: [b, a, d, c],
             ..self
         }
@@ -273,16 +279,16 @@ pub fn perform(species: Species, mood: Mood, cue: Cue) -> Act {
     let side = if cue.left { -1.0 } else { 1.0 };
     let cue = Cue { aim: mirror(cue.aim, side), ..cue };
     match mood {
-        Mood::Wake => wake(species.is_bird(), cue.t, &mut act),
+        Mood::Wake => wake(species.is_winged(), cue.t, &mut act),
         Mood::Tap => tap(Tap::of(species), cue, &mut act),
         Mood::Held => hang(cue, &mut act),
-        Mood::Fall => brace(species.is_bird(), cue.t, &mut act),
+        Mood::Fall => brace(species.is_winged(), cue.t, &mut act),
         Mood::Tumble => roll_up(species.habits().grip, &mut act),
         Mood::Dizzy => {
             (species.habits().perform)(Mood::Idle, Cue { variant: 0, ..cue }, &mut act);
             reel(cue.t, &mut act);
         }
-        Mood::Shake => shake_off(species.is_bird(), cue.t, &mut act),
+        Mood::Shake => shake_off(species.is_winged(), cue.t, &mut act),
         _ => (species.habits().perform)(mood, cue, &mut act),
     }
     if cue.left {
@@ -644,6 +650,17 @@ fn hang(c: Cue, a: &mut Act) {
         Grip::Ball => {
             *p = Posture { lift: 0.0, ..balled(1.0, 0.0) };
             a.eyes = Eyes::Asleep;
+        }
+        Grip::Wriggle => {
+            let busy = 0.35 + 0.65 * sometimes(t, 0.30, -0.1);
+            p.pitch = -0.20;
+            p.bend_yaw = 0.34 * wave(t, 2.4) * busy;
+            p.tail_sway = 0.20 * wave(t - 0.09, 2.4) * busy;
+            p.roll = 0.10 * wave(t - 0.05, 2.4) * busy;
+            flap(p, 0.7 * busy, 0.5 * wave(t, 3.0) * busy);
+            p.open = 0.25 * busy;
+            p.coil = 0.25 * wave(t, 0.9) * busy;
+            p.mouth = 0.5 * sometimes(t, 0.6, 0.2);
         }
         Grip::Shell => {
             withdraw(p, 1.0 - 0.45 * sometimes(t, 0.35, 0.4));

@@ -15,7 +15,7 @@ fn main() {
     let generations: usize = words.get(1).and_then(|a| a.parse().ok()).unwrap_or(600);
     let shelf = Shelf::open();
     let picks: Vec<Species> = if who == "all" {
-        Species::ALL.to_vec()
+        Species::walkers().collect()
     } else {
         who.split(',').map(|w| Species::from_id(w).unwrap_or_else(|| panic!("unknown animal {w}"))).collect()
     };

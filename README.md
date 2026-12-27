@@ -67,11 +67,11 @@ pitterpat stl fox.stl                 # a 3D-printable model
 pitterpat help
 ```
 
-There are twenty-nine animals: cat, shiba, fox, bunny, panda, capybara, axolotl, frog, duck, penguin, wolf, stoat, ferret, mouse, rat, hedgehog, birb, parrot, gecko, bearded dragon, tortoise, cow, pig, sheep, goat, horse, donkey, chicken and orangutan. Each has its own coats and does what its owners would hope for. Cats loaf, make biscuits and curl into a shrimp, wolves awoo, frogs puff up their throats, rabbits binky, shibas sploot, pigs wallow, goats faint, donkeys refuse to budge and orangutans shelter under a leaf. Birds fly to anywhere far away and walk the last bit; penguins get there on their bellies.
+There are forty-four animals: cat, shiba, fox, bunny, panda, capybara, axolotl, frog, duck, penguin, wolf, stoat, ferret, mouse, rat, hedgehog, birb, parrot, gecko, bearded dragon, tortoise, cow, pig, sheep, goat, horse, donkey, chicken, orangutan, whale shark, shark, dolphin, orca, manta ray, manatee, seal, sea turtle, octopus, jellyfish, seahorse, clownfish, tang, goldfish and pufferfish. Each has its own coats and does what its owners would hope for. Cats loaf, make biscuits and curl into a shrimp, wolves awoo, frogs puff up their throats, rabbits binky, shibas sploot, pigs wallow, goats faint, donkeys refuse to budge orangutans shelter under a leaf, seals balance a ball, pufferfish puff up and octopuses wear a shell as a hat. Birds fly to anywhere far away and walk the last bit; penguins get there on their bellies. Sea animals swim through the air as if it were water.
 
 Stroke one with the cursor. Click and it paws at the spot, or click twice to play. Drag one and it dangles from the cursor until you let go. Scrolling pulls the floor from under it, and whirling the cursor round makes it dizzy enough to trip. Follow speed goes from a dawdle to instant, where it stays right beside the cursor.
 
-When a window goes full screen the animal gets out of the way: foxes dig a burrow, ducks dive into a pond, penguins slip under the ice, horses leap into the hay and cats, of course, find a box. It comes back when the window does.
+When a window goes full screen the animal gets out of the way: foxes dig a burrow, ducks dive into a pond, penguins slip under the ice, horses leap into the hay, clownfish snuggle into an anemone and cats, of course, find a box. It comes back when the window does.
 
 Everything is kept in `settings.conf`, which is reloaded as soon as you save it: `~/.config/pitterpat` on Linux, `~/Library/Application Support/pitterpat` on Mac, `%APPDATA%\pitterpat` on Windows.
 
@@ -94,7 +94,7 @@ Tested so far: COSMIC, GNOME and the Windows build under Wine. The Mac build and
 
 ## How it moves
 
-Each animal is a small physics simulation with the proportions and weight of the real one. It is told the order in which that animal puts its feet down at each pace, and has a few reflexes for balance. A neural network with 2,673 weights does the rest, 60 times a second. Evolution strategies trained it: try thousands of slightly different networks, keep the direction that moved more naturally, repeat 2,600 times. So the cat walks one foot at a time and trots on diagonal pairs, the rabbit pushes off with both hind legs and lands on its front ones, and the penguin waddles. Flying and belly-sliding are plain equations, not a network. The training runs on a CPU, in about two minutes an animal:
+Each animal is a small physics simulation with the proportions and weight of the real one. It is told the order in which that animal puts its feet down at each pace, and has a few reflexes for balance. A neural network with 2,673 weights does the rest, 60 times a second. Evolution strategies trained it: try thousands of slightly different networks, keep the direction that moved more naturally, repeat 2,600 times. So the cat walks one foot at a time and trots on diagonal pairs, the rabbit pushes off with both hind legs and lands on its front ones, and the penguin waddles. Flying, belly-sliding and swimming are plain equations, not a network: sharks and fish sweep their tails from side to side, dolphins and manatees beat theirs up and down, mantas and turtles row with their wings, and octopuses and jellyfish squeeze, shoot off and glide. The training runs on a CPU, in about two minutes an animal:
 
 ```sh
 cargo run --release -p pitterpat-gym -- fox 2600

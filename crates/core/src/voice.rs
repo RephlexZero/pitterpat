@@ -183,6 +183,44 @@ fn note(species: Species, sound: Sound) -> Note {
         (Species::Orangutan, Sound::Happy) => {
             Note::new(0.22, [1.0, 1.30, 1.20, 0.90]).times(4, 0.07).breath(0.22)
         }
+        (Species::WhaleShark, Sound::Greet | Sound::Play | Sound::Happy) => {
+            Note::new(0.70, [0.80, 1.0, 1.05, 0.85]).trill(7.0).breath(0.20)
+        }
+        (Species::Shark, Sound::Greet | Sound::Play) => {
+            Note::new(0.16, [0.80, 1.05, 1.15, 0.95]).times(2, 0.10).breath(0.12)
+        }
+        (Species::Dolphin, Sound::Call) => {
+            Note::new(0.028, [1.2, 1.5, 1.4, 1.1]).times(22, 0.032).slide(1.022).breath(0.10)
+        }
+        (Species::Dolphin, Sound::Greet | Sound::Play) => {
+            Note::new(0.42, [1.0, 1.75, 1.35, 2.10]).breath(0.03)
+        }
+        (Species::Dolphin, Sound::Happy) => {
+            Note::new(0.12, [1.1, 1.7, 1.55, 1.2]).times(5, 0.05).slide(1.03).trill(32.0)
+        }
+        (Species::Orca, Sound::Call) => Note::new(1.60, [0.75, 1.30, 1.10, 1.75]).breath(0.05),
+        (Species::Orca, Sound::Greet | Sound::Play) => {
+            Note::new(0.55, [0.90, 1.45, 1.30, 1.05]).trill(21.0).breath(0.06)
+        }
+        (Species::Manatee, Sound::Greet | Sound::Play | Sound::Happy) => {
+            Note::new(0.24, [1.0, 1.45, 1.40, 1.15]).times(3, 0.12).breath(0.06)
+        }
+        (Species::Seal, Sound::Call) => {
+            Note::new(0.20, [0.85, 1.15, 1.0, 0.70]).times(5, 0.13).rough(0.5).slide(1.0).breath(0.15)
+        }
+        (Species::Seal, Sound::Greet | Sound::Play | Sound::Happy) => {
+            Note::new(0.17, [0.95, 1.25, 1.10, 0.80]).times(3, 0.10).rough(0.4).slide(1.03)
+        }
+        (Species::Octopus, Sound::Greet | Sound::Play | Sound::Happy) => {
+            Note::new(0.09, [0.60, 0.95, 1.40, 1.90]).times(4, 0.07).slide(1.06)
+        }
+        (Species::Clownfish | Species::Tang, Sound::Call) => {
+            Note::new(0.035, [1.0, 1.15, 0.95, 0.70]).times(9, 0.05).slide(1.01).breath(0.18)
+        }
+        (Species::Clownfish | Species::Tang | Species::Goldfish | Species::Puffer, Sound::Happy) => {
+            Note::new(0.07, [0.65, 0.90, 1.30, 1.75]).times(6, 0.06).slide(1.03)
+        }
+        (Species::Puffer, Sound::Call) => Note::new(0.30, [1.3, 0.9, 0.7, 0.5]).breath(0.9),
         (_, Sound::Greet) => Note::new(0.24, [1.0, 1.25, 1.35, 1.0]),
         (_, Sound::Play) => Note::new(0.17, [1.0, 1.3, 1.5, 1.55]),
         (_, Sound::Happy) => Note::new(0.80, [1.0, 1.05, 1.05, 0.98]).trill(24.0).breath(0.10),
