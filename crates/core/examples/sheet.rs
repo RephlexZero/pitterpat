@@ -32,7 +32,7 @@ fn main() {
                 pose.head = q;
                 pose.feet = pose.feet.map(|f| q * f);
                 let mut c = Canvas::default();
-                c.draw(&m, &pose, &Shot { scale, outline: Outline::Sticker, shadow: true, ghost: 1.0 });
+                c.draw(&m, &pose, &Shot { scale, outline: Outline::Sticker, shadow: true });
                 row.push(c);
             }
             eprintln!(

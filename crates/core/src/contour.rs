@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 const CLEAR: i16 = 16_383;
 
 #[derive(Clone, Debug, Default)]
@@ -8,13 +10,19 @@ pub struct Contour {
     pub fold: Vec<u8>,
     pub away: Vec<f32>,
     pub inside: Vec<f32>,
-    pub plain: Vec<bool>,
     pub crease: Vec<f32>,
     margin: usize,
     stride: usize,
     sums: Vec<i16>,
     squares: [Vec<i16>; 2],
     rows: Vec<f32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Plain,
+    Empty,
+    Edge,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,6 +57,11 @@ impl Contour {
         (y + self.margin) * self.stride + self.margin + x
     }
 
+    pub fn around(&self, row: usize) -> [usize; 2] {
+        let below = self.spot(0, row) - 1;
+        [below - self.stride, below]
+    }
+
     pub fn trace(&mut self, reach: Reach, ringed: bool) {
         for _ in 0..2 {
             blur(&mut self.solid, &mut self.sums, self.stride, reach.round);
@@ -67,8 +80,25 @@ impl Contour {
             into.clear();
             into.extend(from.iter().map(|f| f32::from(*f) / 255.0));
         }
-        self.plain.clear();
-        self.plain.extend(self.solid.iter().zip(&self.fold).map(|(s, f)| *s > 250 && *f < 5));
+    }
+
+    pub fn sort(&self, row: usize, gone: f32, across: &[(usize, f32)], runs: &mut Vec<(Kind, Range<usize>)>) {
+        let [above, below] = self.around(row);
+        runs.clear();
+        for (x, (column, _)) in across.iter().enumerate() {
+            let corners = [above + column, above + column + 1, below + column, below + column + 1];
+            let kind = if corners.iter().all(|i| self.solid[*i] > 250 && self.fold[*i] < 5) {
+                Kind::Plain
+            } else if gone < f32::MAX && corners.iter().all(|i| self.away[*i] > gone) {
+                Kind::Empty
+            } else {
+                Kind::Edge
+            };
+            match runs.last_mut() {
+                Some((last, run)) if *last == kind => run.end = x + 1,
+                _ => runs.push((kind, x..x + 1)),
+            }
+        }
     }
 
     fn spread(&mut self, far: usize) {

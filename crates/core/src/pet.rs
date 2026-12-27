@@ -9,10 +9,12 @@ use crate::species::*;
 use crate::wear::Accessory;
 use glam::{Quat, Vec2, Vec3, vec2, vec3};
 use std::f32::consts::{PI, TAU};
+use std::sync::Arc;
 
 const TICK: f32 = 1.0 / POLICY_HZ;
 const MAX_CATCH_UP: f32 = 0.25;
 const ARRIVE: f32 = 0.78;
+const RISE: f32 = 4.0;
 const LEAVE: f32 = 1.25;
 
 #[derive(Clone, Copy, Debug)]
@@ -88,7 +90,7 @@ impl Spring {
 }
 
 pub struct Pet {
-    pub model: Model,
+    pub model: Arc<Model>,
     pub species: Species,
     pub temper: Temper,
     body: Body,
@@ -123,7 +125,6 @@ pub struct Pet {
     anchor_after: Vec2,
     reported: Vec2,
     mend: Option<(Pose, f32)>,
-    grain: f32,
 }
 
 impl Pet {
@@ -132,7 +133,10 @@ impl Pet {
     }
 
     pub fn with_grain(species: Species, coat: usize, accessory: Accessory, seed: u32, grain: f32) -> Pet {
-        let model = Model::build_at(species, coat, accessory, grain);
+        Pet::with_model(species, Arc::new(Model::build_at(species, coat, accessory, grain)), seed)
+    }
+
+    pub fn with_model(species: Species, model: Arc<Model>, seed: u32) -> Pet {
         let body = Body::new(&model.blueprint);
         let sim = Sim::new(&body, Vec3::ZERO, -PI * 0.5);
         let mut posture = [Spring::default(); CHANNELS];
@@ -175,7 +179,6 @@ impl Pet {
             anchor_after: Vec2::ZERO,
             reported: Vec2::ZERO,
             mend: None,
-            grain,
             model,
         };
         pet.after = pet.compose();
@@ -184,7 +187,11 @@ impl Pet {
     }
 
     pub fn dress(&mut self, coat: usize, accessory: Accessory) {
-        self.model = Model::build_at(self.species, coat, accessory, self.grain);
+        self.wear(Arc::new(Model::build(self.species, coat, accessory)));
+    }
+
+    pub fn wear(&mut self, model: Arc<Model>) {
+        self.model = model;
     }
 
     pub fn set_policy(&mut self, policy: Policy) {
@@ -263,7 +270,7 @@ impl Pet {
 
     pub fn draw(&self, canvas: &mut Canvas, scale: f32, outline: Outline) {
         let pose = self.pose();
-        canvas.draw(&self.model, &pose, &Shot { scale, outline, shadow: true, ghost: 1.0 });
+        canvas.draw(&self.model, &pose, &Shot { scale, outline, shadow: true });
         for p in &self.puffs {
             let t = p.age / p.life;
             canvas.sprite(
@@ -285,7 +292,7 @@ impl Pet {
         pose.rotation = turn;
         pose.head = turn * Quat::from_rotation_y(-0.25);
         pose.feet = pose.feet.map(|f| turn * f);
-        let shot = Shot { scale, outline, shadow: false, ghost: 1.0 };
+        let shot = Shot { scale, outline, shadow: false };
         canvas.draw(&self.model, &pose, &shot);
     }
 
@@ -302,7 +309,7 @@ impl Pet {
     }
 
     fn clicked(&mut self) {
-        let near = self.gap().is_some_and(|g| g.length() < 2.6);
+        let near = self.gap().is_some_and(|g| g.length() < LEAVE);
         self.still = 0.0;
         match self.state {
             State::Act(Mood::Play) => {}
@@ -424,7 +431,7 @@ impl Pet {
                 }
                 match mood {
                     Mood::Nap if far && self.still < 0.5 => self.begin(Mood::Wake),
-                    Mood::Idle if far => {
+                    Mood::Idle | Mood::Fidget | Mood::Happy if far => {
                         self.finish(mood);
                         self.state = State::Travel;
                         self.clock = 0.0;
@@ -498,7 +505,7 @@ impl Pet {
 
     fn move_body(&mut self, act: &Act) {
         let posing = matches!(self.state, State::Act(_));
-        self.posing = (self.posing + if posing { TICK * 7.0 } else { -TICK * 7.0 }).clamp(0.0, 1.0);
+        self.posing = (self.posing + if posing { TICK * 7.0 } else { -TICK * RISE }).clamp(0.0, 1.0);
         if posing {
             let heading = self.sim.heading();
             let step = Quat::from_rotation_z(heading) * Vec3::X * act.drift * TICK;
@@ -762,6 +769,34 @@ mod tests {
         let mut pet = Pet::new(Species::Frog, 0, Accessory::None, 7);
         pet.update(0.05, Input { pointer: Some(vec2(0.5, 0.0)), clicked: true });
         assert_eq!(pet.mood(), Some(Mood::Play));
+    }
+
+    #[test]
+    fn a_new_target_is_followed_at_once_and_without_a_jolt() {
+        for s in Species::ALL {
+            for mood in [Mood::Idle, Mood::Fidget, Mood::Happy] {
+                for wait in [12, 40, 75, 110, 150] {
+                    let mut pet = Pet::new(s, 0, Accessory::None, 7);
+                    let jolt = |p: &Pet| {
+                        let eyes = (p.before.eyes, p.before.eye_open);
+                        Pose { eyes: eyes.0, eye_open: eyes.1, ..p.after }.apart(&p.before)
+                    };
+                    let mut worst = 0.0f32;
+                    pet.begin(mood);
+                    for _ in 0..wait {
+                        pet.update(TICK, Input { pointer: Some(vec2(0.3, -0.3)), clicked: false });
+                    }
+                    let mut left = vec2(2.5, 1.5);
+                    for i in 0..54 {
+                        left -= pet.update(TICK, Input { pointer: Some(left), clicked: i == 0 });
+                        worst = worst.max(jolt(&pet));
+                    }
+                    let name = format!("{} {mood:?} {wait}", s.id());
+                    assert!(left.length() < 2.65, "{name} is still {} away", left.length());
+                    assert!(worst < 0.2, "{name} jumps by {worst}");
+                }
+            }
+        }
     }
 
     #[test]

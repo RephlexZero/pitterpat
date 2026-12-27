@@ -1,60 +1,111 @@
-use crate::view::View;
+use crate::hand::straight;
+use crate::view::{Helper, View, move_to};
 use crate::words::{Animal, SIZES, STAGES, SYSTEMS, label, short_code, wear_command};
 use pitterpat_core::cursor::{Colour, Cursor, Shape};
-use pitterpat_core::gaits::trained;
-use pitterpat_core::glam::{Vec3, vec2};
+use pitterpat_core::glam::{Vec2, Vec3, vec2};
 use pitterpat_core::look::Look;
-use pitterpat_core::model::Model;
 use pitterpat_core::moves::Mood;
-use pitterpat_core::pet::{Input, Pet};
-use pitterpat_core::policy::Policy;
 use pitterpat_core::raster::{Outline, ground_to_screen, screen_to_ground};
 use pitterpat_core::species::{Species, rgb};
 use pitterpat_core::wear::Accessory;
 use std::cell::RefCell;
 use std::rc::Rc;
+use wasm_bindgen::Clamped;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
-use web_sys::{Document, Element, HtmlCanvasElement, HtmlElement, PointerEvent, Window};
+use web_sys::{
+    CanvasRenderingContext2d, Document, Element, HtmlCanvasElement, HtmlElement, ImageBitmap, ImageData,
+    MessageEvent, PointerEvent, Window,
+};
 
-const BIG: f32 = 560.0;
-const BIG_GRAIN: f32 = 0.014;
+const BIG_PIXELS: f32 = 560.0;
+const CANVAS_WIDTH: f32 = 2.5;
 const LANE: f32 = 82.0;
+const HELPERS: usize = 3;
+const FIRST_RUNNER: u32 = 2;
+
+type Outfit = (Species, usize, Accessory);
 
 struct Actor {
-    pet: Pet,
+    id: u32,
+    helper: usize,
     view: View,
+    gait: Option<js_sys::Uint8Array>,
+    wears: Option<Outfit>,
+    waiting: bool,
     due: f64,
     last: f64,
 }
 
+struct Step {
+    pointer: Option<Vec2>,
+    clicked: bool,
+    scale: f32,
+    density: f32,
+}
+
 impl Actor {
-    fn new(pet: Pet, element: HtmlCanvasElement) -> Option<Actor> {
-        Some(Actor { pet, view: View::new(element)?, due: 0.0, last: 0.0 })
+    fn new(id: u32, helper: usize, element: HtmlCanvasElement) -> Option<Actor> {
+        let view = View::new(element)?;
+        Some(Actor { id, helper, view, gait: None, wears: None, waiting: false, due: 0.0, last: 0.0 })
     }
 
-    fn ready(&mut self, now: f64) -> Option<f32> {
-        if now + 2.0 < self.due {
-            return None;
+    fn step(&mut self, helpers: &[Helper], look: Look, now: f64, step: Step) -> bool {
+        let helper = &helpers[self.helper];
+        if self.waiting || !helper.ready || now + 2.0 < self.due {
+            return false;
         }
-        let elapsed = ((now - self.last) / 1000.0).clamp(0.0, 1.0) as f32;
+        let outfit = (look.species, look.coat, look.accessory);
+        if self.wears != Some(outfit) {
+            let gait = self.gait.clone().map_or(JsValue::NULL, JsValue::from);
+            let pixels = step.scale * step.density;
+            helper.tell(&[
+                "dress".into(),
+                self.id.into(),
+                look.code().into(),
+                pixels.into(),
+                (self.id * 2 + 7).into(),
+                gait,
+            ]);
+            self.wears = Some(outfit);
+        }
+        let elapsed = ((now - self.last) / 1000.0).clamp(0.0, 1.0);
+        let outline = Outline::ALL.iter().position(|o| *o == look.outline).unwrap_or(0) as u32;
+        let [x, y] = step.pointer.map_or([JsValue::NULL; 2], |p| [p.x.into(), p.y.into()]);
+        helper.tell(&[
+            "step".into(),
+            self.id.into(),
+            elapsed.into(),
+            x,
+            y,
+            u32::from(step.clicked).into(),
+            step.scale.into(),
+            step.density.into(),
+            outline.into(),
+        ]);
         self.last = now;
-        self.due = now + 1000.0 / f64::from(self.pet.wanted_fps());
-        Some(elapsed)
+        self.waiting = true;
+        true
     }
 }
 
 struct Runner {
     actor: Actor,
     at: f32,
+    finish: f32,
+    ground: f64,
 }
 
 struct Page {
     look: Look,
     cursor: Option<Cursor>,
+    helpers: Vec<Helper>,
     small: Actor,
     big: Actor,
     runners: Vec<Runner>,
+    runners_met: u32,
+    race: Option<Species>,
+    portraits: Vec<View>,
     at: (f64, f64),
     pointer: Option<(f64, f64)>,
     clicked: bool,
@@ -106,20 +157,10 @@ fn density() -> f64 {
     window().device_pixel_ratio().clamp(1.0, 3.0)
 }
 
-fn small_pet(look: Look) -> Pet {
-    Pet::new(look.species, look.coat, look.accessory, 7)
-}
-
-fn big_pet(look: Look) -> Pet {
-    Pet::with_grain(look.species, look.coat, look.accessory, 11, BIG_GRAIN)
-}
-
 pub fn open() {
     let hash = window().location().hash().unwrap_or_default();
     let look = Look::parse(hash.trim_start_matches('#')).unwrap_or_default();
-    let (Some(small), Some(big)) =
-        (Actor::new(small_pet(look), find("pet")), Actor::new(big_pet(look), find("big")))
-    else {
+    let (Some(small), Some(big)) = (Actor::new(0, 0, find("pet")), Actor::new(1, 1, find("big"))) else {
         return;
     };
     let calm =
@@ -128,9 +169,13 @@ pub fn open() {
     let page = Rc::new(RefCell::new(Page {
         look,
         cursor: None,
+        helpers: Vec::new(),
         small,
         big,
         runners: Vec::new(),
+        runners_met: 0,
+        race: None,
+        portraits: Vec::new(),
         at: (w * 0.46, h * 0.42),
         pointer: None,
         clicked: false,
@@ -140,6 +185,7 @@ pub fn open() {
     offer_animals(&page);
     offer_systems();
     offer_copying();
+    hire(&page);
     refresh(&page);
     race(&page);
     animate(page);
@@ -171,14 +217,69 @@ fn listen(page: &Shared) {
     on(&find::<HtmlElement>("again"), "click", move |_: web_sys::Event| race(&p));
     let p = page.clone();
     on(&find::<HtmlElement>("stl"), "click", move |_: web_sys::Event| {
-        let look = p.borrow().look;
-        let data = Model::build_at(look.species, look.coat, look.accessory, 0.012).stl(60.0);
-        save(&format!("{}.stl", look.species.id()), &data);
+        let p = p.borrow();
+        p.helpers[HELPERS - 1].tell(&["stl".into(), 0.into(), p.look.code().into()]);
     });
 }
 
-fn save(name: &str, data: &[u8]) {
-    let parts = js_sys::Array::of1(&js_sys::Uint8Array::from(data));
+fn hire(page: &Shared) {
+    for i in 0..HELPERS {
+        let p = page.clone();
+        let helper = Helper::hire(move |e: MessageEvent| {
+            let _ = hear(&mut p.borrow_mut(), i, &e.data().unchecked_into());
+        });
+        page.borrow_mut().helpers.extend(helper);
+    }
+}
+
+fn hear(p: &mut Page, helper: usize, m: &js_sys::Array) -> Option<()> {
+    let number = |i: u32| m.get(i).as_f64().unwrap_or(0.0);
+    match m.get(0).as_string()?.as_str() {
+        "ready" => {
+            p.helpers[helper].ready = true;
+            let side = (120.0 * density()).round();
+            let mine = if helper == HELPERS - 1 { p.portraits.len() } else { 0 };
+            for i in 0..mine {
+                p.helpers[helper].tell(&["portrait".into(), (i as u32).into(), side.into()]);
+            }
+        }
+        "portrait" => p.portraits.get(number(1) as usize)?.show(&m.get(2).unchecked_into()),
+        "stl" => save(&format!("{}.stl", m.get(1).as_string()?), &m.get(2)),
+        "frame" => {
+            let id = number(1) as u32;
+            let picture: ImageBitmap = m.get(2).unchecked_into();
+            let travel = vec2(number(8) as f32, number(9) as f32);
+            let runner = p.runners.iter().position(|r| r.actor.id == id);
+            let actor = match (id, runner) {
+                (0, _) => &mut p.small,
+                (1, _) => &mut p.big,
+                (_, i) => &mut p.runners[i?].actor,
+            };
+            actor.waiting = false;
+            actor.due = actor.last + 1000.0 / number(3).max(1.0);
+            actor.view.show(&picture);
+            if id != 1 {
+                actor.view.fit(number(4), number(5));
+            }
+            if id == 0 {
+                let (w, h) = size_of_view();
+                let step = ground_to_screen(travel.extend(0.0)) * p.look.pixels_per_unit();
+                p.at.0 = (p.at.0 + f64::from(step.x)).clamp(8.0, w - 8.0);
+                p.at.1 = (p.at.1 + f64::from(step.y)).clamp(8.0, h - 8.0);
+                move_to(&p.small.view.element, p.at.0 - number(6), p.at.1 - number(7));
+            } else if let Some(r) = runner.map(|i| &mut p.runners[i]) {
+                r.at = (r.at + travel.x).clamp(-0.3, r.finish + 0.2);
+                let x = f64::from((r.at + 0.75) * LANE) - number(6);
+                move_to(&r.actor.view.element, x, r.ground - number(7));
+            }
+        }
+        _ => {}
+    }
+    Some(())
+}
+
+fn save(name: &str, data: &JsValue) {
+    let parts = js_sys::Array::of1(data);
     let Ok(blob) = web_sys::Blob::new_with_u8_array_sequence(&parts) else {
         return;
     };
@@ -194,7 +295,7 @@ fn save(name: &str, data: &[u8]) {
 
 fn offer_animals(page: &Shared) {
     let sheet: Element = find("animals");
-    for (i, species) in Species::ALL.into_iter().enumerate() {
+    for species in Species::ALL {
         let canvas: HtmlCanvasElement = make("canvas");
         let _ = canvas.set_attribute("aria-hidden", "true");
         let button = choice(page, Animal::of(species).name, move |l| {
@@ -205,14 +306,7 @@ fn offer_animals(page: &Shared) {
         let _ = button.set_attribute("data-id", species.id());
         let _ = button.prepend_with_node_1(&canvas);
         let _ = sheet.append_child(&button);
-        let draw = Closure::once_into_js(move || {
-            let side = (120.0 * density()).round() as u32;
-            if let Some(mut v) = View::new(canvas) {
-                v.portrait(&Pet::new(species, 0, Accessory::None, 3), side);
-            }
-        });
-        let _ = window()
-            .set_timeout_with_callback_and_timeout_and_arguments_0(draw.unchecked_ref(), 60 + 40 * i as i32);
+        page.borrow_mut().portraits.extend(View::new(canvas));
     }
 }
 
@@ -223,28 +317,12 @@ fn choice(page: &Shared, text: &str, change: impl Fn(&mut Look) + 'static) -> Ht
     let page = page.clone();
     on(&button, "click", move |_: web_sys::Event| {
         change(&mut page.borrow_mut().look);
-        dress(&page);
         refresh(&page);
+        if page.borrow().race != Some(page.borrow().look.species) {
+            race(&page);
+        }
     });
     button
-}
-
-fn dress(page: &Shared) {
-    let mut guard = page.borrow_mut();
-    let p = &mut *guard;
-    let look = p.look;
-    for (actor, make) in [(&mut p.small, small_pet as fn(Look) -> Pet), (&mut p.big, big_pet)] {
-        if actor.pet.species == look.species {
-            actor.pet.dress(look.coat, look.accessory);
-        } else {
-            actor.pet = make(look);
-        }
-    }
-    let new_race = p.runners.first().is_some_and(|r| r.actor.pet.species != look.species);
-    drop(guard);
-    if new_race {
-        race(page);
-    }
 }
 
 fn refresh(page: &Shared) {
@@ -378,9 +456,15 @@ fn point(cursor: Option<Cursor>) {
     };
     let picture = cursor.and_then(|c| {
         let art = c.art(32);
-        let mut view = View::new(make("canvas"))?;
-        view.still(&art.pixels, art.side);
-        let url = view.element.to_data_url().ok()?;
+        let bytes: Vec<[u8; 4]> = art.pixels.iter().map(|p| straight(*p)).collect();
+        let side = art.side as u32;
+        let image = ImageData::new_with_u8_clamped_array(Clamped(bytes.as_flattened()), side).ok()?;
+        let canvas: HtmlCanvasElement = make("canvas");
+        canvas.set_width(side);
+        canvas.set_height(side);
+        let context: CanvasRenderingContext2d = canvas.get_context("2d").ok()??.dyn_into().ok()?;
+        context.put_image_data(&image, 0.0, 0.0).ok()?;
+        let url = canvas.to_data_url().ok()?;
         Some(format!("url({url}) {} {}, auto", art.hot.0, art.hot.1))
     });
     let _ = match picture {
@@ -392,8 +476,10 @@ fn point(cursor: Option<Cursor>) {
 fn perform(page: &Shared, mood: Mood) {
     let mut p = page.borrow_mut();
     p.clicked = false;
-    p.small.pet.start(mood);
-    p.big.pet.start(mood);
+    let mood = Mood::ALL.iter().position(|m| *m == mood).unwrap_or(0) as u32;
+    for actor in [&p.small, &p.big] {
+        p.helpers[actor.helper].tell(&["mood".into(), actor.id.into(), mood.into()]);
+    }
 }
 
 fn press(button: &Element, on: bool) {
@@ -456,32 +542,35 @@ fn offer_copying() {
     }
 }
 
-async fn stage(species: Species, index: usize) -> Option<Policy> {
-    if index + 1 == STAGES.len() {
-        return Some(trained(species));
-    }
-    let url = format!("gaits/{}.stage{index}.gait", species.id());
+async fn stage(species: Species, index: usize) -> Option<js_sys::Uint8Array> {
+    let last = index + 1 == STAGES.len();
+    let name = if last { String::new() } else { format!(".stage{index}") };
+    let url = format!("gaits/{}{name}.gait", species.id());
     let reply: web_sys::Response =
         JsFuture::from(window().fetch_with_str(&url)).await.ok()?.dyn_into().ok()?;
     let body = JsFuture::from(reply.array_buffer().ok()?).await.ok()?;
-    Policy::decode(&js_sys::Uint8Array::new(&body).to_vec())
+    reply.ok().then(|| js_sys::Uint8Array::new(&body))
 }
 
 fn race(page: &Shared) {
     let page = page.clone();
     spawn_local(async move {
-        let look = page.borrow().look;
-        let mut policies = Vec::new();
+        let species = page.borrow().look.species;
+        page.borrow_mut().race = Some(species);
+        let mut gaits = Vec::new();
         for i in 0..STAGES.len() {
-            policies.extend(stage(look.species, i).await.map(|p| (i, p)));
+            gaits.extend(stage(species, i).await.map(|g| (i, g)));
         }
-        if page.borrow().look.species != look.species {
+        let mut p = page.borrow_mut();
+        if p.look.species != species {
             return;
         }
         let lanes: Element = find("lanes");
         lanes.set_text_content(None);
-        let mut runners = Vec::new();
-        for (i, policy) in policies {
+        for r in std::mem::take(&mut p.runners) {
+            p.helpers[r.actor.helper].tell(&["leave".into(), r.actor.id.into()]);
+        }
+        for (i, gait) in gaits {
             let lane: Element = make("li");
             let name: Element = make("span");
             name.set_text_content(Some(STAGES[i]));
@@ -490,14 +579,13 @@ fn race(page: &Shared) {
             let _ = lane.append_child(&name);
             let _ = lane.append_child(&canvas);
             let _ = lanes.append_child(&lane);
-            let mut pet = Pet::new(look.species, look.coat, look.accessory, 21 + i as u32);
-            pet.set_policy(policy);
-            pet.set_off();
-            if let Some(actor) = Actor::new(pet, canvas) {
-                runners.push(Runner { actor, at: 0.0 });
+            let id = FIRST_RUNNER + p.runners_met;
+            p.runners_met += 1;
+            if let Some(mut actor) = Actor::new(id, 1 + i % (HELPERS - 1), canvas) {
+                actor.gait = Some(gait);
+                p.runners.push(Runner { actor, at: 0.0, finish: 0.0, ground: 0.0 });
             }
         }
-        page.borrow_mut().runners = runners;
     });
 }
 
@@ -515,48 +603,34 @@ fn animate(page: Shared) {
     }
 }
 
-fn move_to(element: &HtmlElement, x: f64, y: f64) {
-    let _ = element.style().set_property("transform", &format!("translate({x:.2}px,{y:.2}px)"));
-}
-
 fn tick(p: &mut Page, now: f64) {
-    let (w, h) = size_of_view();
-    let density = density();
-    let outline = p.look.outline;
-    let clicked = std::mem::take(&mut p.clicked);
+    if p.helpers.len() < HELPERS {
+        return;
+    }
+    let (_, h) = size_of_view();
+    let density = density() as f32;
+    let look = p.look;
 
-    if let Some(elapsed) = p.small.ready(now) {
-        let scale = p.look.pixels_per_unit();
-        let pointer = p
-            .pointer
-            .filter(|_| !p.still)
-            .map(|q| screen_to_ground(vec2((q.0 - p.at.0) as f32, (q.1 - p.at.1) as f32) / scale));
-        let travel = p.small.pet.update(elapsed, Input { pointer, clicked });
-        p.small.pet.sounds();
-        let step = ground_to_screen(travel.extend(0.0)) * scale;
-        p.at.0 = (p.at.0 + f64::from(step.x)).clamp(8.0, w - 8.0);
-        p.at.1 = (p.at.1 + f64::from(step.y)).clamp(8.0, h - 8.0);
-        p.small.view.pet(&p.small.pet, scale, density, outline);
-        let anchor = p.small.view.canvas.anchor.as_dvec2() / density;
-        move_to(&p.small.view.element, p.at.0 - anchor.x, p.at.1 - anchor.y);
-    } else {
-        p.clicked |= clicked;
+    let scale = look.pixels_per_unit();
+    let pointer = p
+        .pointer
+        .filter(|_| !p.still)
+        .map(|q| screen_to_ground(vec2((q.0 - p.at.0) as f32, (q.1 - p.at.1) as f32) / scale));
+    if p.small.step(&p.helpers, look, now, Step { pointer, clicked: p.clicked, scale, density }) {
+        p.clicked = false;
     }
 
     let area = p.big.view.element.get_bounding_client_rect();
-    if area.bottom() > 0.0
-        && let Some(elapsed) = p.big.ready(now)
-    {
+    if area.bottom() > 0.0 {
+        let scale = area.width() as f32 / CANVAS_WIDTH;
         let from = (area.left() + area.width() * 0.5, area.top() + area.height() * 0.74);
-        let pointer = p.pointer.map(|q| {
-            let toward = screen_to_ground(vec2((q.0 - from.0) as f32, (q.1 - from.1) as f32) / BIG);
+        let toward = p.pointer.map(|q| {
+            let toward = screen_to_ground(vec2((q.0 - from.0) as f32, (q.1 - from.1) as f32) / scale);
             toward.clamp_length_max(0.55)
         });
-        let pointer = pointer.or(Some(vec2(-0.35, -0.45)));
-        p.big.pet.update(elapsed, Input { pointer, clicked: false });
-        p.big.pet.sounds();
-        p.big.pet.draw(&mut p.big.view.canvas, BIG, outline);
-        p.big.view.fluid();
+        let pointer = toward.or(Some(vec2(-0.35, -0.45)));
+        let density = density.min(BIG_PIXELS / scale);
+        p.big.step(&p.helpers, look, now, Step { pointer, clicked: false, scale, density });
     }
 
     for r in &mut p.runners {
@@ -568,18 +642,10 @@ fn tick(p: &mut Page, now: f64) {
             r.actor.last = now;
             continue;
         }
-        let Some(elapsed) = r.actor.ready(now) else {
-            continue;
-        };
-        let finish = (area.width() as f32 * 0.93 - LANE) / LANE;
-        let left = finish - r.at;
+        r.finish = (area.width() as f32 * 0.93 - LANE) / LANE;
+        r.ground = area.height() * 0.84;
+        let left = r.finish - r.at;
         let pointer = Some(if left > 0.0 { vec2(left + 0.45, 0.0) } else { vec2(0.3, -0.4) });
-        r.at += r.actor.pet.update(elapsed, Input { pointer, clicked: false }).x;
-        r.at = r.at.clamp(-0.3, finish + 0.2);
-        r.actor.pet.sounds();
-        r.actor.view.pet(&r.actor.pet, LANE, density, outline);
-        let anchor = r.actor.view.canvas.anchor.as_dvec2() / density;
-        let x = f64::from((r.at + 0.75) * LANE) - anchor.x;
-        move_to(&r.actor.view.element, x, area.height() * 0.84 - anchor.y);
+        r.actor.step(&p.helpers, look, now, Step { pointer, clicked: false, scale: LANE, density });
     }
 }

@@ -19,7 +19,9 @@ web-sys = { version = "0.3", features = [
     "CanvasRenderingContext2d", "Clipboard", "CssStyleDeclaration", "Document", "DomRect",
     "DomTokenList", "Element", "Event", "History", "HtmlAnchorElement", "HtmlButtonElement",
     "HtmlCanvasElement", "HtmlElement", "ImageData", "Location", "MediaQueryList", "Navigator",
-    "NodeList", "PointerEvent", "Response", "Window", "Blob", "Url",
+    "NodeList", "PointerEvent", "Response", "Window", "Blob", "Url", "Worker", "WorkerOptions", "WorkerType",
+    "MessageEvent", "DedicatedWorkerGlobalScope", "OffscreenCanvas", "OffscreenCanvasRenderingContext2d",
+    "ImageBitmap", "ImageBitmapRenderingContext", "Performance",
 ] }
 
 [lints]

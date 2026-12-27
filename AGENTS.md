@@ -1,6 +1,6 @@
 # Pitterpat
 
-An animal that follows the cursor. One Rust workspace, no other languages apart from the two desktop scripts and the page's HTML and CSS.
+An animal that follows the cursor. One Rust workspace, no other languages apart from the two desktop scripts, the page's HTML and CSS, and the few lines of `worker.js` that start the site's workers.
 
 | Crate | What it does |
 |---|---|
@@ -12,6 +12,8 @@ An animal that follows the cursor. One Rust workspace, no other languages apart 
 ## How a frame is made
 
 `species.rs` describes an animal as rounded shapes on 19 bones. `sdf.rs` and `model.rs` melt them into one skinned mesh. `pet.rs` decides what the animal does; `sim.rs` and `policy.rs` walk it, `moves.rs` holds the hand-made poses. `raster.rs` fills the mesh in two tones and `contour.rs` draws the smooth outline.
+
+On the website, `page.rs` only handles taps and positions. Three workers (`hand.rs`) build, move and draw the animals, and `pace.rs` lowers the sharpness on slow phones. Nothing heavy belongs on the page's own thread.
 
 ## Ethos
 

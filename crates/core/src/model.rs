@@ -1,4 +1,4 @@
-use crate::sdf::smooth_min;
+use crate::sdf::{Points, smooth_min};
 use crate::species::*;
 use crate::wear::Accessory;
 use glam::{Vec3, vec3};
@@ -12,9 +12,8 @@ pub struct Tone {
 
 impl Tone {
     fn of(weights: &[f32]) -> Tone {
-        let mut order: Vec<usize> = (0..weights.len()).collect();
-        order.sort_by(|a, b| weights[*b].total_cmp(&weights[*a]));
-        Tone { main: order[0] as u8, rival: order[1] as u8, lead: weights[order[0]] - weights[order[1]] }
+        let [main, rival] = greatest(weights);
+        Tone { main: main as u8, rival: rival as u8, lead: weights[main] - weights[rival] }
     }
 
     pub fn score(&self, tone: u8) -> f32 {
@@ -26,6 +25,20 @@ impl Tone {
             -1.0
         }
     }
+}
+
+fn greatest<const N: usize>(of: &[f32]) -> [usize; N] {
+    let mut order = [usize::MAX; N];
+    for place in 0..N {
+        let mut best = usize::MAX;
+        for i in (0..of.len()).filter(|i| !order[..place].contains(i)) {
+            if best == usize::MAX || of[i] > of[best] {
+                best = i;
+            }
+        }
+        order[place] = best;
+    }
+    order
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -94,6 +107,10 @@ pub struct Model {
 }
 
 pub const CELL: f32 = 0.027;
+const BLOCK: usize = 4;
+const ROW: usize = 8;
+const STEEP: f32 = 1.6;
+const MOST_TONES: usize = 16;
 
 impl Model {
     pub fn build(species: Species, coat: usize, accessory: Accessory) -> Model {
@@ -123,8 +140,23 @@ impl Model {
                 palette.push(c);
             }
         }
-        for v in &mut body.vertices {
-            finish_vertex(&parts, &painter, &palette, v);
+        let mut near = Vec::with_capacity(parts.len());
+        let spread = |vertices: &[Vertex]| -> Vec<[f32; ROW]> {
+            let points = Points::<ROW>::new(|i| vertices[i.min(vertices.len() - 1)].pos);
+            parts.iter().map(|p| p.shape.distances(&points)).collect()
+        };
+        for vertices in body.vertices.chunks_mut(ROW) {
+            let far = spread(vertices);
+            for (i, v) in vertices.iter_mut().enumerate() {
+                close(&parts, |part| far[part][i], 0.02 * STEEP, &mut near);
+                v.normal = gradient(&near, v.pos);
+                v.pos -= v.normal * field(&near, v.pos).clamp(-0.01, 0.01);
+            }
+            let far = spread(vertices);
+            for (i, v) in vertices.iter_mut().enumerate() {
+                close(&parts, |part| far[part][i], 0.14 * STEEP, &mut near);
+                finish_vertex(&parts, |part| far[part][i], &near, &painter, &palette, v);
+            }
         }
         Model { blueprint, body, palette, layers }
     }
@@ -160,20 +192,34 @@ impl Model {
 }
 
 pub fn field(parts: &[Part], p: Vec3) -> f32 {
-    let mut d = f32::MAX;
+    fields(parts, &Points::<1>::new(|_| p))[0]
+}
+
+fn fields<const N: usize>(parts: &[Part], p: &Points<N>) -> [f32; N] {
+    let mut d = [f32::MAX; N];
     for part in parts {
-        let di = part.shape.distance(p);
-        if di - d < part.k.max(0.0) || d == f32::MAX {
-            d = if d == f32::MAX { di } else { smooth_min(d, di, part.k) };
+        let to = part.shape.distances(p);
+        for i in 0..N {
+            d[i] = smooth_min(d[i], to[i], part.k);
         }
     }
     d
 }
 
+fn close(parts: &[Part], far: impl Fn(usize) -> f32, within: f32, near: &mut Vec<Part>) -> f32 {
+    let least = (0..parts.len()).fold(f32::MAX, |a, i| a.min(far(i)));
+    let blend = parts.iter().fold(0.0f32, |a, q| a.max(q.k));
+    let reach = least + blend * 1.25 + within * 2.0;
+    near.clear();
+    near.extend(parts.iter().enumerate().filter(|(i, _)| far(*i) < reach).map(|(_, q)| *q));
+    least - blend * 0.5
+}
+
 fn gradient(parts: &[Part], p: Vec3) -> Vec3 {
     const E: f32 = 0.014;
-    let g = |o: Vec3| field(parts, p + o) - field(parts, p - o);
-    vec3(g(Vec3::X * E), g(Vec3::Y * E), g(Vec3::Z * E)).normalize_or(Vec3::Z)
+    const AXES: [Vec3; 3] = [Vec3::X, Vec3::Y, Vec3::Z];
+    let d = fields(parts, &Points::<8>::new(|i| p + AXES[i / 2 % 3] * if i % 2 == 0 { E } else { -E }));
+    vec3(d[0] - d[1], d[2] - d[3], d[4] - d[5]).normalize_or(Vec3::Z)
 }
 
 fn surface(parts: &[Part], cell: f32) -> Mesh {
@@ -191,18 +237,26 @@ fn surface(parts: &[Part], cell: f32) -> Mesh {
     let id = |x: usize, y: usize, z: usize| x + nx * (y + ny * z);
 
     let mut dist = vec![0.0f32; nx * ny * nz];
-    for z in 0..nz {
-        for y in 0..ny {
-            let mut x = 0;
-            while x < nx {
-                let d = field(parts, at(x, y, z));
-                dist[id(x, y, z)] = d;
-                let skip = ((d - 0.15) / cell).floor();
-                let run = if skip > 1.0 { (skip as usize).min(nx - 1 - x) } else { 0 };
-                for s in 1..=run {
-                    dist[id(x + s, y, z)] = d;
+    let half = vec3((ROW - 1) as f32, (BLOCK - 1) as f32, (BLOCK - 1) as f32) * 0.5 * cell;
+    let reach = half.length() * STEEP;
+    let mut near = Vec::with_capacity(parts.len());
+    for z in (0..nz).step_by(BLOCK) {
+        for y in (0..ny).step_by(BLOCK) {
+            for x in (0..nx).step_by(ROW) {
+                let middle = at(x, y, z) + half;
+                let d = close(parts, |i| parts[i].shape.distance(middle), reach, &mut near);
+                for z in z..(z + BLOCK).min(nz) {
+                    for y in y..(y + BLOCK).min(ny) {
+                        let row = if d > reach + cell * 2.0 {
+                            [d; ROW]
+                        } else {
+                            fields(&near, &Points::<ROW>::new(|i| at(x + i, y, z)))
+                        };
+                        let from = id(x, y, z);
+                        let n = ROW.min(nx - x);
+                        dist[from..from + n].copy_from_slice(&row[..n]);
+                    }
                 }
-                x += run + 1;
             }
         }
     }
@@ -294,26 +348,32 @@ fn surface(parts: &[Part], cell: f32) -> Mesh {
     mesh
 }
 
-fn finish_vertex(parts: &[Part], painter: &Painter, palette: &[Vec3], v: &mut Vertex) {
-    let n = gradient(parts, v.pos);
-    v.pos -= n * field(parts, v.pos).clamp(-0.01, 0.01);
-    v.normal = n;
-
+fn finish_vertex(
+    parts: &[Part],
+    far: impl Fn(usize) -> f32,
+    near: &[Part],
+    painter: &Painter,
+    palette: &[Vec3],
+    v: &mut Vertex,
+) {
+    let n = v.normal;
     let mut nearest = 0;
-    let mut best = f32::MAX;
     let mut pull = [0.0f32; BONES];
     for (i, part) in parts.iter().enumerate() {
-        let d = part.shape.distance(v.pos);
-        if d < best {
-            best = d;
+        let d = far(i);
+        if d < far(nearest) {
             nearest = i;
         }
-        pull[part.bone] += (-d.max(-0.02) / 0.022).exp();
+        if d < 0.4 {
+            pull[part.bone] += (-d.max(-0.02) / 0.022).exp();
+        }
     }
-    let mut shares = vec![0.0; palette.len()];
+    let best = far(nearest);
+    let mut shares = [0.0; MOST_TONES];
+    let shares = &mut shares[..palette.len()];
     let mut total = 0.0;
-    for part in parts {
-        let d = part.shape.distance(v.pos) - best;
+    for (i, part) in parts.iter().enumerate() {
+        let d = far(i) - best;
         if d < 0.05 {
             let w = (-d / 0.010).exp();
             match part.paint {
@@ -331,7 +391,7 @@ fn finish_vertex(parts: &[Part], painter: &Painter, palette: &[Vec3], v: &mut Ve
         }
     }
     shares.iter_mut().for_each(|s| *s /= total);
-    v.tone = Tone::of(&shares);
+    v.tone = Tone::of(shares);
     v.colour = palette[usize::from(v.tone.main)];
 
     let rigid = matches!(parts[nearest].bone, HEAD | EAR_L | EAR_R)
@@ -340,20 +400,20 @@ fn finish_vertex(parts: &[Part], painter: &Painter, palette: &[Vec3], v: &mut Ve
         v.bones = [parts[nearest].bone as u8; 3];
         v.weights = [1.0, 0.0, 0.0];
     } else {
-        let mut order: [usize; BONES] = std::array::from_fn(|i| i);
-        order.sort_by(|a, b| pull[*b].total_cmp(&pull[*a]));
-        let sum: f32 = order[..3].iter().map(|b| pull[*b]).sum();
+        let order: [usize; 3] = greatest(&pull);
+        let sum: f32 = order.iter().map(|b| pull[*b]).sum();
         for i in 0..3 {
             v.bones[i] = order[i] as u8;
             v.weights[i] = pull[order[i]] / sum;
         }
     }
 
+    const STEP: f32 = 0.028;
+    let out = fields(near, &Points::<8>::new(|i| v.pos + n * STEP * (i + 1) as f32));
     let mut occlusion = 0.0;
     let mut weight = 1.0;
-    for i in 1..=5 {
-        let h = 0.028 * i as f32;
-        occlusion += (h - field(parts, v.pos + n * h)).max(0.0) * weight;
+    for (i, d) in out.iter().take(5).enumerate() {
+        occlusion += (STEP * (i + 1) as f32 - d).max(0.0) * weight;
         weight *= 0.72;
     }
     v.ao = (1.0 - occlusion * 3.2).clamp(0.25, 1.0);
@@ -819,6 +879,22 @@ mod tests {
                 }
             }
             assert!(edges.values().all(|n| *n == 0), "{} leaks", s.id());
+        }
+    }
+
+    #[test]
+    fn leaving_out_far_parts_changes_nothing() {
+        for s in Species::ALL {
+            let parts = s.blueprint().parts;
+            let mut near = Vec::new();
+            for i in 0..400 {
+                let at = |k: usize| (i * k % 101) as f32 / 101.0;
+                let p = vec3(at(37) * 1.4 - 0.7, at(53) - 0.5, at(71) * 1.2);
+                let off = vec3(at(17), at(29), at(43)) * 0.05;
+                close(&parts, |i| parts[i].shape.distance(p), 0.05 * 3.0f32.sqrt() * STEEP, &mut near);
+                let (some, all) = (field(&near, p + off), field(&parts, p + off));
+                assert!((some - all).abs() < 1e-5, "{} at {p}: {some} is not {all}", s.id());
+            }
         }
     }
 

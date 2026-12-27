@@ -1,4 +1,4 @@
-use glam::{Quat, Vec3};
+use glam::{Mat3, Quat, Vec3};
 
 #[derive(Clone, Copy, Debug)]
 pub enum Shape {
@@ -7,34 +7,65 @@ pub enum Shape {
     Ring { c: Vec3, q: Quat, major: f32, minor: f32 },
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct Points<const N: usize> {
+    pub x: [f32; N],
+    pub y: [f32; N],
+    pub z: [f32; N],
+}
+
+impl<const N: usize> Points<N> {
+    pub fn new(place: impl Fn(usize) -> Vec3) -> Points<N> {
+        let p: [Vec3; N] = std::array::from_fn(place);
+        Points { x: p.map(|p| p.x), y: p.map(|p| p.y), z: p.map(|p| p.z) }
+    }
+}
+
 impl Shape {
     pub fn distance(&self, p: Vec3) -> f32 {
+        self.distances(&Points::<1>::new(|_| p))[0]
+    }
+
+    pub fn distances<const N: usize>(&self, p: &Points<N>) -> [f32; N] {
+        let mut out = [0.0; N];
         match *self {
             Shape::Ball { c, r, q } => {
-                let l = q.inverse() * (p - c);
-                let k0 = (l / r).length();
-                let k1 = (l / (r * r)).length();
-                if k1 < 1e-6 { -r.min_element() } else { k0 * (k0 - 1.0) / k1 }
+                let turn = Mat3::from_quat(q.inverse()).transpose();
+                let (once, twice) = (r.recip(), (r * r).recip());
+                let middle = -r.min_element();
+                for (i, o) in out.iter_mut().enumerate() {
+                    let l = turned(turn, p.x[i] - c.x, p.y[i] - c.y, p.z[i] - c.z);
+                    let k0 = length(l.0 * once.x, l.1 * once.y, l.2 * once.z);
+                    let k1 = length(l.0 * twice.x, l.1 * twice.y, l.2 * twice.z);
+                    *o = if k1 < 1e-6 { middle } else { k0 * (k0 - 1.0) / k1 };
+                }
             }
             Shape::Cone { a, b, ra, rb, flat, squash } => {
                 let ab = b - a;
-                let t = ((p - a).dot(ab) / ab.length_squared()).clamp(0.0, 1.0);
-                let d = p - (a + ab * t);
-                let n = d.dot(flat);
-                let r = ra + (rb - ra) * t;
-                let stretched = d + flat * (n / squash - n);
-                let len = stretched.length();
-                if len < 1e-6 {
-                    return -r * squash;
+                let share = ab.length_squared().recip();
+                let widen = squash.recip() - 1.0;
+                for (i, o) in out.iter_mut().enumerate() {
+                    let (x, y, z) = (p.x[i] - a.x, p.y[i] - a.y, p.z[i] - a.z);
+                    let t = (x * ab.x + y * ab.y + z * ab.z) * share;
+                    let t = if t < 0.0 { 0.0 } else { t };
+                    let t = if t > 1.0 { 1.0 } else { t };
+                    let (x, y, z) = (x - ab.x * t, y - ab.y * t, z - ab.z * t);
+                    let n = (x * flat.x + y * flat.y + z * flat.z) * widen;
+                    let r = ra + (rb - ra) * t;
+                    let len = length(x + flat.x * n, y + flat.y * n, z + flat.z * n);
+                    *o = if len < 1e-6 { -r * squash } else { (len - r) * (length(x, y, z) / len) };
                 }
-                (len - r) * (d.length() / len)
             }
             Shape::Ring { c, q, major, minor } => {
-                let l = q.inverse() * (p - c);
-                let radial = (l.x * l.x + l.y * l.y).sqrt() - major;
-                (radial * radial + l.z * l.z).sqrt() - minor
+                let turn = Mat3::from_quat(q.inverse()).transpose();
+                for (i, o) in out.iter_mut().enumerate() {
+                    let l = turned(turn, p.x[i] - c.x, p.y[i] - c.y, p.z[i] - c.z);
+                    let radial = length(l.0, l.1, 0.0) - major;
+                    *o = length(radial, l.2, 0.0) - minor;
+                }
             }
         }
+        out
     }
 
     pub fn bounds(&self) -> (Vec3, Vec3) {
@@ -55,12 +86,20 @@ impl Shape {
     }
 }
 
+fn turned(rows: Mat3, x: f32, y: f32, z: f32) -> (f32, f32, f32) {
+    let along = |r: Vec3| r.x * x + r.y * y + r.z * z;
+    (along(rows.x_axis), along(rows.y_axis), along(rows.z_axis))
+}
+
+fn length(x: f32, y: f32, z: f32) -> f32 {
+    (x * x + y * y + z * z).sqrt()
+}
+
 pub fn smooth_min(a: f32, b: f32, k: f32) -> f32 {
-    if k <= 0.0 {
-        return a.min(b);
-    }
-    let h = (k - (a - b).abs()).max(0.0) / k;
-    a.min(b) - h * h * k * 0.25
+    let k = if k < 1e-6 { 1e-6 } else { k };
+    let gap = (k - (a - b).abs()) / k;
+    let h = if gap < 0.0 { 0.0 } else { gap };
+    (if a < b { a } else { b }) - h * h * k * 0.25
 }
 
 #[cfg(test)]

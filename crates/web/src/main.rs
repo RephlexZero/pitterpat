@@ -1,4 +1,8 @@
 #[cfg(target_arch = "wasm32")]
+mod hand;
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+mod pace;
+#[cfg(target_arch = "wasm32")]
 mod page;
 #[cfg(target_arch = "wasm32")]
 mod view;
@@ -7,7 +11,11 @@ mod words;
 
 #[cfg(target_arch = "wasm32")]
 fn main() {
-    page::open();
+    if web_sys::window().is_some() {
+        page::open();
+    } else {
+        hand::open();
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
