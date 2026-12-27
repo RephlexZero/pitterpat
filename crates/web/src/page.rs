@@ -25,6 +25,9 @@ const LANE: f32 = 82.0;
 const HELPERS: usize = 3;
 const FIRST_RUNNER: u32 = 2;
 const PATIENCE: f64 = 6000.0;
+const NOTCH: f64 = 100.0;
+const BODY: f64 = 0.45;
+const BEYOND: f64 = 1.3;
 
 type Outfit = (Species, usize, Accessory);
 
@@ -37,6 +40,8 @@ struct Actor {
     waiting: bool,
     due: f64,
     last: f64,
+    held: bool,
+    scroll: f64,
 }
 
 struct Step {
@@ -49,7 +54,18 @@ struct Step {
 impl Actor {
     fn new(id: u32, helper: usize, element: HtmlCanvasElement) -> Option<Actor> {
         let view = View::new(element)?;
-        Some(Actor { id, helper, view, gait: None, wears: None, waiting: false, due: 0.0, last: 0.0 })
+        Some(Actor {
+            id,
+            helper,
+            view,
+            gait: None,
+            wears: None,
+            waiting: false,
+            due: 0.0,
+            last: 0.0,
+            held: false,
+            scroll: 0.0,
+        })
     }
 
     fn start_over(&mut self) {
@@ -91,6 +107,8 @@ impl Actor {
             step.scale.into(),
             step.density.into(),
             outline.into(),
+            u32::from(self.held).into(),
+            std::mem::take(&mut self.scroll).into(),
         ]);
         self.last = now;
         self.waiting = true;
@@ -126,6 +144,7 @@ struct Page {
     runners_met: u32,
     race: Option<Species>,
     portraits: Vec<View>,
+    handle: HtmlElement,
     at: (f64, f64),
     pointer: Option<(f64, f64)>,
     clicked: bool,
@@ -197,12 +216,14 @@ pub fn open() {
         runners_met: 0,
         race: None,
         portraits: Vec::new(),
+        handle: make("div"),
         at: if w < NARROW { (w * 0.82, h * 0.86) } else { (w * 0.46, h * 0.5) },
         pointer: None,
         clicked: false,
         still: calm,
     }));
     listen(&page);
+    feel(&page);
     offer_animals(&page);
     offer_systems();
     offer_copying();
@@ -241,6 +262,58 @@ fn listen(page: &Shared) {
     on(&find::<HtmlElement>("stl"), "click", move |_: web_sys::Event| {
         let p = p.borrow();
         p.helpers[HELPERS - 1].tell(&["stl".into(), 0.into(), p.look.code().into()]);
+    });
+}
+
+fn feel(page: &Shared) {
+    let handle = page.borrow().handle.clone();
+    handle.set_id("handle");
+    let _ = handle.set_attribute("aria-hidden", "true");
+    let _ = document().body().map(|b| b.append_child(&handle));
+    let p = page.clone();
+    on(&window(), "pointerdown", move |e: PointerEvent| {
+        let mut p = p.borrow_mut();
+        let unit = f64::from(p.look.pixels_per_unit());
+        let off = (f64::from(e.client_x()) - p.at.0).hypot(f64::from(e.client_y()) - p.at.1 + unit * 0.4);
+        let on_it = off < unit * BODY && !p.still;
+        let touched = e.target() == Some(p.handle.clone().into());
+        p.small.held = if e.pointer_type() == "mouse" { e.button() == 0 } else { touched };
+        if on_it
+            && p.small.held
+            && let Some(body) = document().body()
+        {
+            let _ = body.class_list().add_1("holding");
+        }
+    });
+    for name in ["pointerup", "pointercancel", "pointermove"] {
+        let p = page.clone();
+        on(&window(), name, move |e: PointerEvent| {
+            let mut p = p.borrow_mut();
+            if !p.small.held || (name == "pointermove" && e.buttons() != 0) {
+                return;
+            }
+            p.small.held = false;
+            let _ = document().body().map(|b| b.class_list().remove_1("holding"));
+        });
+    }
+    let p = page.clone();
+    let mut last = window().scroll_y().unwrap_or(0.0);
+    on(&window(), "scroll", move |_: web_sys::Event| {
+        let now = window().scroll_y().unwrap_or(last);
+        let mut p = p.borrow_mut();
+        if !p.still {
+            p.small.scroll = (p.small.scroll + (now - last) / NOTCH).clamp(-9.0, 9.0);
+        }
+        last = now;
+    });
+    let through = handle.clone();
+    on(&handle, "click", move |e: PointerEvent| {
+        let _ = through.style().set_property("display", "none");
+        let below = document().element_from_point(e.client_x() as f32, e.client_y() as f32);
+        let _ = through.style().remove_property("display");
+        if let Some(below) = below.and_then(|b| b.dyn_into::<HtmlElement>().ok()) {
+            below.click();
+        }
     });
 }
 
@@ -311,9 +384,12 @@ fn hear(p: &mut Page, helper: usize, m: &js_sys::Array) -> Option<()> {
             }
             if id == 0 {
                 let (w, h) = size_of_view();
-                let step = ground_to_screen(travel.extend(0.0)) * p.look.pixels_per_unit();
-                p.at.0 = (p.at.0 + f64::from(step.x)).clamp(8.0, w - 8.0);
-                p.at.1 = (p.at.1 + f64::from(step.y)).clamp(8.0, h - 8.0);
+                let unit = f64::from(p.look.pixels_per_unit());
+                let step = ground_to_screen(travel.extend(0.0));
+                let beyond = unit * BEYOND;
+                p.at.0 = (p.at.0 + f64::from(step.x) * unit).clamp(-beyond, w + beyond);
+                p.at.1 = (p.at.1 + f64::from(step.y) * unit).clamp(-beyond, h + beyond);
+                move_to(&p.handle, p.at.0 - unit * BODY, p.at.1 - unit * BODY * 1.7);
                 move_to(&p.small.view.element, p.at.0 - number(6), p.at.1 - number(7));
             } else if let Some(r) = runner.map(|i| &mut p.runners[i]) {
                 r.at = (r.at + travel.x).clamp(-0.3, r.finish + 0.2);
@@ -379,6 +455,8 @@ fn refresh(page: &Shared) {
     if let Some(body) = document().body() {
         let _ = body.style().set_property("--ground", habits.ground);
     }
+    let wide = format!("{}px", look.pixels_per_unit() * BODY as f32 * 2.0);
+    let _ = page.borrow().handle.style().set_property("--wide", &wide);
     let code = short_code(look);
     let cursor = page.borrow().cursor;
     find::<Element>("wear").set_text_content(Some(&wear_command(look, cursor)));

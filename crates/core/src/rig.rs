@@ -24,6 +24,7 @@ pub struct Pose {
     pub feet: [Vec3; 4],
     pub flat: [f32; 2],
     pub stretch: f32,
+    pub smear: f32,
     pub eyes: Eyes,
     pub eye_open: f32,
     pub mouth: f32,
@@ -57,6 +58,7 @@ impl Pose {
             feet: b.feet(),
             flat: [0.0; 2],
             stretch: 1.0,
+            smear: 0.0,
             eyes: Eyes::Open,
             eye_open: 1.0,
             mouth: 0.0,
@@ -105,6 +107,7 @@ impl Pose {
             feet: std::array::from_fn(|i| self.feet[i].lerp(to.feet[i], t)),
             flat: [f(self.flat[0], to.flat[0]), f(self.flat[1], to.flat[1])],
             stretch: f(self.stretch, to.stretch),
+            smear: f(self.smear, to.smear),
             eyes: if t < 0.5 { self.eyes } else { to.eyes },
             eye_open: f(self.eye_open, to.eye_open),
             mouth: f(self.mouth, to.mouth),
@@ -137,6 +140,7 @@ impl Pose {
             slide(self.flat[0], from.flat[0]) * 0.3,
             slide(self.flat[1], from.flat[1]) * 0.3,
             slide(self.stretch, from.stretch),
+            slide(self.smear, from.smear),
             slide(self.eye_open, from.eye_open),
             slide(self.mouth, from.mouth),
             slide(self.tongue, from.tongue),
@@ -162,9 +166,11 @@ impl Pose {
             && self.feet.iter().chain(&self.rope).all(|f| f.is_finite())
     }
 
-    fn squash(&self) -> Vec3 {
+    fn squash(&self, share: f32) -> Vec3 {
         let wide = self.stretch.max(0.3).sqrt().recip();
-        Vec3::new(wide, wide, self.stretch)
+        let long = (1.0 + self.smear * share).max(0.3);
+        let thin = long.sqrt().recip();
+        Vec3::new(wide * long, wide * thin, self.stretch * thin)
     }
 
     pub fn trunk(&self, b: &Blueprint) -> Trunk {
@@ -174,8 +180,9 @@ impl Pose {
                 * Quat::from_rotation_x(self.twist * share)
         };
         let [front, back] = b.spine.share();
-        let lumbar = Affine3A::from_scale_rotation_translation(self.squash(), self.rotation, self.position)
-            * Affine3A::from_translation(-b.centre);
+        let lumbar =
+            Affine3A::from_scale_rotation_translation(self.squash(1.0), self.rotation, self.position)
+                * Affine3A::from_translation(-b.centre);
         Trunk {
             pelvis: lumbar * about(b.spine.sacrum, turn(-back)),
             lumbar,
@@ -206,10 +213,10 @@ impl Pose {
         let s = &b.spine;
         let nape = m[THORAX].transform_point3(s.neck);
         let neck = fore.slerp(self.head, 0.5) * Quat::from_rotation_y(self.neck);
-        m[NECK] = Affine3A::from_scale_rotation_translation(self.squash(), neck, nape)
+        m[NECK] = Affine3A::from_scale_rotation_translation(self.squash(0.6), neck, nape)
             * Affine3A::from_translation(-s.neck);
         let atlas = m[NECK].transform_point3(s.atlas);
-        m[HEAD] = Affine3A::from_scale_rotation_translation(self.squash(), self.head, atlas)
+        m[HEAD] = Affine3A::from_scale_rotation_translation(self.squash(0.35), self.head, atlas)
             * Affine3A::from_translation(-s.atlas);
         m[JAW] = m[HEAD] * about(s.jaw, Quat::from_rotation_y(self.mouth * 0.62));
         for (i, bone) in [EAR_L, EAR_R].into_iter().enumerate() {

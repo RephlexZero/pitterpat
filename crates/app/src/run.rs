@@ -163,7 +163,10 @@ pub fn run(stage: &mut dyn Stage) -> Result<(), Failure> {
             pet.update(elapsed, Input { pointer: toward, clicked: stage.clicked(), ..Input::default() });
         let step: Vec2 = ground_to_screen(travel.extend(0.0));
         if travel != Vec2::ZERO {
+            let wanted = (at.0 + step.x as f64 * reach, at.1 + step.y as f64 * reach);
             at = desk.walk(at, (step.x as f64 * reach, step.y as f64 * reach), goal);
+            let short = vec2(((at.0 - wanted.0) / reach) as f32, ((at.1 - wanted.1) / reach) as f32);
+            pet.nudge(screen_to_ground(short));
         }
         if pet.hidden() {
             if shown.take().is_some() {

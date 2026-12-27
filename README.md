@@ -48,7 +48,7 @@ pitterpat stl fox.stl                 # a 3D-printable model
 pitterpat help
 ```
 
-There are eleven animals: cat, shiba, fox, bunny, panda, capybara, axolotl, frog, duck, penguin and wolf. Each has its own coats and does what its owners would hope for. Cats loaf, make biscuits and curl into a shrimp, wolves awoo, frogs puff up their throats, rabbits binky, shibas sploot. Stroke one with the cursor, or click near it to play.
+There are eleven animals: cat, shiba, fox, bunny, panda, capybara, axolotl, frog, duck, penguin and wolf. Each has its own coats and does what its owners would hope for. Cats loaf, make biscuits and curl into a shrimp, wolves awoo, frogs puff up their throats, rabbits binky, shibas sploot. Stroke one with the cursor, click and it taps the spot, or click twice to play. Drag one and it dangles from the cursor until you let go; shake the mouse too hard and it gets dizzy.
 
 When a window goes full screen the animal gets out of the way: foxes dig a burrow, ducks dive into a pond, penguins slip under the ice and cats, of course, find a box. It comes back when the window does.
 

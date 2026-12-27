@@ -45,7 +45,7 @@ impl Rope {
         self.at.map(|p| p - from.extend(0.0))
     }
 
-    pub fn follow(&mut self, goal: [Vec3; JOINTS], floor: bool, dt: f32) {
+    pub fn follow(&mut self, goal: [Vec3; JOINTS], floor: f32, dt: f32) {
         let was = self.at;
         for i in 1..JOINTS {
             let carried = (goal[i] - self.goal[i]) / dt;
@@ -64,10 +64,8 @@ impl Rope {
             let along = (self.at[i] - self.at[i - 1]).try_normalize();
             let along = along.unwrap_or_else(|| (goal[i] - goal[i - 1]).normalize_or(Vec3::NEG_X));
             self.at[i] = self.at[i - 1] + along * long;
-            if floor {
-                let least = goal[i].z.clamp(0.0, 0.02);
-                self.at[i].z = self.at[i].z.max(least);
-            }
+            let least = floor + (goal[i].z - floor).clamp(0.0, 0.02);
+            self.at[i].z = self.at[i].z.max(least);
         }
         for (i, was) in was.into_iter().enumerate().skip(1) {
             self.speed[i] = (self.at[i] - was) / dt;
@@ -92,13 +90,13 @@ mod tests {
         let mut rope = Rope::new(straight(0.0));
         let side = |x: f32| straight(0.0).map(|p| p + Vec3::Y * x);
         for i in 0..120 {
-            rope.follow(side(i as f32 * DT * 4.0), true, DT);
+            rope.follow(side(i as f32 * DT * 4.0), 0.0, DT);
         }
         let end = side(119.0 * DT * 4.0);
         let late = |i: usize, r: &Rope| end[i].y - r.at[i].y;
         assert!(late(5, &rope) > late(1, &rope) && late(5, &rope) > 0.02);
         for _ in 0..180 {
-            rope.follow(end, true, DT);
+            rope.follow(end, 0.0, DT);
         }
         assert!(rope.at[5].distance(end[5]) < 1e-3);
     }
@@ -110,7 +108,7 @@ mod tests {
             let t = i as f32 * DT;
             let goal = straight(0.0)
                 .map(|p| p + vec3((t * 9.0).sin(), (t * 7.0).cos(), -0.25 * (t * 5.0).sin().abs()));
-            rope.follow(goal, true, DT);
+            rope.follow(goal, 0.0, DT);
             for k in 1..JOINTS {
                 assert!((rope.at[k].distance(rope.at[k - 1]) - 0.08).abs() < 0.03);
                 assert!(rope.at[k].z >= 0.0);
