@@ -85,6 +85,11 @@ pub enum Pattern {
     Leopard,
     Saddles,
     Scutes,
+    Holstein,
+    Fleece,
+    Blaze,
+    Cross,
+    Belt,
 }
 
 #[derive(Clone, Copy, Debug)]

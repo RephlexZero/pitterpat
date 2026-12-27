@@ -18,7 +18,8 @@ const BROWSERS: [&str; 7] = [
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
 ];
 const HELD_OPEN: &str = "/held-open";
-const COMING_BACK: &str = "<script>
+const VISITOR: &str = "/visitor.js";
+const COMING_BACK: &str = "
 setTimeout(() => {
   document.getElementById('big').from_before = true;
   document.dispatchEvent(new Event('visibilitychange'));
@@ -26,14 +27,14 @@ setTimeout(() => {
 setInterval(() => {
   document.body.dataset.returned = !document.getElementById('big').from_before;
 }, 1100);
-</script>";
-const CHOOSING: &str = "<script>
+";
+const CHOOSING: &str = "
 const press = (which, after) => setTimeout(() => document.querySelector(which).click(), after);
 press('#paces [data-value=\"1.5\"]', 1500);
 press('#moods button', 2000);
 press('#animals [data-id=fox]', 2500);
 setInterval(() => { document.body.dataset.at = location.href; }, 100);
-</script>";
+";
 const CHOOSING_TAKES: u64 = 5;
 const RETURNED: &str = "data-returned=\"true\"";
 const PATIENCE: [u64; 3] = [2, 8, 25];
@@ -170,6 +171,26 @@ impl FakeApp {
 }
 
 #[test]
+fn the_page_runs_only_its_own_files_and_talks_only_to_this_computer() {
+    let Ok(site) = built_site() else {
+        return println!("skipped, see the other test");
+    };
+    let page = std::fs::read_to_string(site.join("index.html")).expect("the built page");
+    let policy = tag_with(&page, "http-equiv=\"Content-Security-Policy\"");
+    for rule in [
+        "default-src 'none';",
+        "script-src 'self' 'wasm-unsafe-eval';",
+        "connect-src 'self' http://127.0.0.1:*;",
+        "base-uri 'none';",
+    ] {
+        assert!(policy.contains(rule), "{rule} is missing from {policy}");
+    }
+    assert!(!policy.contains("'unsafe-inline'") && !policy.contains("'unsafe-eval'"), "{policy}");
+    let scripts: Vec<&str> = page.split("<script").skip(1).collect();
+    assert!(scripts.len() == 1 && scripts[0].contains("src=\"worker.js?"), "scripts: {scripts:?}");
+}
+
+#[test]
 fn live_animals_never_get_a_black_box_on_phones() {
     let web = Path::new(env!("CARGO_MANIFEST_DIR"));
     let read = |file: &str| std::fs::read_to_string(web.join(file)).expect("a source file");
@@ -244,7 +265,10 @@ fn drawn_size(tag: &str) -> Option<(f64, f64)> {
 }
 
 fn is_failure(line: &str) -> bool {
-    line.contains("CONSOLE") && ["Uncaught", "RuntimeError", "panicked"].iter().any(|w| line.contains(w))
+    line.contains("CONSOLE")
+        && ["Uncaught", "RuntimeError", "panicked", "Content Security Policy"]
+            .iter()
+            .any(|w| line.contains(w))
 }
 
 fn built_site() -> Result<PathBuf, String> {
@@ -255,7 +279,8 @@ fn built_site() -> Result<PathBuf, String> {
         .metadata()
         .and_then(|m| m.modified())
         .map_err(|_| "crates/web/dist is missing, run trunk build".to_string())?;
-    let sources = ["src", "index.html", "style.css", "worker.js", "../core/src", "../../assets/gaits"];
+    let sources =
+        ["src", "index.html", "Trunk.toml", "style.css", "worker.js", "../core/src", "../../assets/gaits"];
     match sources.iter().any(|s| newest(&web.join(s)) > built) {
         true => Err("crates/web/dist is older than its sources, run trunk build".into()),
         false => Ok(site),
@@ -335,11 +360,16 @@ fn serve(mut stream: TcpStream, site: &Path, hold: Duration, script: &str) -> Op
         std::thread::sleep(hold);
     }
     let name = if path == "/" { "index.html" } else { path.trim_start_matches('/') };
-    let body = std::fs::read(site.join(name)).ok().filter(|_| !name.contains(".."));
+    let body = match path {
+        VISITOR => Some(script.into()),
+        _ => std::fs::read(site.join(name)).ok().filter(|_| !name.contains("..")),
+    };
     let (status, body) = body.map_or(("404 Not Found", Vec::new()), |b| ("200 OK", b));
     let body = match name {
         "index.html" => {
-            let hold_load_open = format!("<img src=\"{HELD_OPEN}\" alt=\"\" hidden>{script}</body>");
+            let hold_load_open = format!(
+                "<img src=\"{HELD_OPEN}\" alt=\"\" hidden><script src=\"{VISITOR}\"></script></body>"
+            );
             String::from_utf8(body).ok()?.replacen("</body>", &hold_load_open, 1).into_bytes()
         }
         _ => body,

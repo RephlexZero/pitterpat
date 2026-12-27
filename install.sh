@@ -11,8 +11,13 @@ fail() {
 }
 
 fetch() {
+    case "$1" in
+        https://*) ONLY='=https' ;;
+        file://*) ONLY='=file' ;;
+        *) fail "downloads only over https, not from $1" ;;
+    esac
     if command -v curl >/dev/null; then
-        curl -fsSL "$1" -o "$2"
+        curl --proto "$ONLY" -fsSL "$1" -o "$2"
     elif command -v wget >/dev/null; then
         wget -qO "$2" "$1"
     else

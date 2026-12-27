@@ -8,6 +8,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 const RELEASES: &str = "https://github.com/RephlexZero/pitterpat/releases/latest";
+const DOWNLOADS: &str = "https://github.com/RephlexZero/pitterpat/releases/download";
 const HOUR: Duration = Duration::from_secs(3600);
 const SETTLE_IN: Duration = Duration::from_secs(6);
 #[cfg(windows)]
@@ -160,8 +161,8 @@ impl News {
             return;
         }
         self.update = Update::Working(version);
-        self.aside(|| {
-            let done = run_installer();
+        self.aside(move || {
+            let done = run_installer(version);
             if let Err(e) = &done {
                 eprintln!("pitterpat: could not update: {e}");
             }
@@ -199,8 +200,20 @@ pub fn quiet(program: impl AsRef<std::ffi::OsStr>) -> Command {
 
 fn newest() -> Option<Version> {
     let nowhere = if cfg!(windows) { "NUL" } else { "/dev/null" };
-    let asked = quiet("curl")
-        .args(["-fsI", "--max-time", "20", "-A", "pitterpat", "-o", nowhere, "-w", "%{redirect_url}"])
+    let asked = quiet(tool("curl"))
+        .args([
+            "-fsI",
+            "--proto",
+            "=https",
+            "--max-time",
+            "20",
+            "-A",
+            "pitterpat",
+            "-o",
+            nowhere,
+            "-w",
+            "%{redirect_url}",
+        ])
         .arg(RELEASES)
         .stdout(Stdio::piped())
         .output()
@@ -245,17 +258,35 @@ pub fn finish(command: &mut Command) -> std::io::Result<()> {
     if status.success() { Ok(()) } else { Err(std::io::Error::other(format!("{name} said {status}"))) }
 }
 
-fn run_installer() -> std::io::Result<()> {
+fn tool(name: &str) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let folder = if name == "powershell" { r"WindowsPowerShell\v1.0" } else { "" };
+        platform::system_folder().join(folder).join(format!("{name}.exe"))
+    }
+    #[cfg(not(windows))]
+    name.into()
+}
+
+fn run_installer(version: Version) -> std::io::Result<()> {
     let script = folder().join(if cfg!(windows) { "update.ps1" } else { "update.sh" });
     std::fs::write(&script, INSTALLER)?;
+    finish(&mut installer(&script, version))
+}
+
+fn installer(script: &Path, version: Version) -> Command {
     let mut command = if cfg!(windows) {
-        let mut shell = quiet("powershell");
+        let mut shell = quiet(tool("powershell"));
         shell.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"]);
         shell
     } else {
-        quiet("sh")
+        quiet(tool("sh"))
     };
-    finish(command.arg(&script))
+    command
+        .arg(script)
+        .env("PITTERPAT_FROM", format!("{DOWNLOADS}/v{version}"))
+        .env_remove("PITTERPAT_ACTION");
+    command
 }
 
 #[cfg(test)]
@@ -301,6 +332,24 @@ mod tests {
         news.update = Update::Working(v);
         news.failed();
         assert_eq!(news.update, Update::Failed(v));
+    }
+
+    #[test]
+    fn an_update_installs_the_version_that_was_agreed_to_from_github_and_nothing_else() {
+        let command = installer(Path::new("update"), Version([1, 2, 3]));
+        let set: Vec<_> = command.get_envs().collect();
+        let from = "https://github.com/RephlexZero/pitterpat/releases/download/v1.2.3";
+        assert!(set.contains(&("PITTERPAT_FROM".as_ref(), Some(from.as_ref()))));
+        assert!(set.contains(&("PITTERPAT_ACTION".as_ref(), None)), "an old wish to uninstall is kept");
+        assert!(RELEASES.starts_with("https://") && DOWNLOADS.starts_with("https://"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_file_left_beside_the_program_is_never_run_in_place_of_a_system_tool() {
+        for name in ["curl", "powershell"] {
+            assert!(tool(name).is_absolute() && tool(name).is_file(), "{:?}", tool(name));
+        }
     }
 
     #[test]

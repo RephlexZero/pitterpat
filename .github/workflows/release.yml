@@ -3,6 +3,7 @@ name: release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -24,13 +25,22 @@ jobs:
       MACOSX_DEPLOYMENT_TARGET: "11.0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: rustup toolchain install && rustup target add ${{ matrix.targets }}
+      - if: github.ref_type == 'tag'
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - run: cargo test --locked -p pitterpat
       - run: for t in ${{ matrix.targets }}; do cargo build --release --locked -p pitterpat --target $t; done
       - run: mkdir out
       - if: runner.os == 'Linux'
-        run: tar -czf out/pitterpat-${{ matrix.name }}.tar.gz -C target/${{ matrix.targets }}/release pitterpat -C "$PWD/assets" icon.png -C "$PWD" LICENSE
+        run: |
+          target/${{ matrix.targets }}/release/pitterpat version
+          tar -czf out/pitterpat-${{ matrix.name }}.tar.gz -C target/${{ matrix.targets }}/release pitterpat -C "$PWD/assets" icon.png -C "$PWD" LICENSE
       - if: runner.os == 'Windows'
-        run: 7z a out/pitterpat-${{ matrix.name }}.zip ./target/${{ matrix.targets }}/release/pitterpat.exe ./assets/pitterpat.ico ./LICENSE
+        run: |
+          ./target/${{ matrix.targets }}/release/pitterpat.exe version
+          7z a out/pitterpat-${{ matrix.name }}.zip ./target/${{ matrix.targets }}/release/pitterpat.exe ./assets/pitterpat.ico ./LICENSE
       - if: runner.os == 'macOS'
         run: |
           app=Pitterpat.app/Contents
@@ -39,6 +49,7 @@ jobs:
           sed "s/VERSION/${GITHUB_REF_NAME#v}/" assets/mac/Info.plist > $app/Info.plist
           cp assets/mac/pitterpat.icns LICENSE $app/Resources/
           codesign --force --sign - Pitterpat.app
+          $app/MacOS/pitterpat version
           tar -czf out/pitterpat-${{ matrix.name }}.tar.gz Pitterpat.app
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -46,6 +57,7 @@ jobs:
           path: out/*
 
   publish:
+    if: github.ref_type == 'tag'
     needs: build
     runs-on: ubuntu-latest
     permissions:

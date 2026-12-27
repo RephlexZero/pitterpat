@@ -6,6 +6,7 @@
 
     $from = 'https://github.com/RephlexZero/pitterpat/releases/latest/download'
     if ($env:PITTERPAT_FROM) { $from = $env:PITTERPAT_FROM }
+    if ($from -notlike 'https://*') { throw "Downloads only over https, not from $from" }
     $file = 'pitterpat-windows-x64.zip'
     $folder = Join-Path $env:LOCALAPPDATA 'Programs\Pitterpat'
     $exe = Join-Path $folder 'pitterpat.exe'

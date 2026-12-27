@@ -1,12 +1,16 @@
+#![allow(unsafe_code)]
+
 use crate::desk::{Desk, Screen};
 use crate::menu::{Item, Order};
 use crate::news::Question;
 use crate::stage::{Failure, Frame, Stage};
 use pitterpat_core::cursor::Cursor;
 use std::cell::RefCell;
-use std::ffi::c_void;
+use std::ffi::{OsString, c_void};
 use std::io;
 use std::mem::{size_of, zeroed};
+use std::os::windows::ffi::OsStringExt;
+use std::path::PathBuf;
 use std::ptr::{null, null_mut};
 use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::*;
@@ -17,6 +21,7 @@ use windows_sys::Win32::Security::Cryptography::{BCRYPT_USE_SYSTEM_PREFERRED_RNG
 use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Registry::*;
+use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows_sys::Win32::System::Threading::*;
 use windows_sys::Win32::UI::HiDpi::*;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
@@ -137,6 +142,13 @@ pub fn browse(page: &str) -> io::Result<()> {
     let done =
         unsafe { ShellExecuteW(null_mut(), open.as_ptr(), page.as_ptr(), null(), null(), SW_SHOWNORMAL) };
     if done as isize > 32 { Ok(()) } else { Err(io::Error::last_os_error()) }
+}
+
+pub fn system_folder() -> PathBuf {
+    let mut name = [0u16; MAX_PATH as usize];
+    let letters = unsafe { GetSystemDirectoryW(name.as_mut_ptr(), MAX_PATH) } as usize;
+    let name = name.get(..letters).filter(|n| !n.is_empty());
+    name.map_or_else(|| PathBuf::from(r"C:\Windows\System32"), |n| OsString::from_wide(n).into())
 }
 
 pub fn random(secret: &mut [u8]) -> io::Result<()> {

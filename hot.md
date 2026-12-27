@@ -4,7 +4,7 @@ As of 2026-12-27 (log.md to 2026-12-27).
 
 ## In progress
 
-Nothing. Version 0.3.2 has twenty-one animals with natural gaits, flying birds, a sliding penguin, matte fur, reactions to dragging, scrolling and clicking, follow speed up to instant, and settings on the website.
+Nothing. Version 0.4.0 has twenty-eight animals, seven of them from the farm, with natural gaits, flying birds, a sliding penguin, matte fur, reactions to dragging, scrolling and clicking, follow speed up to instant, and settings on the website.
 
 ## Next, in order
 

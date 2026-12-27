@@ -81,7 +81,12 @@ impl Tap {
     pub fn of(species: Species) -> Tap {
         match species {
             Species::Bunny => Tap::Drum,
-            Species::Capybara | Species::Hedgehog => Tap::Nudge,
+            Species::Capybara
+            | Species::Hedgehog
+            | Species::Cow
+            | Species::Pig
+            | Species::Sheep
+            | Species::Goat => Tap::Nudge,
             s if s.is_bird() => Tap::Peck,
             _ => Tap::Bat,
         }
@@ -425,6 +430,37 @@ pub(crate) fn dig(p: &mut Posture, t: f32, much: f32) {
     p.feet[1] += vec3(0.07 - 0.08 * scrape, 0.0, 0.08 * (-wave(t + 0.05, 5.0)).max(0.0)) * much;
     p.bend_yaw += 0.10 * scrape * much;
     p.tail_yaw += 0.35 * wave(t, 4.0) * much;
+}
+
+pub(crate) fn graze(p: &mut Posture, t: f32, low: f32, down: f32) {
+    p.pitch += 0.16 * down;
+    p.neck += low * down;
+    p.head_pitch += (0.62 + 0.05 * wave(t, 1.6)) * down;
+    p.head_yaw += 0.16 * wave(t, 0.35) * down;
+    p.mouth = 0.30 * wave(t, 1.8).max(0.0) * down;
+    p.look *= 1.0 - down;
+    p.tail_yaw += 0.35 * flick(t, 2.3, 0.4);
+}
+
+pub(crate) fn buck(p: &mut Posture, up: f32) {
+    p.pitch += 0.55 * up;
+    p.lift += 0.10 * up;
+    p.head_pitch += 0.25 * up;
+    p.bend_pitch -= 0.15 * up;
+    p.feet[2] += vec3(-0.24, 0.0, 0.34) * up;
+    p.feet[3] += vec3(-0.26, 0.0, 0.32) * up;
+}
+
+pub(crate) fn rear(p: &mut Posture, t: f32, up: f32) {
+    let paw = 0.05 * wave(t, 2.0) * up;
+    p.pitch -= 0.72 * up;
+    p.lift += 0.09 * up;
+    p.head_pitch += 0.30 * up;
+    p.neck -= 0.15 * up;
+    p.feet[0] += vec3(0.02, 0.0, 0.36 + paw) * up;
+    p.feet[1] += vec3(0.05, 0.0, 0.36 - paw) * up;
+    p.feet[2].x += 0.10 * up;
+    p.feet[3].x += 0.10 * up;
 }
 
 fn vanish(t: f32, tall: f32, from: f32, to: f32) -> f32 {

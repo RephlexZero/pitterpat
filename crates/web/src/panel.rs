@@ -34,6 +34,9 @@ pub struct Panel {
 
 impl Panel {
     pub fn arrive(hash: &str) -> Option<Panel> {
+        if is_inside_another_page() {
+            return None;
+        }
         let fresh = App::parse(hash);
         if fresh.is_some() {
             let _ = window().history().ok()?.replace_state_with_url(&JsValue::NULL, "", Some("./"));
@@ -70,6 +73,11 @@ impl Panel {
     fn keep(&mut self) {
         keep(KEPT, &self.app.render());
     }
+}
+
+fn is_inside_another_page() -> bool {
+    let parent = window().parent().ok().flatten();
+    parent.is_none_or(|p| !js_sys::Object::is(p.as_ref(), window().as_ref()))
 }
 
 fn storage() -> Option<Storage> {

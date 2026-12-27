@@ -1,3 +1,5 @@
+#![allow(unsafe_code)]
+
 use crate::desk::{Desk, Screen};
 use crate::menu::{Item, Order};
 use crate::news::Question;

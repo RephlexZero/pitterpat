@@ -8,6 +8,7 @@ mod windows;
 #[cfg(windows)]
 pub use windows::{
     ask, autostart_enabled, browse, open, prepare_console, random, reset_cursor, set_autostart, set_cursor,
+    system_folder,
 };
 
 #[cfg(target_os = "macos")]

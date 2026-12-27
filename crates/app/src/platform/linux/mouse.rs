@@ -1,3 +1,5 @@
+#![allow(unsafe_code)]
+
 use rustix::fs::{Mode, OFlags};
 use rustix::ioctl::{Opcode, Setter, ioctl, opcode};
 use std::collections::BTreeSet;

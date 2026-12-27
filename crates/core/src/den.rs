@@ -1,6 +1,7 @@
 use crate::anatomy::{BONES, rgb};
 use crate::model::{Mesh, Vertex};
 use glam::{Affine3A, Quat, Vec2, Vec3, vec2, vec3};
+use std::f32::consts::{PI, TAU};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -8,6 +9,8 @@ pub enum Kind {
     Pond,
     Ice,
     Box,
+    Hay,
+    Mud,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -20,6 +23,7 @@ pub const BONES_AT_HOME: [Affine3A; BONES] = [Affine3A::IDENTITY; BONES];
 const RIM: f32 = 1.22;
 const TURN: f32 = 0.42;
 const WALL: f32 = 0.27;
+const STRAW: f32 = 0.105;
 
 impl Den {
     pub fn paint(&self, at: Vec2, open: f32) -> Option<Vec3> {
@@ -37,6 +41,8 @@ impl Den {
         let (rim, light, dark) = match self.kind {
             Kind::Burrow => (rgb(0xD8B08C), rgb(0x9A735C), rgb(0x4C3544)),
             Kind::Pond => (rgb(0xD9F3FB), rgb(0xA6DDF3), rgb(0x7DBFE8)),
+            Kind::Hay => (rgb(0xF3DC9A), rgb(0xE6C47C), rgb(0xB98F5C)),
+            Kind::Mud => (rgb(0xC9A690), rgb(0xA98472), rgb(0x86655C)),
             _ => (rgb(0xF4FBFF), rgb(0x9CCBEA), rgb(0x6A9BD0)),
         };
         if far > RIM {
@@ -56,6 +62,9 @@ impl Den {
     }
 
     pub fn walls(&self) -> Option<Mesh> {
+        if self.kind == Kind::Hay {
+            return Some(haystack(self.wide));
+        }
         if self.kind != Kind::Box {
             return None;
         }
@@ -71,6 +80,43 @@ impl Den {
         }
         Some(mesh)
     }
+}
+
+fn haystack(wide: f32) -> Mesh {
+    const ROUND: usize = 40;
+    const OVER: usize = 9;
+    let mut mesh = Mesh::default();
+    let place = |u: usize, v: usize| {
+        let (around, over) = (TAU * u as f32 / ROUND as f32, PI * v as f32 / (OVER - 1) as f32);
+        let tuft = 1.0 + 0.16 * (around * 9.0 + v as f32 * 0.9).sin() + 0.10 * (around * 4.0 + 1.0).sin();
+        let far = wide * 1.02 + STRAW * tuft * over.cos();
+        let up = STRAW * 1.35 * tuft * over.sin();
+        Vec2::from_angle(around).extend(0.0) * far + Vec3::Z * up
+    };
+    for u in 0..ROUND {
+        for v in 0..OVER {
+            let along = place(u + 1, v) - place(u + ROUND - 1, v);
+            let over = place(u, (v + 1).min(OVER - 1)) - place(u, v.saturating_sub(1));
+            let straw = 0.5 + 0.5 * (u as f32 * 2.6 + v as f32 * 1.1).sin();
+            mesh.vertices.push(Vertex {
+                pos: place(u, v),
+                normal: along.cross(over).normalize_or(Vec3::Z),
+                colour: rgb(0xE9C87E).lerp(rgb(0xFBE7AE), straw),
+                ao: 1.0,
+                flat: 0.0,
+                bones: [0; 3],
+                weights: [1.0, 0.0, 0.0],
+            });
+        }
+    }
+    let id = |u: usize, v: usize| (u % ROUND * OVER + v) as u32;
+    for u in 0..ROUND {
+        for v in 0..OVER - 1 {
+            let [a, b, c, d] = [id(u, v), id(u + 1, v), id(u + 1, v + 1), id(u, v + 1)];
+            mesh.triangles.extend([[a, b, c], [a, c, d]]);
+        }
+    }
+    mesh
 }
 
 fn slab(mesh: &mut Mesh, turn: Quat, [lo, hi]: [Vec3; 2], lean: f32, colour: Vec3) {

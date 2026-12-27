@@ -130,6 +130,50 @@ fn note(species: Species, sound: Sound) -> Note {
         (Species::Hedgehog, Sound::Happy) => {
             Note::new(1.20, [0.50, 0.54, 0.54, 0.48]).trill(19.0).breath(0.30)
         }
+        (Species::Cow, Sound::Call) => Note::new(1.30, [0.72, 1.02, 1.06, 0.78]).breath(0.06),
+        (Species::Cow, Sound::Greet | Sound::Play) => Note::new(0.62, [0.70, 0.98, 1.04, 0.84]),
+        (Species::Cow, Sound::Happy) => Note::new(0.95, [0.82, 0.88, 0.92, 0.80]).breath(0.10),
+        (Species::Pig, Sound::Call) => Note::new(0.13, [0.80, 1.25, 1.05, 0.70]).times(4, 0.09).breath(0.5),
+        (Species::Pig, Sound::Greet) => Note::new(0.12, [0.80, 1.15, 0.95, 0.75]).times(2, 0.08).breath(0.5),
+        (Species::Pig, Sound::Play) => Note::new(0.34, [1.6, 2.5, 2.7, 1.9]).breath(0.10),
+        (Species::Pig, Sound::Happy) => {
+            Note::new(0.10, [0.70, 0.90, 0.85, 0.65]).times(6, 0.10).breath(0.6).trill(26.0)
+        }
+        (Species::Sheep, Sound::Call) => Note::new(0.80, [1.0, 1.10, 1.02, 0.86]).trill(11.0).breath(0.06),
+        (Species::Sheep, Sound::Greet | Sound::Play) => {
+            Note::new(0.46, [1.0, 1.14, 1.06, 0.92]).trill(12.0).breath(0.06)
+        }
+        (Species::Sheep, Sound::Happy) => {
+            Note::new(0.34, [0.92, 1.04, 1.02, 0.90]).times(2, 0.12).trill(12.0)
+        }
+        (Species::Goat, Sound::Call) => {
+            Note::new(0.55, [1.10, 1.40, 1.30, 1.05]).times(2, 0.12).trill(17.0).slide(0.94)
+        }
+        (Species::Goat, Sound::Greet | Sound::Play) => {
+            Note::new(0.32, [1.10, 1.36, 1.28, 1.10]).trill(18.0).breath(0.08)
+        }
+        (Species::Goat, Sound::Happy) => Note::new(0.20, [1.0, 1.25, 1.20, 1.0]).times(3, 0.08).trill(18.0),
+        (Species::Horse, Sound::Call) => Note::new(1.25, [1.45, 1.80, 1.25, 0.70]).trill(14.0).breath(0.10),
+        (Species::Horse, Sound::Greet | Sound::Play) => {
+            Note::new(0.60, [0.62, 0.74, 0.70, 0.56]).trill(20.0).breath(0.30)
+        }
+        (Species::Horse, Sound::Happy) => Note::new(0.70, [0.50, 0.56, 0.54, 0.46]).trill(24.0).breath(0.8),
+        (Species::Donkey, Sound::Call) => {
+            Note::new(0.36, [1.70, 1.85, 0.95, 0.72]).times(4, 0.07).rough(0.45).slide(0.96).breath(0.20)
+        }
+        (Species::Donkey, Sound::Greet | Sound::Play) => {
+            Note::new(0.32, [1.55, 1.75, 0.95, 0.75]).times(2, 0.07).rough(0.35).breath(0.16)
+        }
+        (Species::Donkey, Sound::Happy) => Note::new(0.55, [0.62, 0.74, 0.72, 0.60]).trill(16.0).breath(0.35),
+        (Species::Chicken, Sound::Call) => {
+            Note::new(0.09, [0.95, 1.10, 1.00, 0.85]).times(9, 0.09).slide(1.035).rough(0.3)
+        }
+        (Species::Chicken, Sound::Greet | Sound::Play) => {
+            Note::new(0.08, [0.95, 1.15, 1.05, 0.85]).times(3, 0.10).rough(0.3)
+        }
+        (Species::Chicken, Sound::Happy) => {
+            Note::new(0.30, [0.80, 0.92, 0.96, 0.84]).times(3, 0.10).trill(20.0).breath(0.12)
+        }
         (_, Sound::Greet) => Note::new(0.24, [1.0, 1.25, 1.35, 1.0]),
         (_, Sound::Play) => Note::new(0.17, [1.0, 1.3, 1.5, 1.55]),
         (_, Sound::Happy) => Note::new(0.80, [1.0, 1.05, 1.05, 0.98]).trill(24.0).breath(0.10),

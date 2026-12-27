@@ -20,7 +20,7 @@ The install commands do not check the attestation, because that needs the GitHub
 
 ## What it does
 
-**Online.** When it starts and once an hour, it asks GitHub which release is the newest. The request says only that it comes from `pitterpat`, though GitHub sees your network address, as any website does. "Check for updates" in the tray, or `pitterpat updates off`, stops it. When you agree to an update, it runs the install script that came with your version, which downloads the new release from GitHub. There are no accounts, no statistics and no crash reports.
+**Online.** When it starts and once an hour, it asks GitHub which release is the newest. The request says only that it comes from `pitterpat`, though GitHub sees your network address, as any website does. "Check for updates" in the tray, or `pitterpat updates off`, stops it. When you agree to an update, it runs the install script that came with your version, which downloads exactly the version you agreed to, from GitHub and only over HTTPS. There are no accounts, no statistics and no crash reports.
 
 **Mouse.** It reads where the pointer is, whether the main button is down and how far the wheel turns. On Wayland the button and the wheel come from the mouse devices in `/dev/input`, if your account may read them, and the kernel is asked to leave out everything else. None of it is saved or sent.
 
@@ -30,13 +30,19 @@ The install commands do not check the attestation, because that needs the GitHub
 
 **Starting with the computer.** It asks once, and does it only if you say yes. You can change it in the tray.
 
-**Settings page.** "Settings…" in the tray opens the website in your browser. While that page is in use, Pitterpat listens on `127.0.0.1`, which other computers can't reach. It answers only requests that carry a random key made for that visit, and stops after half an hour without one.
+**Settings page.** "Settings…" in the tray opens the website in your browser. While that page is in use, Pitterpat listens on `127.0.0.1`, which other computers can't reach. It answers only requests that carry a random key made for that visit, and stops after half an hour without one. The website runs only its own files, contacts nothing but itself and that address, and won't show the settings inside another site's page.
 
-**Other programs.** It runs `curl` to look for a new version, your system's shell to update, and your desktop's own tools to open a page, play a sound or change the cursor.
+**Other programs.** It runs `curl` to look for a new version, your system's shell to update, and your desktop's own tools to open a page, play a sound or change the cursor. On Windows it takes `curl` and PowerShell from the system folder, so a file left in your downloads can't stand in for them.
 
 ## What it doesn't do
 
 It never reads the keyboard, the clipboard, your documents or your browser.
+
+## What it can't protect you from
+
+- **A break-in at GitHub.** The checksum comes from the same place as the download, so someone who took over this repository could change both. The attestation shows which workflow built a file, but the updater doesn't check it.
+- **Other people logged in to the same computer.** While the settings page opens, they may be able to see its key in the list of running programs. With it they could change your settings or start the official update, and nothing else.
+- **Other programs that run as you.** On GNOME and KDE, one could take Pitterpat's place on the desktop's message bus and be told where the pointer is. Such a program can already do far more than that.
 
 ## What it writes
 

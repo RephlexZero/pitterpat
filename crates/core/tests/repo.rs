@@ -1,3 +1,4 @@
+use pitterpat_core::animals::Species;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -268,6 +269,23 @@ fn every_download_carries_the_licence() {
         let line = release.lines().find(|l| l.contains(pack)).unwrap_or_else(|| panic!("no line has {pack}"));
         assert!(line.contains("LICENSE"), "add LICENSE to: {}", line.trim());
     }
+}
+
+#[test]
+fn the_readme_and_the_site_count_and_name_every_animal() {
+    const TENS: [(&str, usize); 3] = [("twenty", 20), ("thirty", 30), ("forty", 40)];
+    const ONES: [&str; 10] =
+        ["", "-one", "-two", "-three", "-four", "-five", "-six", "-seven", "-eight", "-nine"];
+    let all = Species::ALL.len();
+    let (ten, from) = TENS.into_iter().rfind(|(_, n)| *n <= all).expect("at least twenty animals");
+    let count = format!("{ten}{} ", ONES[all - from]);
+    let readme = read("README.md").to_lowercase();
+    let list = readme.split("\n\n").find(|p| p.starts_with(&format!("there are {count}animals: ")));
+    let list = list.unwrap_or_else(|| panic!("the README should say there are {count}animals"));
+    let unnamed = Species::ALL.iter().map(|s| s.habits().name.to_lowercase());
+    none(unnamed.filter(|n| !list.contains(n)).collect(), "the README should name these animals");
+    let page = read("crates/web/index.html").to_lowercase();
+    assert_eq!(page.matches(&count).count(), 2, "the site should say {count}animals and picture as many");
 }
 
 #[test]

@@ -64,4 +64,4 @@ Running the app with a cursor style changes your real cursor. `pitterpat cursor 
 
 ## Release
 
-Pushing to `main` tests everything and publishes the site. Pushing a tag such as `v0.2.0` builds the downloads; the version in `Cargo.toml` should match it. If the app starts to write, read or fetch something new, `SECURITY.md` has to say so.
+Pushing to `main` tests everything and publishes the site. Pushing a tag such as `v0.2.0` builds the downloads; the version in `Cargo.toml` has to match it. Run the `release` workflow by hand first to build and test on every system without publishing. If the app starts to write, read or fetch something new, `SECURITY.md` has to say so.

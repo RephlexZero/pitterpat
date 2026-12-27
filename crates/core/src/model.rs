@@ -800,6 +800,68 @@ impl Painter {
                 accent.lerp(light, middle * 0.45).lerp(dark, groove).lerp(light, under)
             }
             Pattern::Scutes => fur.lerp(light, muzzle * 0.6),
+            Pattern::Holstein => {
+                let q = p + vec3((p.z * 31.0).sin(), (p.x * 27.0).sin(), (p.y * 29.0).sin()) * 0.012;
+                let islands = [
+                    (0.15, 0.13, 0.05, 0.105),
+                    (-0.09, 0.15, 0.01, 0.095),
+                    (-0.20, 0.03, 0.12, 0.085),
+                    (0.05, -0.12, 0.10, 0.120),
+                    (-0.19, -0.15, -0.02, 0.095),
+                    (0.17, -0.15, 0.02, 0.080),
+                ]
+                .map(|(x, y, z, r)| (q - self.centre - vec3(x, y, z)).length() - r);
+                let brow = [(1.0f32, 0.66), (-1.0, 0.74)].map(|(s, r)| {
+                    let from = (q - self.head) / self.head_r - vec3(-0.15, 0.86 * s, 0.62);
+                    from.length() - r
+                });
+                let near =
+                    |d: &[f32], soft: f32| 1.0 - step(0.0, soft, d.iter().fold(f32::MAX, |a, d| a.min(*d)));
+                let patch = if head {
+                    near(&brow, 0.07)
+                } else if ear {
+                    1.0
+                } else if torso || leg {
+                    near(&islands, 0.012)
+                } else {
+                    0.0
+                };
+                fur.lerp(light, belly * 0.6).lerp(dark, patch)
+            }
+            Pattern::Fleece => {
+                let bare = if head || ear || leg && p.z < self.centre.z * 0.5 { 1.0 } else { 0.0 };
+                fur.lerp(light, belly * 0.4).lerp(accent, bare)
+            }
+            Pattern::Blaze => {
+                let wide = 0.16 + 0.16 * step(0.35, 0.3, local.z);
+                let blaze = if head {
+                    step(0.0, 0.07, wide - local.y.abs()) * step(0.45, 0.25, local.x)
+                } else {
+                    0.0
+                };
+                fur.lerp(light, (belly * 0.35).max(blaze).max(sock(0.125)))
+            }
+            Pattern::Cross => {
+                let stripe = step(0.0, 0.014, 0.026 - p.y.abs()) * step(0.35, 0.3, n.z);
+                let shoulder = step(0.0, 0.014, 0.024 - (p.x - self.neck.x + 0.075).abs())
+                    * step(self.centre.z - 0.06, 0.05, p.z);
+                let back = if bone < NECK { stripe.max(shoulder) } else { 0.0 };
+                let ring = if head { 1.0 - step(0.056, 0.020, near_eye) } else { 0.0 };
+                let nose = if head { step(0.98, 0.18, local.x) } else { 0.0 };
+                fur.lerp(light, belly.max(ring).max(nose)).lerp(dark, back * 0.85)
+            }
+            Pattern::Belt => {
+                let band = step(0.0, 0.016, 0.085 - (p.x - self.neck.x + 0.10).abs());
+                let sleeve = leg && bone < LIMBS + LIMB_BONES * 2;
+                let belt = if bone < NECK {
+                    band
+                } else if sleeve {
+                    1.0
+                } else {
+                    0.0
+                };
+                fur.lerp(light, belt)
+            }
             Pattern::Mask if self.biped => {
                 let face = if head {
                     let round = 1.0 - step(0.098, 0.028, near_eye);
@@ -828,7 +890,7 @@ impl Painter {
 }
 
 fn flatten_snout<'a>(b: &Blueprint, meshes: impl Iterator<Item = &'a mut Mesh>) -> Vec3 {
-    if b.face.nose_size.x == 0.0 {
+    if b.face.nose_size == Vec3::ZERO {
         return b.head_centre;
     }
     let (nose, _) = on_head(b, 0.0, b.face.nose_el);
@@ -958,7 +1020,11 @@ fn luminance(c: Vec3) -> f32 {
 fn face_layers(b: &Blueprint, coat: &Coat) -> Vec<Layer> {
     let f = b.face;
     let mut layers = Vec::new();
-    let around_eye = rgb(if coat.pattern == Pattern::Panda { coat.dark } else { coat.fur });
+    let around_eye = rgb(match coat.pattern {
+        Pattern::Panda => coat.dark,
+        Pattern::Fleece => coat.accent,
+        _ => coat.fur,
+    });
     let bright = |c: Vec3| luminance(c) > 0.42;
     let ink = outline_colour(coat) * 0.85;
     let lid = if bright(around_eye) { ink } else { rgb(0xFFF3EC) };
@@ -994,6 +1060,18 @@ fn face_layers(b: &Blueprint, coat: &Coat) -> Vec<Layer> {
         let nose =
             blob(p, [n * f.nose_size.x, Vec3::Y * f.nose_size.y * 1.4, u * f.nose_size.z * 1.4], colour);
         layers.push(layer(LayerKind::Fixed, p, u, n, nose));
+    }
+
+    if f.nose_size.x == 0.0 && f.nose_size.y > 0.0 {
+        let far = on_head(b, 0.0, f.nose_el).0.distance(b.head_centre);
+        let apart = f.nose_size.y.atan2(far).to_degrees();
+        for side in [1.0f32, -1.0] {
+            let (p, n) = on_head(b, apart * side, f.nose_el);
+            let t = Vec3::Z.cross(n).normalize();
+            let r = f.nose_size.z;
+            let nostril = blob(p, [n * 0.006, t * r * 0.72, n.cross(t) * r], ink);
+            layers.push(layer(LayerKind::Fixed, p, n.cross(t), n, nostril));
+        }
     }
 
     let trace = |points: &[(f32, f32)]| -> Vec<Vec3> {
@@ -1232,6 +1310,70 @@ fn prop_layers(species: Species, b: &Blueprint, coat: &Coat) -> Vec<Layer> {
                 prop(LayerKind::Prop, HEAD, c, n, berry),
                 prop(LayerKind::Throat, LUMBAR, front - out * 0.05, out, door),
             ]
+        }
+        Species::Cow => {
+            let (p, n) = on_head(b, 16.0, b.face.mouth_el - 2.0);
+            let c = p + n * 0.030;
+            let head = c + vec3(0.040, 0.115, 0.030);
+            let mut daisy = tube(&[c - vec3(0.0, 0.080, 0.010), c, head], 0.014, rgb(0x8CCB8E));
+            for i in 0..7 {
+                let (s, k) = (std::f32::consts::TAU * i as f32 / 7.0).sin_cos();
+                let out = vec3(0.0, k, s);
+                let petal = [Vec3::X * 0.016, out * 0.040, out.cross(Vec3::X) * 0.024];
+                join(&mut daisy, blob(head + out * 0.048, petal, rgb(0xFFFDF6)));
+            }
+            let heart = [Vec3::X * 0.025, Vec3::Y * 0.031, Vec3::Z * 0.031];
+            join(&mut daisy, blob(head + Vec3::X * 0.006, heart, rgb(0xFFD46E)));
+            vec![prop(LayerKind::Prop, HEAD, c, n, daisy)]
+        }
+        Species::Pig => {
+            let (p, n) = on_head(b, 0.0, b.face.mouth_el - 4.0);
+            let c = p + n * 0.034 - Vec3::Z * 0.010;
+            let mut truffle = blob(c, [Vec3::X * 0.050, Vec3::Y * 0.056, Vec3::Z * 0.046], rgb(0x8A6A66));
+            for (y, z) in [(0.026f32, 0.016f32), (-0.022, 0.020), (0.004, -0.014)] {
+                let lump = [Vec3::X * 0.018, Vec3::Y * 0.020, Vec3::Z * 0.018];
+                join(&mut truffle, blob(c + vec3(0.034, y, z), lump, rgb(0xA58480)));
+            }
+            vec![prop(LayerKind::Prop, HEAD, c, n, truffle)]
+        }
+        Species::Goat => {
+            let (p, n) = on_head(b, 0.0, b.face.mouth_el - 4.0);
+            let c = p + n * 0.040 - Vec3::Z * 0.012;
+            let mut tin = tube(&[c - Vec3::Y * 0.070, c + Vec3::Y * 0.070], 0.058, rgb(0xC7D3E2));
+            join(&mut tin, tube(&[c - Vec3::Y * 0.030, c + Vec3::Y * 0.030], 0.063, rgb(0xFF9C94)));
+            vec![prop(LayerKind::Prop, HEAD, c, n, tin)]
+        }
+        Species::Horse => {
+            let (p, n) = on_head(b, 0.0, b.face.mouth_el - 5.0);
+            let c = p + n * 0.036 - Vec3::Z * 0.014;
+            let mut apple = blob(c, [Vec3::X * 0.066, Vec3::Y * 0.070, Vec3::Z * 0.063], rgb(0xFF8F88));
+            join(
+                &mut apple,
+                tube(&[c + Vec3::Z * 0.046, c + vec3(0.004, 0.006, 0.076)], 0.007, rgb(0x8A6A5C)),
+            );
+            let leaf = [vec3(0.006, 0.026, 0.010), vec3(0.012, 0.0, 0.0), Vec3::Z * 0.006];
+            join(&mut apple, blob(c + vec3(0.006, 0.028, 0.066), leaf, rgb(0x8ACB82)));
+            vec![prop(LayerKind::Prop, HEAD, c, n, apple)]
+        }
+        Species::Donkey => {
+            let (p, n) = on_head(b, 0.0, b.face.mouth_el - 5.0);
+            let c = p + n * 0.026 - Vec3::Z * 0.006;
+            let mut carrot = Mesh::default();
+            for i in 0..6 {
+                let r = 0.040 - 0.0052 * i as f32;
+                let at = c + Vec3::Y * (0.070 - 0.036 * i as f32);
+                join(&mut carrot, blob(at, [Vec3::X * r, Vec3::Y * 0.034, Vec3::Z * r], rgb(0xFFA868)));
+            }
+            for (x, z) in [(0.018f32, 0.030f32), (0.0, 0.044), (-0.012, 0.018)] {
+                let end = c + vec3(x, 0.160, z);
+                join(&mut carrot, tube(&[c + Vec3::Y * 0.092, end], 0.012, rgb(0x8CCB8E)));
+            }
+            vec![prop(LayerKind::Prop, HEAD, c, n, carrot)]
+        }
+        Species::Chicken => {
+            let c = vec3(b.spine.sacrum.x - 0.10, 0.0, 0.062);
+            let egg = blob(c, [Vec3::Z * 0.066, Vec3::X * 0.052, Vec3::Y * 0.052], rgb(0xFFF1DC));
+            vec![prop(LayerKind::Prop, PELVIS, c, Vec3::Z, egg)]
         }
         _ => Vec::new(),
     }

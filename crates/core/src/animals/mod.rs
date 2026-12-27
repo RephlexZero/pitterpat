@@ -12,18 +12,25 @@ mod birb;
 mod bunny;
 mod capybara;
 mod cat;
+mod chicken;
+mod cow;
+mod donkey;
 mod dragon;
 mod duck;
 mod ferret;
 mod fox;
 mod frog;
 mod gecko;
+mod goat;
 pub(crate) mod hedgehog;
+mod horse;
 mod mouse;
 mod panda;
 mod parrot;
 mod penguin;
+mod pig;
 mod rat;
+mod sheep;
 mod shiba;
 mod stoat;
 mod tortoise;
@@ -53,10 +60,17 @@ pub enum Species {
     Gecko,
     Dragon,
     Tortoise,
+    Cow,
+    Pig,
+    Sheep,
+    Goat,
+    Horse,
+    Donkey,
+    Chicken,
 }
 
 impl Species {
-    pub const ALL: [Species; 21] = [
+    pub const ALL: [Species; 28] = [
         Species::Cat,
         Species::Shiba,
         Species::Fox,
@@ -78,6 +92,13 @@ impl Species {
         Species::Gecko,
         Species::Dragon,
         Species::Tortoise,
+        Species::Cow,
+        Species::Pig,
+        Species::Sheep,
+        Species::Goat,
+        Species::Horse,
+        Species::Donkey,
+        Species::Chicken,
     ];
 
     pub fn id(self) -> &'static str {
@@ -103,6 +124,13 @@ impl Species {
             Species::Gecko => "gecko",
             Species::Dragon => "dragon",
             Species::Tortoise => "tortoise",
+            Species::Cow => "cow",
+            Species::Pig => "pig",
+            Species::Sheep => "sheep",
+            Species::Goat => "goat",
+            Species::Horse => "horse",
+            Species::Donkey => "donkey",
+            Species::Chicken => "chicken",
         }
     }
 
@@ -137,13 +165,20 @@ impl Species {
             Species::Gecko => gecko::blueprint(),
             Species::Dragon => dragon::blueprint(),
             Species::Tortoise => tortoise::blueprint(),
+            Species::Cow => cow::blueprint(),
+            Species::Pig => pig::blueprint(),
+            Species::Sheep => sheep::blueprint(),
+            Species::Goat => goat::blueprint(),
+            Species::Horse => horse::blueprint(),
+            Species::Donkey => donkey::blueprint(),
+            Species::Chicken => chicken::blueprint(),
         }
     }
 }
 
 impl Species {
     pub fn is_bird(self) -> bool {
-        matches!(self, Species::Duck | Species::Penguin | Species::Birb | Species::Parrot)
+        matches!(self, Species::Duck | Species::Penguin | Species::Birb | Species::Parrot | Species::Chicken)
     }
 
     pub fn glide(self) -> Option<Glide> {
@@ -168,6 +203,15 @@ impl Species {
                 prone: 0.12,
                 height: 0.45,
                 from: 2.6,
+                ..robin
+            }),
+            Species::Chicken => Some(Glide {
+                speed: 3.6,
+                push: 8.0,
+                beat: 6.5,
+                prone: 0.10,
+                height: 0.26,
+                from: 3.4,
                 ..robin
             }),
             Species::Penguin => Some(Glide {
@@ -208,6 +252,13 @@ impl Species {
             Species::Gecko => &gecko::HABITS,
             Species::Dragon => &dragon::HABITS,
             Species::Tortoise => &tortoise::HABITS,
+            Species::Cow => &cow::HABITS,
+            Species::Pig => &pig::HABITS,
+            Species::Sheep => &sheep::HABITS,
+            Species::Goat => &goat::HABITS,
+            Species::Horse => &horse::HABITS,
+            Species::Donkey => &donkey::HABITS,
+            Species::Chicken => &chicken::HABITS,
         }
     }
 }
@@ -229,6 +280,24 @@ fn pointed_ears(parts: &mut Vec<Part>, base: Vec3, tip: Vec3, [wide, sharp]: [f3
 
 fn cheeks(parts: &mut Vec<Part>, at: Vec3, r: Vec3, paint: Paint) {
     both(parts, [HEAD, HEAD], |bone, s| ball(bone, mirror(at, s), r, paint, 0.05));
+}
+
+fn hooves(parts: &mut [Part]) {
+    let hoof = |bone: usize| bone >= LIMBS && (bone - LIMBS) % LIMB_BONES == TOES;
+    parts.iter_mut().filter(|p| hoof(p.bone)).for_each(|p| p.paint = Paint::Dark);
+}
+
+fn side_ears(parts: &mut Vec<Part>, base: Vec3, tip: Vec3, [wide, sharp]: [f32; 2]) {
+    both(parts, [EAR_L, EAR_R], |bone, s| {
+        let ends = [mirror(base, s), mirror(tip, s)];
+        fin(bone, ends, [wide, sharp], vec3(1.0, 0.25 * s, 0.35), 0.5, Paint::Fur, 0.03)
+    });
+}
+
+fn mane(parts: &mut Vec<Part>, bone: usize, along: &[(Vec3, f32)], paint: Paint) {
+    for (at, r) in along {
+        parts.push(ball(bone, *at, vec3(*r, *r * 0.72, *r), paint, 0.022));
+    }
 }
 
 const fn coat(name: &'static str, tones: [u32; 4], pattern: Pattern) -> Coat {
