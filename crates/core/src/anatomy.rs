@@ -101,6 +101,7 @@ pub enum Pattern {
     Tang,
     Veil,
     Rings,
+    Mantle,
     Clover,
     Bands,
 }

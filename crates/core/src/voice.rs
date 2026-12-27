@@ -211,7 +211,7 @@ fn note(species: Species, sound: Sound) -> Note {
         (Species::Seal, Sound::Greet | Sound::Play | Sound::Happy) => {
             Note::new(0.17, [0.95, 1.25, 1.10, 0.80]).times(3, 0.10).rough(0.4).slide(1.03)
         }
-        (Species::Octopus, Sound::Greet | Sound::Play | Sound::Happy) => {
+        (Species::Octopus | Species::Squid, Sound::Greet | Sound::Play | Sound::Happy) => {
             Note::new(0.09, [0.60, 0.95, 1.40, 1.90]).times(4, 0.07).slide(1.06)
         }
         (Species::Clownfish | Species::Tang, Sound::Call) => {

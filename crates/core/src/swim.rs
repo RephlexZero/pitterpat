@@ -8,6 +8,7 @@ const COASTS: f32 = 1.5;
 const STOPS: f32 = 3.4;
 const SLIPS: f32 = 5.0;
 const EASES: f32 = 9.0;
+const STREAMS: f32 = 14.0;
 const IDLES: f32 = 0.16;
 const GRAVITY: f32 = 9.0;
 const STEEPEST: f32 = 0.7;
@@ -54,6 +55,10 @@ impl Arm {
         Arm { at }
     }
 
+    pub fn splay(&self) -> f32 {
+        ((self.at[1] - self.at[0]).angle_between(Vec3::NEG_Z) - 0.5).max(0.0)
+    }
+
     pub fn across(&self) -> Vec3 {
         self.at[0].with_z(0.0).cross(Vec3::Z).normalize_or(Vec3::Y)
     }
@@ -90,6 +95,7 @@ pub struct Swimmer {
     pub nose: Spring,
     pub effort: f32,
     pub phase: f32,
+    pub sleek: f32,
     kicking: bool,
 }
 
@@ -101,6 +107,7 @@ impl Swimmer {
         nose: Spring { at: 0.0, speed: 0.0 },
         effort: IDLES,
         phase: 0.0,
+        sleek: 0.0,
         kicking: true,
     };
 
@@ -137,6 +144,7 @@ impl Swimmer {
         }
         let speed = self.velocity.length();
         let share = (speed / s.speed).min(SPRINT);
+        self.sleek += (share.min(1.0) - self.sleek) * (1.0 - (-dt * STREAMS).exp());
         let gained = ((speed - was) / dt).clamp(-12.0, 12.0);
         let hard = IDLES + 0.72 * share + 0.05 * gained.max(0.0) + 0.05 * self.spin.abs();
         let wanted =

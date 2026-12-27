@@ -654,6 +654,7 @@ impl Pet {
         let wide = self.model.den.wide * self.dice.range(0.55, 1.05);
         let (rise, size, life) = match glyph {
             Glyph::Bubble => (self.dice.range(-0.55, -0.25), self.dice.range(0.04, 0.09), 0.9),
+            Glyph::Ink => (self.dice.range(-0.12, 0.10), self.dice.range(0.09, 0.16), 1.1),
             _ => (self.dice.range(-0.35, -0.10), self.dice.range(0.07, 0.13), 0.55),
         };
         if self.puffs.len() < 14 {

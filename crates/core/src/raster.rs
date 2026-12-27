@@ -48,6 +48,7 @@ pub enum Glyph {
     Spark,
     Bubble,
     Dust,
+    Ink,
     Star,
 }
 
@@ -280,11 +281,13 @@ impl Canvas {
             Glyph::Spark => [rgb(0xFFF3B8), rgb(0xFFD976)],
             Glyph::Bubble => [rgb(0xF2FCFF), rgb(0xA9DDF2)],
             Glyph::Dust => [rgb(0xF3E6DA), rgb(0xD9C2B4)],
+            Glyph::Ink => [rgb(0xA79CC9), rgb(0x7E73A8)],
             Glyph::Star => [rgb(0xFFF6C4), rgb(0xFFDF94)],
         };
         let ink = match s.glyph {
             Glyph::Bubble => rgb(0x6C9FC4),
             Glyph::Dust => rgb(0xA8876F),
+            Glyph::Ink => rgb(0x514876),
             Glyph::Star => rgb(0xB98F5E),
             _ => rgb(0x4A3452),
         };
@@ -695,7 +698,7 @@ fn glyph_distance(g: Glyph, p: Vec2) -> f32 {
             ((q.x + q.y * 3.0).min(q.x * 3.0 + q.y) - 1.0) / 3.2
         }
         Glyph::Bubble => p.length() - 0.62,
-        Glyph::Dust => (p.distance(v(-0.30, 0.10)) - 0.42)
+        Glyph::Dust | Glyph::Ink => (p.distance(v(-0.30, 0.10)) - 0.42)
             .min(p.distance(v(0.32, 0.12)) - 0.38)
             .min(p.distance(v(0.02, -0.18)) - 0.44),
         Glyph::Star => {
@@ -831,6 +834,7 @@ mod tests {
             Glyph::Spark,
             Glyph::Bubble,
             Glyph::Dust,
+            Glyph::Ink,
             Glyph::Star,
         ] {
             for size in [0.01, 0.04, 0.15] {

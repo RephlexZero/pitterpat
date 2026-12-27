@@ -980,6 +980,11 @@ impl Painter {
                 let sucker = if arm { step(0.0, 0.35, -n.z) } else { 0.0 };
                 fur.lerp(light, sucker.max(belly * 0.6)).lerp(accent, ring * 0.85)
             }
+            Pattern::Mantle => {
+                let high = if head { step(0.10, 0.85, local.z) } else { 0.0 };
+                let sucker = if arm { step(0.0, 0.35, -n.z) } else { 0.0 };
+                fur.lerp(light, sucker.max(belly * 0.6)).lerp(accent, high * 0.8)
+            }
             Pattern::Clover => {
                 let lobes = [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)]
                     .map(|(x, y)| vec2(local.x - x * 0.34, local.y - y * 0.34).length());

@@ -2,13 +2,14 @@ use super::{ARRIVE, Pet, State, TICK, wave, wrap};
 use crate::moves::{Act, Mood};
 use crate::rig::Pose;
 use crate::sim::Sim;
-use crate::swim::{Swim, Wish};
+use crate::swim::{Arm, Swim, Wish};
 use glam::{Quat, Vec2, Vec3, vec2};
 use std::f32::consts::TAU;
 
 const NOD: f32 = 0.55;
 const BOBS: f32 = 0.016;
 const TREADS: f32 = 0.085;
+const DROOPS: f32 = 0.62;
 
 impl Pet {
     pub(super) fn swims(&mut self, s: &Swim, act: &Act) {
@@ -48,7 +49,7 @@ impl Pet {
 
     pub(super) fn swimming_pose(&self, s: &Swim) -> Pose {
         let b = &self.model.blueprint;
-        let share = (self.swimmer.velocity.length() / s.speed).min(1.0);
+        let share = self.swimmer.sleek;
         let heading = Quat::from_rotation_z(self.sim.heading());
         let pitch = s.prone * share - self.swimmer.nose.at;
         let bank = self.swimmer.bank.at;
@@ -63,7 +64,9 @@ impl Pet {
         pose.feet = b.feet().map(|f| pose.position + pose.rotation * (f - b.centre));
         for (i, arm) in pose.arms.iter_mut().enumerate() {
             let round = (i as f32 + 0.5) * TAU / crate::swim::ARMS as f32;
+            let trail = b.arms.get(i).map_or(0.0, Arm::splay) * (s.prone - DROOPS).max(0.0);
             *arm = vec2(-0.55, 0.05) * share * round.cos() - vec2(0.25, 0.12) * share;
+            *arm -= vec2(4.8, 2.6) * trail * share;
         }
         pose
     }

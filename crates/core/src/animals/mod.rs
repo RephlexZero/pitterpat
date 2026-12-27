@@ -47,6 +47,7 @@ mod seal;
 mod shark;
 mod sheep;
 mod shiba;
+mod squid;
 mod stoat;
 mod tang;
 mod tortoise;
@@ -95,6 +96,7 @@ pub enum Species {
     Seal,
     Turtle,
     Octopus,
+    Squid,
     Jellyfish,
     Seahorse,
     Clownfish,
@@ -104,7 +106,7 @@ pub enum Species {
 }
 
 impl Species {
-    pub const ALL: [Species; 44] = [
+    pub const ALL: [Species; 45] = [
         Species::Cat,
         Species::Shiba,
         Species::Fox,
@@ -143,6 +145,7 @@ impl Species {
         Species::Seal,
         Species::Turtle,
         Species::Octopus,
+        Species::Squid,
         Species::Jellyfish,
         Species::Seahorse,
         Species::Clownfish,
@@ -191,6 +194,7 @@ impl Species {
             Species::Seal => "seal",
             Species::Turtle => "turtle",
             Species::Octopus => "octopus",
+            Species::Squid => "squid",
             Species::Jellyfish => "jellyfish",
             Species::Seahorse => "seahorse",
             Species::Clownfish => "clownfish",
@@ -248,6 +252,7 @@ impl Species {
             Species::Seal => seal::blueprint(),
             Species::Turtle => turtle::blueprint(),
             Species::Octopus => octopus::blueprint(),
+            Species::Squid => squid::blueprint(),
             Species::Jellyfish => jellyfish::blueprint(),
             Species::Seahorse => seahorse::blueprint(),
             Species::Clownfish => clownfish::blueprint(),
@@ -282,6 +287,7 @@ impl Species {
             Species::Seal => Some(seal::SWIM),
             Species::Turtle => Some(turtle::SWIM),
             Species::Octopus => Some(octopus::SWIM),
+            Species::Squid => Some(squid::SWIM),
             Species::Jellyfish => Some(jellyfish::SWIM),
             Species::Seahorse => Some(seahorse::SWIM),
             Species::Clownfish => Some(clownfish::SWIM),
@@ -380,6 +386,7 @@ impl Species {
             Species::Seal => &seal::HABITS,
             Species::Turtle => &turtle::HABITS,
             Species::Octopus => &octopus::HABITS,
+            Species::Squid => &squid::HABITS,
             Species::Jellyfish => &jellyfish::HABITS,
             Species::Seahorse => &seahorse::HABITS,
             Species::Clownfish => &clownfish::HABITS,
