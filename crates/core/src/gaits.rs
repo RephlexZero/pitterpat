@@ -77,4 +77,92 @@ mod tests {
             assert!(walk(s, 0.0, -turn).2 < -1.2, "{} right", s.id());
         }
     }
+
+    struct Track {
+        body: Body,
+        steps: Vec<(f32, [bool; 4], [bool; 4], f32)>,
+    }
+
+    fn track(species: Species, forward: f32) -> Track {
+        let body = Body::new(&species.blueprint());
+        let policy = trained(species);
+        let mut sim = Sim::new(&body, Vec3::ZERO, 0.0);
+        let mut steps = vec![];
+        for i in 0..420 {
+            sim.steer(&body, Command { forward, turn: 0.0 });
+            sim.step(&body, &policy);
+            if i >= 180 {
+                let rhythm = sim.rhythm(&body);
+                let due = |leg| {
+                    let resting = rhythm.moving < 0.3;
+                    resting || body.beat(leg, sim.phase, &rhythm) < body.duty(leg, &rhythm)
+                };
+                let down = sim.contact.map(|c| c > 0.0);
+                steps.push((sim.phase, down, std::array::from_fn(due), sim.rest));
+            }
+        }
+        Track { body, steps }
+    }
+
+    impl Track {
+        fn share(&self, of: impl Fn(&[bool; 4]) -> bool) -> f32 {
+            self.steps.iter().filter(|s| of(&s.1)).count() as f32 / self.steps.len() as f32
+        }
+
+        fn strides_each_second(&self) -> f32 {
+            let turns = self.steps.windows(2).filter(|w| w[1].0 < w[0].0 - 0.5).count();
+            turns as f32 * crate::sim::POLICY_HZ / self.steps.len() as f32
+        }
+    }
+
+    #[test]
+    fn feet_land_when_that_animal_would_put_them_down() {
+        for s in Species::ALL {
+            for pace in [0.25, 0.5, 0.9] {
+                let t = track(s, s.blueprint().gait.max_speed * pace);
+                let legs = t.body.legs();
+                let right = |step: &(f32, [bool; 4], [bool; 4], f32)| {
+                    legs.clone().filter(|leg| step.1[*leg] == step.2[*leg]).count()
+                };
+                let hits: usize = t.steps.iter().map(right).sum();
+                let share = hits as f32 / (legs.len() * t.steps.len()) as f32;
+                assert!(share > 0.82, "{} at {pace} is in step {share:.2} of the time", s.id());
+            }
+        }
+    }
+
+    #[test]
+    fn no_animal_scurries_faster_than_the_eye_can_follow() {
+        for s in Species::ALL {
+            for pace in [0.1, 0.25, 0.5, 1.0] {
+                let hz = track(s, s.blueprint().gait.max_speed * pace).strides_each_second();
+                assert!(hz < 4.8, "{} takes {hz:.1} strides a second at {pace}", s.id());
+            }
+        }
+    }
+
+    #[test]
+    fn a_slow_rabbit_hops_and_then_sits_for_a_moment() {
+        let t = track(Species::Bunny, 0.5);
+        let hops = t.strides_each_second();
+        assert!((0.5..1.5).contains(&hops), "{hops:.1} hops a second");
+        let sitting = t.share(|down| down.iter().all(|d| *d));
+        assert!(sitting > 0.3, "sits for only {sitting:.2} of the time");
+    }
+
+    #[test]
+    fn cats_and_dogs_walk_trot_and_then_gallop() {
+        for s in [Species::Cat, Species::Shiba, Species::Fox, Species::Wolf] {
+            let body = Body::new(&s.blueprint());
+            let walk = track(s, body.shifts_at(1) * 0.7);
+            let flying = walk.share(|d| !d.iter().any(|d| *d));
+            assert!(flying < 0.02, "{} leaves the ground while walking", s.id());
+            let trot = track(s, (body.shifts_at(1) + body.shifts_at(2)) * 0.5);
+            let pairs = trot.share(|d| d[0] == d[3] && d[1] == d[2]);
+            assert!(pairs > 0.75, "{} trots in diagonal pairs {pairs:.2} of the time", s.id());
+            let run = track(s, body.gait.max_speed);
+            let pairs = run.share(|d| d[0] == d[3] && d[1] == d[2]);
+            assert!(pairs < 0.7, "{} still trots at full speed", s.id());
+        }
+    }
 }

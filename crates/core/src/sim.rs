@@ -12,11 +12,12 @@ const LEG_DAMPING: f32 = 7.0;
 const LEG_LIMIT: f32 = 60.0;
 const GROUND_STIFFNESS: f32 = 700.0;
 const GROUND_DAMPING: f32 = 9.0;
-const GRIP: f32 = 12.0;
+const GRIP: f32 = 34.0;
 const DRIVE: f32 = 0.24;
 const CORNERING: f32 = 0.5;
+const RETRACT: f32 = 0.6;
 const CATCH: f32 = 0.07;
-const SWEEP: f32 = 1.2;
+const SWEEP: f32 = 1.05;
 const SHIFT_SECONDS: f32 = 0.35;
 const GATHERED: f32 = 0.05;
 const SHORTEST_HOP: f32 = 0.36;
@@ -180,6 +181,7 @@ pub struct Sim {
     pub gear: f32,
     shifting: usize,
     pub rest: f32,
+    zeal: f32,
     pub conditions: Conditions,
     pub effort: f32,
     pub slip: f32,
@@ -206,6 +208,7 @@ impl Sim {
             gear: 0.0,
             shifting: 0,
             rest: 0.0,
+            zeal: 1.0,
             conditions: Conditions::default(),
             effort: 0.0,
             slip: 0.0,
@@ -282,6 +285,9 @@ impl Sim {
         let poise = (ahead * vec3(-rhythm.nose(self.phase), sway, 1.0)).normalize();
         let drift = ahead.inverse() * self.velocity - Vec3::X * self.drive.forward;
         let catch = (drift.with_z(0.0) * CATCH).clamp_length_max(0.12);
+        let asked = self.drive.forward;
+        let short = if asked > 0.5 { (-drift.x / asked).clamp(-0.5, 0.5) } else { (1.0 - self.zeal) * 0.5 };
+        self.zeal = (self.zeal + short * 0.04).clamp(0.9, 1.5);
         let mut target = [Vec3::ZERO; 4];
         for leg in body.legs() {
             let learned = if leg == 0 { 0.0 } else { self.action[1 + leg] * 0.04 };
@@ -290,14 +296,14 @@ impl Sim {
             let duty = body.duty(leg, &rhythm);
             let push = spring * if leg < 2 { 0.35 } else { 1.0 };
             let turning = vec3(-self.drive.turn * foot.y, self.drive.turn * foot.x, 0.0);
-            let sweep = (Vec3::X * self.drive.forward + turning) * (duty / hz);
+            let sweep = (Vec3::X * asked * self.zeal + turning) * (duty / hz);
             let sweep = sweep.clamp_length_max(0.42);
             let (along, up) = if phase < duty {
                 let t = phase / duty;
                 (0.5 - t, -push * (t * t * PI).sin() - carry * (t * PI).sin().sqrt())
             } else {
                 let t = (phase - duty) / (1.0 - duty);
-                (smooth(t) - 0.5, (t.powf(0.8) * PI).sin() * lift)
+                (reach_out(t, duty), (t.powf(0.62) * PI).sin() * lift)
             };
             let bent = if leg < 2 { -0.10 } else { 0.16 } * self.spine.x;
             let r = &self.action[5 + leg * 3..8 + leg * 3];
@@ -390,7 +396,8 @@ impl Sim {
             if depth > 0.0 {
                 let v = self.feet_velocity[leg];
                 load = (depth * GROUND_STIFFNESS - v.z * GROUND_DAMPING).max(0.0);
-                let drag = (-v.with_z(0.0) * GRIP).clamp_length_max(load * self.conditions.friction);
+                let drag = (-v.with_z(0.0) * GRIP.min(body.leg_mass / DT * 0.7))
+                    .clamp_length_max(load * self.conditions.friction);
                 foot_force += drag + Vec3::Z * load;
                 self.slip += v.truncate().length();
             }
@@ -413,6 +420,12 @@ impl Sim {
             self.feet[leg] += self.feet_velocity[leg] * DT;
         }
     }
+}
+
+fn reach_out(t: f32, duty: f32) -> f32 {
+    let back = RETRACT * (1.0 - duty) / duty;
+    let (t2, t3) = (t * t, t * t * t);
+    (3.0 * t2 - 2.0 * t3) - 0.5 - back * (2.0 * t3 - 3.0 * t2 + t)
 }
 
 fn smooth(x: f32) -> f32 {

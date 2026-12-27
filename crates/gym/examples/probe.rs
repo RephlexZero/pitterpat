@@ -16,7 +16,7 @@ fn main() {
     for i in 0..180 {
         sim.steer(&body, goal);
         sim.step(&body, &policy);
-        if i >= 120 {
+        if i >= args.get(4).and_then(|a| a.parse().ok()).unwrap_or(120) {
             let rhythm = sim.rhythm(&body);
             let feet: String = body
                 .legs()

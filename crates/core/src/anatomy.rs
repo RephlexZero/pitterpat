@@ -344,7 +344,7 @@ impl Blueprint {
 pub const WALK: Stride = Stride {
     froude: 0.0,
     lands: [0.25, 0.75, 0.0, 0.5],
-    tempo: [0.17, 0.25],
+    tempo: [0.20, 0.31],
     stance: [0.64, 0.64],
     lift: 0.8,
     bounce: 0.0,
@@ -356,7 +356,7 @@ pub const WALK: Stride = Stride {
 pub const TROT: Stride = Stride {
     froude: 0.5,
     lands: [0.375, 0.875, 0.875, 0.375],
-    tempo: [0.28, 0.34],
+    tempo: [0.31, 0.37],
     stance: [0.46, 0.46],
     lift: 1.0,
     bounce: 0.35,
@@ -403,10 +403,10 @@ pub const HOP: Stride = Stride {
     lands: [0.62, 0.73, 0.0, 0.0],
     tempo: [0.23, 0.27],
     stance: [0.46, 0.42],
-    lift: 1.2,
+    lift: 1.7,
     bounce: 1.0,
     rock: 0.16,
-    arch: 0.36,
+    arch: 0.26,
     gather: 0.0,
     rest: 0.55,
 };
