@@ -4,12 +4,12 @@ As of 2026-12-27 (log.md to 2026-12-27).
 
 ## In progress
 
-Nothing. Version 0.2.0 is the second pass on the animals: pastel gradients, real skeletons, more moves, a wolf, hiding from full screen and updates from the tray.
+Nothing. Version 0.3.0 has twenty-one animals with natural gaits, flying birds, a sliding penguin, matte fur, reactions to dragging, scrolling and clicking, follow speed up to instant, and settings on the website.
 
 ## Next, in order
 
-1. Fewer falls for the wolf and the fox at full speed. They catch themselves, but fall in about a fifth of the hardest exams.
-2. Look at the website on a real phone.
+1. Look at the website on a real phone, above all for the black box around the live animal.
+2. Try the settings page in Safari.
 
 ## Not tried on a real machine yet
 

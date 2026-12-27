@@ -2,7 +2,7 @@
 
 [![Tests](https://github.com/RephlexZero/pitterpat/actions/workflows/site.yml/badge.svg?branch=main)](https://github.com/RephlexZero/pitterpat/actions/workflows/site.yml) [![Code and dependency scan](https://github.com/RephlexZero/pitterpat/actions/workflows/scan.yml/badge.svg?branch=main)](https://github.com/RephlexZero/pitterpat/actions/workflows/scan.yml)
 
-![Eleven small pastel animals on a hill under the word Pitterpat](assets/card.png)
+![Small pastel animals on a hill under the word Pitterpat](assets/card.png)
 
 A small animal that trots after your cursor. It naps when you stop, plays when you wander off, hides when you watch something full screen, and lives in your tray. Free and open source, for Windows, Mac and Linux.
 
@@ -67,7 +67,9 @@ pitterpat stl fox.stl                 # a 3D-printable model
 pitterpat help
 ```
 
-There are eleven animals: cat, shiba, fox, bunny, panda, capybara, axolotl, frog, duck, penguin and wolf. Each has its own coats and does what its owners would hope for. Cats loaf, make biscuits and curl into a shrimp, wolves awoo, frogs puff up their throats, rabbits binky, shibas sploot. Stroke one with the cursor, click and it taps the spot, or click twice to play. Drag one and it dangles from the cursor until you let go; shake the mouse too hard and it gets dizzy.
+There are twenty-one animals: cat, shiba, fox, bunny, panda, capybara, axolotl, frog, duck, penguin, wolf, stoat, ferret, mouse, rat, hedgehog, birb, parrot, gecko, bearded dragon and tortoise. Each has its own coats and does what its owners would hope for. Cats loaf, make biscuits and curl into a shrimp, wolves awoo, frogs puff up their throats, rabbits binky, shibas sploot. Birds fly to anywhere far away and walk the last bit; penguins get there on their bellies.
+
+Stroke one with the cursor. Click and it paws at the spot, or click twice to play. Drag one and it dangles from the cursor until you let go. Scrolling pulls the floor from under it, and whirling the cursor round makes it dizzy enough to trip. Follow speed goes from a dawdle to instant, where it stays right beside the cursor.
 
 When a window goes full screen the animal gets out of the way: foxes dig a burrow, ducks dive into a pond, penguins slip under the ice and cats, of course, find a box. It comes back when the window does.
 
@@ -92,7 +94,7 @@ Tested so far: COSMIC, GNOME and the Windows build under Wine. The Mac build and
 
 ## How it moves
 
-Nobody animated the walk. Each animal has a neural network with 2,673 weights that drives its muscles in a small physics simulation at 60 decisions a second. Evolution strategies trained it: try thousands of slightly different networks, keep the direction that walked better, repeat 2,600 times. The simulated body has the proportions, weight and gait of the real animal, so the wolf trots, the rabbit pushes off with both hind legs and lands on its front ones, and the penguin waddles. The training runs on a CPU, in about two minutes an animal:
+Each animal is a small physics simulation with the proportions and weight of the real one. It is told the order in which that animal puts its feet down at each pace, and has a few reflexes for balance. A neural network with 2,673 weights does the rest, 60 times a second. Evolution strategies trained it: try thousands of slightly different networks, keep the direction that moved more naturally, repeat 2,600 times. So the cat walks one foot at a time and trots on diagonal pairs, the rabbit pushes off with both hind legs and lands on its front ones, and the penguin waddles. Flying and belly-sliding are plain equations, not a network. The training runs on a CPU, in about two minutes an animal:
 
 ```sh
 cargo run --release -p pitterpat-gym -- fox 2600
