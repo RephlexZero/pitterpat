@@ -155,6 +155,7 @@ posture!(
         bend_yaw = 0.0,
         twist = 0.0,
         neck = 0.0,
+        reach = 0.0,
         look = 1.0,
         tail_drop = 0.0,
         tail_pitch = 0.0,
@@ -344,6 +345,18 @@ pub(crate) fn on_side() -> Posture {
         feet: [vec3(0.10, 0.0, 0.05), vec3(0.06, 0.0, 0.05), vec3(-0.10, 0.0, 0.03), vec3(-0.06, 0.0, 0.03)],
         ..Posture::STAND
     }
+}
+
+pub(crate) fn withdraw(p: &mut Posture, much: f32) {
+    p.reach = -2.35 * much;
+    p.throat = ramp(much, 0.45, 0.85);
+    p.tuck = much;
+    p.settle = much;
+    p.look *= 1.0 - much;
+    p.feet =
+        [vec3(-0.08, -0.07, 0.08), vec3(-0.08, 0.07, 0.08), vec3(0.08, -0.07, 0.08), vec3(0.08, 0.07, 0.08)]
+            .map(|f| f * much);
+    p.tail_yaw = 2.8 * much;
 }
 
 pub(crate) fn paddle(p: &mut Posture, t: f32, hz: f32, far: f32) {

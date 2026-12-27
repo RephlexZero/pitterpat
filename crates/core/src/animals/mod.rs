@@ -11,10 +11,12 @@ mod birb;
 mod bunny;
 mod capybara;
 mod cat;
+mod dragon;
 mod duck;
 mod ferret;
 mod fox;
 mod frog;
+mod gecko;
 mod hedgehog;
 mod mouse;
 mod panda;
@@ -23,6 +25,7 @@ mod penguin;
 mod rat;
 mod shiba;
 mod stoat;
+mod tortoise;
 mod wolf;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
@@ -46,10 +49,13 @@ pub enum Species {
     Hedgehog,
     Birb,
     Parrot,
+    Gecko,
+    Dragon,
+    Tortoise,
 }
 
 impl Species {
-    pub const ALL: [Species; 18] = [
+    pub const ALL: [Species; 21] = [
         Species::Cat,
         Species::Shiba,
         Species::Fox,
@@ -68,6 +74,9 @@ impl Species {
         Species::Hedgehog,
         Species::Birb,
         Species::Parrot,
+        Species::Gecko,
+        Species::Dragon,
+        Species::Tortoise,
     ];
 
     pub fn id(self) -> &'static str {
@@ -90,6 +99,9 @@ impl Species {
             Species::Hedgehog => "hedgehog",
             Species::Birb => "birb",
             Species::Parrot => "parrot",
+            Species::Gecko => "gecko",
+            Species::Dragon => "dragon",
+            Species::Tortoise => "tortoise",
         }
     }
 
@@ -121,6 +133,9 @@ impl Species {
             Species::Hedgehog => hedgehog::blueprint(),
             Species::Birb => birb::blueprint(),
             Species::Parrot => parrot::blueprint(),
+            Species::Gecko => gecko::blueprint(),
+            Species::Dragon => dragon::blueprint(),
+            Species::Tortoise => tortoise::blueprint(),
         }
     }
 }
@@ -150,6 +165,9 @@ impl Species {
             Species::Hedgehog => &hedgehog::HABITS,
             Species::Birb => &birb::HABITS,
             Species::Parrot => &parrot::HABITS,
+            Species::Gecko => &gecko::HABITS,
+            Species::Dragon => &dragon::HABITS,
+            Species::Tortoise => &tortoise::HABITS,
         }
     }
 }

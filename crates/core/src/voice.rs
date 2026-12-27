@@ -86,6 +86,31 @@ fn note(species: Species, sound: Sound) -> Note {
         }
         (Species::Parrot, Sound::Greet) => Note::new(0.26, [0.9, 1.7, 1.75, 1.2]).times(2, 0.08).breath(0.10),
         (Species::Parrot, Sound::Play) => Note::new(0.15, [1.3, 1.5, 1.2, 0.9]).times(2, 0.07).rough(0.5),
+        (Species::Gecko, Sound::Call) => {
+            Note::new(0.085, [1.0, 1.75, 1.45, 0.85]).times(6, 0.075).slide(0.975).breath(0.06)
+        }
+        (Species::Gecko, Sound::Greet | Sound::Play) => {
+            Note::new(0.070, [1.0, 1.60, 1.80, 1.30]).times(2, 0.060).breath(0.06)
+        }
+        (Species::Gecko, Sound::Happy) => {
+            Note::new(0.055, [1.1, 1.40, 1.55, 1.25]).times(7, 0.050).slide(1.015)
+        }
+        (Species::Dragon, Sound::Call) => {
+            Note::new(0.46, [0.70, 1.05, 0.95, 0.60]).times(2, 0.16).breath(0.55)
+        }
+        (Species::Dragon, Sound::Greet | Sound::Play) => {
+            Note::new(0.20, [0.85, 1.25, 1.20, 0.90]).breath(0.34).trill(29.0)
+        }
+        (Species::Dragon, Sound::Happy) => Note::new(0.60, [0.85, 1.0, 1.05, 0.90]).trill(18.0).breath(0.24),
+        (Species::Tortoise, Sound::Call) => {
+            Note::new(0.24, [0.90, 1.12, 1.45, 1.20]).times(3, 0.20).slide(1.05).breath(0.16)
+        }
+        (Species::Tortoise, Sound::Greet | Sound::Play) => {
+            Note::new(0.30, [0.80, 0.95, 1.35, 1.10]).breath(0.18)
+        }
+        (Species::Tortoise, Sound::Happy) => {
+            Note::new(0.32, [0.90, 1.20, 1.05, 1.25]).times(2, 0.10).trill(14.0).breath(0.14)
+        }
         (Species::Frog | Species::Shiba, Sound::Play) => Note::new(0.09, [1.0, 1.3, 1.5, 1.5]).times(2, 0.05),
         (_, Sound::Greet) => Note::new(0.24, [1.0, 1.25, 1.35, 1.0]),
         (_, Sound::Play) => Note::new(0.17, [1.0, 1.3, 1.5, 1.55]),

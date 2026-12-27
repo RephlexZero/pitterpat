@@ -400,7 +400,22 @@ struct Painter {
     ears: Vec<InnerEar>,
     tail: [Vec3; 2],
     biped: bool,
+    shell: [Vec3; 2],
 }
+
+pub const SCUTES: [Vec3; 11] = [
+    vec3(0.68, 0.0, 0.73),
+    vec3(0.0, 0.0, 1.0),
+    vec3(-0.68, 0.0, 0.73),
+    vec3(0.80, 0.50, 0.33),
+    vec3(0.29, 0.80, 0.53),
+    vec3(-0.29, 0.80, 0.53),
+    vec3(-0.80, 0.50, 0.33),
+    vec3(0.80, -0.50, 0.33),
+    vec3(0.29, -0.80, 0.53),
+    vec3(-0.29, -0.80, 0.53),
+    vec3(-0.80, -0.50, 0.33),
+];
 
 const FUR: usize = 0;
 const LIGHT: usize = 1;
@@ -438,6 +453,11 @@ impl Painter {
             ears: ears.collect(),
             tail: [b.tail[0], b.tail[TAIL_LINKS]],
             biped: b.biped(),
+            shell: b
+                .bulk
+                .iter()
+                .find(|l| l.bone == LUMBAR)
+                .map_or([b.centre, Vec3::splat(0.1)], |l| [l.centre, l.radius]),
         }
     }
 
@@ -694,6 +714,68 @@ impl Painter {
                 let tips = if wing { step(0.225, 0.035, p.y.abs()) } else { 0.0 };
                 fur.lerp(light, hood).lerp(accent, spot * 0.75).lerp(dark, tips)
             }
+            Pattern::Leopard => {
+                let near = |dots: &[(f32, f32, f32)], from: Vec3| {
+                    let d =
+                        dots.iter().map(|(x, y, r)| (p - from - vec3(*x, *y, 0.0)).truncate().length() - r);
+                    1.0 - step(0.0, 0.014, d.fold(f32::MAX, f32::min))
+                };
+                let back = [
+                    (0.13, 0.055, 0.026),
+                    (0.12, -0.060, 0.022),
+                    (0.05, 0.005, 0.030),
+                    (-0.01, 0.090, 0.026),
+                    (-0.02, -0.085, 0.030),
+                    (-0.09, 0.015, 0.030),
+                    (-0.15, -0.060, 0.022),
+                    (-0.15, 0.075, 0.022),
+                ];
+                let crown = [
+                    (0.00, 0.060, 0.028),
+                    (-0.02, -0.065, 0.024),
+                    (-0.10, 0.010, 0.030),
+                    (0.085, -0.020, 0.024),
+                    (0.075, 0.085, 0.018),
+                    (-0.07, 0.140, 0.024),
+                    (-0.08, -0.145, 0.028),
+                ];
+                let spot = if n.z < 0.1 {
+                    0.0
+                } else if bone < NECK {
+                    near(&back, self.centre)
+                } else if head {
+                    near(&crown, self.head)
+                } else {
+                    0.0
+                };
+                let band = if tail { step(0.1, 0.5, (along * 15.0 - 1.4).cos()) } else { 0.0 };
+                fur.lerp(light, belly.max(muzzle * 0.8).max(if tail { 0.45 * (1.0 - band) } else { 0.0 }))
+                    .lerp(accent, sock(0.030) * 0.8)
+                    .lerp(dark, spot.max(band * 0.85))
+            }
+            Pattern::Saddles => {
+                let every = |gap: f32| ((p.x / gap).rem_euclid(1.0) - 0.5).abs() * gap;
+                let saddle = if bone < NECK {
+                    (1.0 - step(0.048, 0.018, every(0.125) + p.y.abs() * 0.55)) * step(0.2, 0.3, n.z)
+                } else {
+                    0.0
+                };
+                let band = if tail { step(0.2, 0.5, (along * 26.0).cos()) } else { 0.0 };
+                let cap = if head { step(0.45, 0.35, local.z) * step(0.1, 0.3, 0.55 - local.x) } else { 0.0 };
+                fur.lerp(light, belly.max(muzzle * 0.8))
+                    .lerp(accent, cap * 0.7)
+                    .lerp(dark, saddle.max(band * 0.85))
+            }
+            Pattern::Scutes if bone < NECK => {
+                let at = (p - self.shell[0]) / self.shell[1];
+                let mut far = SCUTES.map(|s| s.normalize().distance(at));
+                far.sort_by(f32::total_cmp);
+                let groove = 1.0 - step(0.095, 0.060, far[1] - far[0]);
+                let middle = 1.0 - step(0.15, 0.12, far[0]);
+                let under = step(0.55, 0.2, -at.z);
+                accent.lerp(light, middle * 0.45).lerp(dark, groove).lerp(light, under)
+            }
+            Pattern::Scutes => fur.lerp(light, muzzle * 0.6),
             Pattern::Mask if self.biped => {
                 let face = if head {
                     let round = 1.0 - step(0.098, 0.028, near_eye);
@@ -909,6 +991,8 @@ fn face_layers(b: &Blueprint, coat: &Coat) -> Vec<Layer> {
         let (p, n) = on_head(b, 0.0, f.mouth_el);
         (points, p, n, r)
     };
+    let smiling = matches!(f.mouth, Mouth::Smile | Mouth::Grin);
+    let reach = if f.mouth == Mouth::Grin { 40.0 } else { 27.0 };
     let lips: Vec<Vec<(f32, f32)>> = match f.mouth {
         Mouth::Whisker => [1.0f32, -1.0]
             .into_iter()
@@ -921,11 +1005,11 @@ fn face_layers(b: &Blueprint, coat: &Coat) -> Vec<Layer> {
                     .collect()
             })
             .collect(),
-        Mouth::Smile => vec![
+        Mouth::Smile | Mouth::Grin => vec![
             (0..=16)
                 .map(|i| {
                     let x = i as f32 / 8.0 - 1.0;
-                    (x * 27.0, f.mouth_el - 5.0 * (1.0 - x * x))
+                    (x * reach, f.mouth_el - 5.0 * (1.0 - x * x))
                 })
                 .collect(),
         ],
@@ -938,7 +1022,7 @@ fn face_layers(b: &Blueprint, coat: &Coat) -> Vec<Layer> {
     if f.mouth != Mouth::Beak {
         let (p, n) = on_head(b, 0.0, f.mouth_el - 3.0);
         let u = n.cross(Vec3::Y).normalize();
-        let wide = if f.mouth == Mouth::Smile { 0.052 } else { 0.034 };
+        let wide = if smiling { 0.052 } else { 0.034 };
         let mut open = blob(p, [n * 0.012, Vec3::Y * wide, u * 0.042], rgb(0x8A3F50));
         join(
             &mut open,
@@ -946,13 +1030,14 @@ fn face_layers(b: &Blueprint, coat: &Coat) -> Vec<Layer> {
         );
         layers.push(layer(LayerKind::MouthOpen, p, u, n, open));
         let pink = rgb(0xFF9FAE);
-        let (dir, long, thick) = if f.mouth == Mouth::Smile {
-            (vec3(1.0, 0.0, 0.10).normalize(), 0.62, 0.026)
+        let (dir, long, thick) = if smiling {
+            let long = if f.mouth == Mouth::Grin { 0.24 } else { 0.62 };
+            (vec3(1.0, 0.0, 0.10).normalize(), long, 0.026)
         } else {
             (vec3(0.45, 0.0, -1.0).normalize(), 0.060, 0.026)
         };
         let mut tongue = tube(&[p, p + dir * long], thick, pink);
-        if f.mouth == Mouth::Smile {
+        if smiling {
             join(&mut tongue, blob(p + dir * long, [dir * 0.048, Vec3::Y * 0.048, Vec3::Z * 0.044], pink));
         }
         layers.push(layer(LayerKind::Tongue, p, dir, n, tongue));
@@ -1022,6 +1107,56 @@ fn prop_layers(species: Species, b: &Blueprint, coat: &Coat) -> Vec<Layer> {
             let skin = rgb(coat.light).lerp(rgb(0xFFF6D8), 0.5);
             let sac = blob(c, [Vec3::X * 0.135, Vec3::Y * 0.165, Vec3::Z * 0.130], skin);
             vec![prop(LayerKind::Throat, HEAD, c - Vec3::X * 0.09, Vec3::X, sac)]
+        }
+        Species::Gecko => {
+            let f = b.face;
+            let from = on_head(b, 14.0, f.mouth_el - 3.0).0;
+            let points: Vec<Vec3> = (0..=8)
+                .map(|i| {
+                    let t = i as f32 / 8.0;
+                    let arc = (t * std::f32::consts::PI).sin();
+                    let (p, n) = on_head(
+                        b,
+                        14.0 + (f.eye_az - 18.0) * t,
+                        f.mouth_el - 3.0 + (f.eye_el + 2.0 - f.mouth_el) * t,
+                    );
+                    p + n * (0.012 + 0.016 * arc)
+                })
+                .collect();
+            let pink = rgb(0xFF7F9A);
+            let mut tongue = tube(&points, 0.030, pink);
+            let [.., before, end] = points[..] else { return Vec::new() };
+            let along = (end - before).normalize_or(Vec3::Z);
+            join(&mut tongue, blob(end, [along * 0.042, Vec3::X * 0.040, Vec3::Y * 0.040], pink));
+            vec![prop(LayerKind::Prop, HEAD, from, Vec3::X, tongue)]
+        }
+        Species::Dragon => {
+            let c = b.spine.jaw + vec3(0.075, 0.0, -0.045);
+            let beard = blob(c, [Vec3::X * 0.120, Vec3::Y * 0.175, Vec3::Z * 0.115], rgb(coat.dark));
+            vec![prop(LayerKind::Throat, HEAD, c - Vec3::X * 0.07 + Vec3::Z * 0.05, Vec3::X, beard)]
+        }
+        Species::Tortoise => {
+            let (p, n) = on_head(b, 0.0, b.face.mouth_el - 4.0);
+            let c = p + n * 0.036 - Vec3::Z * 0.020;
+            let mut berry = blob(c, [Vec3::X * 0.062, Vec3::Y * 0.068, Vec3::Z * 0.070], rgb(0xFF8FA3));
+            for side in [1.0f32, 0.0, -1.0] {
+                let leaf = [vec3(0.012, 0.030 * side, 0.030), vec3(0.018, 0.012, 0.0), Vec3::Z * 0.008];
+                join(&mut berry, blob(c + vec3(0.014, 0.026 * side, 0.064), leaf, rgb(0x8ACB82)));
+            }
+            let dark = outline_colour(coat);
+            let out = vec3(0.95, 0.0, 0.31);
+            let front = b.spine.neck + vec3(0.080, 0.0, 0.068);
+            let round = [out * 0.030, Vec3::Y * 0.132, vec3(-0.31, 0.0, 0.95) * 0.126];
+            let mut door = blob(front, round, dark);
+            for side in [1.0f32, -1.0] {
+                let peep = [out * 0.008, Vec3::Y * 0.014, Vec3::Z * 0.018];
+                join(&mut door, blob(front + out * 0.028 + Vec3::Y * 0.036 * side, peep, rgb(0xFFF3EC)));
+            }
+            door.vertices.iter_mut().for_each(|v| v.bones = [LUMBAR as u8; 3]);
+            vec![
+                prop(LayerKind::Prop, HEAD, c, n, berry),
+                prop(LayerKind::Throat, LUMBAR, front - out * 0.05, out, door),
+            ]
         }
         _ => Vec::new(),
     }

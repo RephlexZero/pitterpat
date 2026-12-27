@@ -78,6 +78,9 @@ pub enum Pattern {
     Cap,
     Brow,
     Hood,
+    Leopard,
+    Saddles,
+    Scutes,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -95,6 +98,7 @@ pub enum Mouth {
     Whisker,
     Smile,
     Beak,
+    Grin,
 }
 
 #[derive(Clone, Copy, Debug)]
