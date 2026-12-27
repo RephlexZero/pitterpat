@@ -25,6 +25,7 @@ mod goat;
 pub(crate) mod hedgehog;
 mod horse;
 mod mouse;
+mod orangutan;
 mod panda;
 mod parrot;
 mod penguin;
@@ -67,10 +68,11 @@ pub enum Species {
     Horse,
     Donkey,
     Chicken,
+    Orangutan,
 }
 
 impl Species {
-    pub const ALL: [Species; 28] = [
+    pub const ALL: [Species; 29] = [
         Species::Cat,
         Species::Shiba,
         Species::Fox,
@@ -99,6 +101,7 @@ impl Species {
         Species::Horse,
         Species::Donkey,
         Species::Chicken,
+        Species::Orangutan,
     ];
 
     pub fn id(self) -> &'static str {
@@ -131,6 +134,7 @@ impl Species {
             Species::Horse => "horse",
             Species::Donkey => "donkey",
             Species::Chicken => "chicken",
+            Species::Orangutan => "orangutan",
         }
     }
 
@@ -172,6 +176,7 @@ impl Species {
             Species::Horse => horse::blueprint(),
             Species::Donkey => donkey::blueprint(),
             Species::Chicken => chicken::blueprint(),
+            Species::Orangutan => orangutan::blueprint(),
         }
     }
 }
@@ -259,6 +264,7 @@ impl Species {
             Species::Horse => &horse::HABITS,
             Species::Donkey => &donkey::HABITS,
             Species::Chicken => &chicken::HABITS,
+            Species::Orangutan => &orangutan::HABITS,
         }
     }
 }

@@ -862,6 +862,18 @@ impl Painter {
                 };
                 fur.lerp(light, belt)
             }
+            Pattern::Ape => {
+                let face = if head {
+                    let round = 1.0 - step(0.098, 0.018, near_eye);
+                    let chin = step(0.02, 0.10, -local.z) * step(0.52, 0.12, local.x);
+                    round.max(chin)
+                } else {
+                    0.0
+                };
+                let sweep = ((p.x + p.y.abs() * 0.6) * 46.0 + (p.z * 17.0).sin() * 1.6).cos();
+                let hair = if torso || leg { step(0.35, 0.5, sweep) * step(-0.5, 0.6, n.z) } else { 0.0 };
+                fur.lerp(accent, hair * 0.26).lerp(light, face)
+            }
             Pattern::Mask if self.biped => {
                 let face = if head {
                     let round = 1.0 - step(0.098, 0.028, near_eye);
@@ -1023,6 +1035,7 @@ fn face_layers(b: &Blueprint, coat: &Coat) -> Vec<Layer> {
     let around_eye = rgb(match coat.pattern {
         Pattern::Panda => coat.dark,
         Pattern::Fleece => coat.accent,
+        Pattern::Ape => coat.light,
         _ => coat.fur,
     });
     let bright = |c: Vec3| luminance(c) > 0.42;
@@ -1374,6 +1387,19 @@ fn prop_layers(species: Species, b: &Blueprint, coat: &Coat) -> Vec<Layer> {
             let c = vec3(b.spine.sacrum.x - 0.10, 0.0, 0.062);
             let egg = blob(c, [Vec3::Z * 0.066, Vec3::X * 0.052, Vec3::Y * 0.052], rgb(0xFFF1DC));
             vec![prop(LayerKind::Prop, PELVIS, c, Vec3::Z, egg)]
+        }
+        Species::Orangutan => {
+            let c = b.head_centre + vec3(-0.02, 0.0, b.head_radius.z + 0.150);
+            let mut leaf = blob(c, [Vec3::Z * 0.022, Vec3::Y * 0.300, Vec3::X * 0.215], rgb(0x8FCB86));
+            for v in &mut leaf.vertices {
+                let out = (v.pos - c).truncate();
+                v.pos.z -= out.length_squared() * 1.1;
+            }
+            let rib = |y: f32| c + vec3(0.0, y, 0.022 - y * y * 1.1);
+            join(&mut leaf, tube(&[-0.27, -0.12, 0.0, 0.12, 0.28].map(rib), 0.010, rgb(0xC3E6AE)));
+            let stem = [rib(0.26), c + vec3(0.0, 0.32, -0.12), c + vec3(0.02, 0.31, -0.20)];
+            join(&mut leaf, tube(&stem, 0.016, rgb(0x7DB878)));
+            vec![prop(LayerKind::Prop, HEAD, c, Vec3::Z, leaf)]
         }
         _ => Vec::new(),
     }

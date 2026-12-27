@@ -174,6 +174,15 @@ fn note(species: Species, sound: Sound) -> Note {
         (Species::Chicken, Sound::Happy) => {
             Note::new(0.30, [0.80, 0.92, 0.96, 0.84]).times(3, 0.10).trill(20.0).breath(0.12)
         }
+        (Species::Orangutan, Sound::Call) => {
+            Note::new(0.95, [0.62, 0.70, 0.66, 0.50]).trill(27.0).rough(0.45).breath(0.55)
+        }
+        (Species::Orangutan, Sound::Greet | Sound::Play) => {
+            Note::new(0.26, [0.90, 1.35, 1.30, 0.95]).times(3, 0.09).slide(1.08).breath(0.10)
+        }
+        (Species::Orangutan, Sound::Happy) => {
+            Note::new(0.22, [1.0, 1.30, 1.20, 0.90]).times(4, 0.07).breath(0.22)
+        }
         (_, Sound::Greet) => Note::new(0.24, [1.0, 1.25, 1.35, 1.0]),
         (_, Sound::Play) => Note::new(0.17, [1.0, 1.3, 1.5, 1.55]),
         (_, Sound::Happy) => Note::new(0.80, [1.0, 1.05, 1.05, 0.98]).trill(24.0).breath(0.10),

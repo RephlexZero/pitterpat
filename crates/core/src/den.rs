@@ -11,6 +11,7 @@ pub enum Kind {
     Box,
     Hay,
     Mud,
+    Leaves,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -42,6 +43,7 @@ impl Den {
             Kind::Burrow => (rgb(0xD8B08C), rgb(0x9A735C), rgb(0x4C3544)),
             Kind::Pond => (rgb(0xD9F3FB), rgb(0xA6DDF3), rgb(0x7DBFE8)),
             Kind::Hay => (rgb(0xF3DC9A), rgb(0xE6C47C), rgb(0xB98F5C)),
+            Kind::Leaves => (rgb(0xB9DDA0), rgb(0x8FBF86), rgb(0x5F8A6C)),
             Kind::Mud => (rgb(0xC9A690), rgb(0xA98472), rgb(0x86655C)),
             _ => (rgb(0xF4FBFF), rgb(0x9CCBEA), rgb(0x6A9BD0)),
         };
@@ -63,7 +65,10 @@ impl Den {
 
     pub fn walls(&self) -> Option<Mesh> {
         if self.kind == Kind::Hay {
-            return Some(haystack(self.wide));
+            return Some(heap(self.wide, [rgb(0xE9C87E), rgb(0xFBE7AE)]));
+        }
+        if self.kind == Kind::Leaves {
+            return Some(heap(self.wide, [rgb(0x86C08A), rgb(0xC4E5A4)]));
         }
         if self.kind != Kind::Box {
             return None;
@@ -82,7 +87,7 @@ impl Den {
     }
 }
 
-fn haystack(wide: f32) -> Mesh {
+fn heap(wide: f32, [shade, sun]: [Vec3; 2]) -> Mesh {
     const ROUND: usize = 40;
     const OVER: usize = 9;
     let mut mesh = Mesh::default();
@@ -101,7 +106,7 @@ fn haystack(wide: f32) -> Mesh {
             mesh.vertices.push(Vertex {
                 pos: place(u, v),
                 normal: along.cross(over).normalize_or(Vec3::Z),
-                colour: rgb(0xE9C87E).lerp(rgb(0xFBE7AE), straw),
+                colour: shade.lerp(sun, straw),
                 ao: 1.0,
                 flat: 0.0,
                 bones: [0; 3],

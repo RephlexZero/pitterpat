@@ -90,6 +90,7 @@ pub enum Pattern {
     Blaze,
     Cross,
     Belt,
+    Ape,
 }
 
 #[derive(Clone, Copy, Debug)]
