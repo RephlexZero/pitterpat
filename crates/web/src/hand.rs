@@ -152,7 +152,10 @@ impl Hand {
 impl Easel {
     fn new() -> Option<Easel> {
         let paper = OffscreenCanvas::new(1, 1).ok()?;
-        let context = paper.get_context("2d").ok()??.dyn_into().ok()?;
+        let kept_in_memory = js_sys::Object::new();
+        js_sys::Reflect::set(&kept_in_memory, &"willReadFrequently".into(), &true.into()).ok()?;
+        let context = paper.get_context_with_context_options("2d", &kept_in_memory).ok()??;
+        let context = context.dyn_into().ok()?;
         Some(Easel { paper, context, bytes: Vec::new() })
     }
 

@@ -9,16 +9,32 @@ pub struct View {
     pub element: HtmlCanvasElement,
     context: ImageBitmapRenderingContext,
     size: (f64, f64),
+    pub stale: bool,
 }
 
 impl View {
     pub fn new(element: HtmlCanvasElement) -> Option<View> {
         let context = element.get_context("bitmaprenderer").ok()??.dyn_into().ok()?;
-        Some(View { element, context, size: (0.0, 0.0) })
+        Some(View { element, context, size: (0.0, 0.0), stale: false })
     }
 
-    pub fn show(&self, picture: &ImageBitmap) {
+    pub fn show(&mut self, picture: &ImageBitmap) {
+        if self.stale {
+            self.renew();
+        }
         self.context.transfer_from_image_bitmap(picture);
+    }
+
+    fn renew(&mut self) {
+        self.stale = false;
+        let copy = self.element.clone_node().ok().and_then(|n| n.dyn_into::<HtmlCanvasElement>().ok());
+        let Some(fresh) = copy.and_then(View::new) else {
+            return;
+        };
+        if self.element.replace_with_with_node_1(&fresh.element).is_ok() {
+            self.element = fresh.element;
+            self.context = fresh.context;
+        }
     }
 
     pub fn settle(&self) {
@@ -40,6 +56,7 @@ impl View {
 
 pub struct Helper {
     worker: Worker,
+    _hear: Closure<dyn FnMut(MessageEvent)>,
     pub ready: bool,
 }
 
@@ -57,12 +74,18 @@ impl Helper {
         let worker = Worker::new_with_options(&at, &options).ok()?;
         let hear = Closure::<dyn FnMut(MessageEvent)>::new(hear);
         worker.set_onmessage(Some(hear.as_ref().unchecked_ref()));
-        hear.forget();
-        Some(Helper { worker, ready: false })
+        Some(Helper { worker, _hear: hear, ready: false })
     }
 
     pub fn tell(&self, parts: &[JsValue]) {
         let _ = self.worker.post_message(&parts.iter().collect::<Array>());
+    }
+}
+
+impl Drop for Helper {
+    fn drop(&mut self) {
+        self.worker.set_onmessage(None);
+        self.worker.terminate();
     }
 }
 

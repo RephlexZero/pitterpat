@@ -23,6 +23,7 @@ const CANVAS_WIDTH: f32 = 2.5;
 const LANE: f32 = 82.0;
 const HELPERS: usize = 3;
 const FIRST_RUNNER: u32 = 2;
+const PATIENCE: f64 = 6000.0;
 
 type Outfit = (Species, usize, Accessory);
 
@@ -48,6 +49,13 @@ impl Actor {
     fn new(id: u32, helper: usize, element: HtmlCanvasElement) -> Option<Actor> {
         let view = View::new(element)?;
         Some(Actor { id, helper, view, gait: None, wears: None, waiting: false, due: 0.0, last: 0.0 })
+    }
+
+    fn start_over(&mut self) {
+        self.wears = None;
+        self.waiting = false;
+        self.due = 0.0;
+        self.view.stale = true;
     }
 
     fn step(&mut self, helpers: &[Helper], look: Look, now: f64, step: Step) -> bool {
@@ -86,6 +94,16 @@ impl Actor {
         self.last = now;
         self.waiting = true;
         true
+    }
+}
+
+impl Page {
+    fn actors(&mut self) -> impl Iterator<Item = &mut Actor> {
+        [&mut self.small, &mut self.big].into_iter().chain(self.runners.iter_mut().map(|r| &mut r.actor))
+    }
+
+    fn unanswered(&mut self, now: f64) -> bool {
+        self.actors().any(|a| a.waiting && now - a.last > PATIENCE)
     }
 }
 
@@ -188,6 +206,7 @@ pub fn open() {
     offer_systems();
     offer_copying();
     hire(&page);
+    return_to_life(&page);
     refresh(&page);
     race(&page);
     animate(page);
@@ -224,6 +243,31 @@ fn listen(page: &Shared) {
     });
 }
 
+fn return_to_life(page: &Shared) {
+    let p = page.clone();
+    on(&document(), "visibilitychange", move |_: web_sys::Event| {
+        if !document().hidden() {
+            revive(&p);
+        }
+    });
+    let p = page.clone();
+    on(&window(), "pageshow", move |e: web_sys::PageTransitionEvent| {
+        if e.persisted() {
+            revive(&p);
+        }
+    });
+}
+
+fn revive(page: &Shared) {
+    {
+        let mut p = page.borrow_mut();
+        p.helpers.clear();
+        p.actors().for_each(Actor::start_over);
+        p.portraits.iter_mut().for_each(|v| v.stale = true);
+    }
+    hire(page);
+}
+
 fn hire(page: &Shared) {
     for i in 0..HELPERS {
         let p = page.clone();
@@ -245,7 +289,7 @@ fn hear(p: &mut Page, helper: usize, m: &js_sys::Array) -> Option<()> {
                 p.helpers[helper].tell(&["portrait".into(), (i as u32).into(), side.into()]);
             }
         }
-        "portrait" => p.portraits.get(number(1) as usize)?.show(&m.get(2).unchecked_into()),
+        "portrait" => p.portraits.get_mut(number(1) as usize)?.show(&m.get(2).unchecked_into()),
         "stl" => save(&format!("{}.stl", m.get(1).as_string()?), &m.get(2)),
         "frame" => {
             let id = number(1) as u32;
@@ -597,6 +641,9 @@ fn animate(page: Shared) {
     let again = next.clone();
     *next.borrow_mut() = Some(Closure::new(move |now: f64| {
         tick(&mut page.borrow_mut(), now);
+        if page.borrow_mut().unanswered(now) {
+            revive(&page);
+        }
         if let Some(f) = again.borrow().as_ref() {
             let _ = window().request_animation_frame(f.as_ref().unchecked_ref());
         }
