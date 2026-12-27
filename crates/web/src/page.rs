@@ -102,6 +102,7 @@ struct Page {
     helpers: Vec<Helper>,
     small: Actor,
     big: Actor,
+    stage: HtmlElement,
     runners: Vec<Runner>,
     runners_met: u32,
     race: Option<Species>,
@@ -172,6 +173,7 @@ pub fn open() {
         helpers: Vec::new(),
         small,
         big,
+        stage: find("stage"),
         runners: Vec::new(),
         runners_met: 0,
         race: None,
@@ -258,8 +260,9 @@ fn hear(p: &mut Page, helper: usize, m: &js_sys::Array) -> Option<()> {
             actor.waiting = false;
             actor.due = actor.last + 1000.0 / number(3).max(1.0);
             actor.view.show(&picture);
-            if id != 1 {
-                actor.view.fit(number(4), number(5));
+            actor.view.fit(number(4), number(5));
+            if id == 1 {
+                p.big.view.settle();
             }
             if id == 0 {
                 let (w, h) = size_of_view();
@@ -620,7 +623,7 @@ fn tick(p: &mut Page, now: f64) {
         p.clicked = false;
     }
 
-    let area = p.big.view.element.get_bounding_client_rect();
+    let area = p.stage.get_bounding_client_rect();
     if area.bottom() > 0.0 {
         let scale = area.width() as f32 / CANVAS_WIDTH;
         let from = (area.left() + area.width() * 0.5, area.top() + area.height() * 0.74);

@@ -21,6 +21,13 @@ impl View {
         self.context.transfer_from_image_bitmap(picture);
     }
 
+    pub fn settle(&self) {
+        let Some(area) = self.element.parent_element().map(|e| e.get_bounding_client_rect()) else {
+            return;
+        };
+        move_to(&self.element, snap(area.left()) - area.left(), snap(area.top()) - area.top());
+    }
+
     pub fn fit(&mut self, wide: f64, tall: f64) {
         if (self.size.0 - wide).abs() > 0.01 || (self.size.1 - tall).abs() > 0.01 {
             self.size = (wide, tall);
@@ -59,6 +66,11 @@ impl Helper {
     }
 }
 
+fn snap(v: f64) -> f64 {
+    let density = web_sys::window().map_or(1.0, |w| w.device_pixel_ratio());
+    (v * density).round() / density
+}
+
 pub fn move_to(element: &HtmlElement, x: f64, y: f64) {
-    let _ = element.style().set_property("transform", &format!("translate({x:.2}px,{y:.2}px)"));
+    let _ = element.style().set_property("transform", &format!("translate({x:.4}px,{y:.4}px)"));
 }
