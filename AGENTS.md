@@ -11,9 +11,9 @@ An animal that follows the cursor. One Rust workspace, no other languages apart 
 
 ## How a frame is made
 
-`species.rs` describes an animal as rounded shapes on 19 bones. `sdf.rs` and `model.rs` melt them into one skinned mesh. `pet.rs` decides what the animal does; `sim.rs` and `policy.rs` walk it, `moves.rs` holds the hand-made poses. `raster.rs` fills the mesh in two tones and `contour.rs` draws the smooth outline.
+Each file in `animals/` holds one animal: rounded shapes on the 33 bones of `anatomy.rs`, its coats, its gait, and its habits with the hand-made poses for each move. `sdf.rs` and `model.rs` melt the shapes into one skinned mesh. `pet.rs` decides what the animal does; `sim.rs` and `policy.rs` walk it, `flesh.rs` swings its ears, tail and belly, `den.rs` is where it hides. `raster.rs` paints the mesh with soft light and `contour.rs` draws the smooth outline.
 
-On the website, `page.rs` only handles taps and positions. Three workers (`hand.rs`) build, move and draw the animals, and `pace.rs` lowers the sharpness on slow phones. Nothing heavy belongs on the page's own thread.
+On the website, `page.rs` only handles taps and positions. Three workers (`hand.rs`) build, move and draw the animals, and `pace.rs` gives up smoothing first and then sharpness on slow phones. Nothing heavy belongs on the page's own thread.
 
 ## Ethos
 
@@ -21,12 +21,13 @@ On the website, `page.rs` only handles taps and positions. Three workers (`hand.
 - A rule worth having is a test. Don't write it down here as well.
 - Motion depends on time, never on frames. Anything that costs work while the animal is asleep or paused is a bug.
 - Shapes are round and few. If a detail can't be seen at 96 pixels, leave it out.
-- It never goes online and never reads the keyboard.
+- It never reads the keyboard. It goes online for one thing, asking GitHub for a newer version, and only while that is switched on.
+- Eyes are small flat dots without shine. Colours are pastel.
 
 ## Add an animal
 
-1. Add it to `Species`, `ALL`, `id` and `blueprint` in `species.rs`, with at least two coats.
-2. Give it moves in `moves.rs` and a voice in `voice.rs`.
+1. Give it a file in `animals/` with at least two coats, its real proportions, its habits and a den, and add it to `Species`, `ALL`, `id`, `blueprint` and `habits` in `animals/mod.rs`.
+2. Give it a voice in `voice.rs`.
 3. Look at it: `cargo run --release -p pitterpat-core --example portrait -- out.pam newt 400`.
 4. Train it: `cargo run --release -p pitterpat-gym -- newt 2600`, then add the file to `gaits.rs`.
 5. Run the tests. They check that it walks, turns, reaches the cursor, naps with its eyes closed and stays inside its canvas.
