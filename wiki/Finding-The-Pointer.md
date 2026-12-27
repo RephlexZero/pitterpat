@@ -1,7 +1,7 @@
 ---
 summary: How the app learns where the pointer is and when it is clicked on each desktop, and which source wins when there are several
 tags: app, wayland, x11, windows, macos
-related: none
+related: Hiding-From-Full-Screen.md
 updated: 2026-12-27
 ---
 

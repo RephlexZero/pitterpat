@@ -15,6 +15,16 @@ const BROWSERS: [&str; 7] = [
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
 ];
 const HELD_OPEN: &str = "/held-open";
+const COMING_BACK: &str = "<script>
+setTimeout(() => {
+  document.getElementById('big').from_before = true;
+  document.dispatchEvent(new Event('visibilitychange'));
+}, 1000);
+setInterval(() => {
+  document.body.dataset.returned = !document.getElementById('big').from_before;
+}, 1100);
+</script>";
+const RETURNED: &str = "data-returned=\"true\"";
 const PATIENCE: [u64; 3] = [2, 8, 25];
 
 struct Screen {
@@ -58,11 +68,13 @@ fn check(site: &Path, browser: &Path, screen: &Screen) {
         let latest = visit.insert(open(site, browser, screen, seconds));
         let broken: Vec<&str> = latest.log.lines().filter(|l| is_failure(l)).collect();
         assert!(broken.is_empty(), "{name}: the page or a worker failed:\n{}", broken.join("\n"));
-        if canvases(&latest.page, screen).iter().all(|(_, tag)| drawn_size(tag).is_some()) {
+        let drawn = canvases(&latest.page, screen).iter().all(|(_, tag)| drawn_size(tag).is_some());
+        if drawn && latest.page.contains(RETURNED) {
             break;
         }
     }
     let visit = visit.expect("the page was opened");
+    assert!(visit.page.contains(RETURNED), "{name}: the animals never came back after leaving the page");
     let truth = picture_ratio();
     for (which, tag) in canvases(&visit.page, screen) {
         let (wide, tall) = drawn_size(&tag).unwrap_or_else(|| {
@@ -190,7 +202,7 @@ fn serve(mut stream: TcpStream, site: &Path, hold: Duration) -> Option<()> {
     let (status, body) = body.map_or(("404 Not Found", Vec::new()), |b| ("200 OK", b));
     let body = match name {
         "index.html" => {
-            let hold_load_open = format!("<img src=\"{HELD_OPEN}\" alt=\"\" hidden></body>");
+            let hold_load_open = format!("<img src=\"{HELD_OPEN}\" alt=\"\" hidden>{COMING_BACK}</body>");
             String::from_utf8(body).ok()?.replacen("</body>", &hold_load_open, 1).into_bytes()
         }
         _ => body,

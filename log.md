@@ -11,3 +11,7 @@ The kind is `decision`, `dropped`, `verdict`, `field` or `ratchet` (a mistake tu
 - **2026-12-27 [memory] [decision]** The memory files are checked by a Rust test, not a script or a git hook, so `cargo test` is the only thing to run and nothing needs installing after a clone.
 - **2026-12-27 [ci] [decision]** Rust is pinned in `rust-toolchain.toml`, so a new clippy lint arrives when the pin is raised and not on an unrelated push.
 - **2026-12-27 [site] [dropped]** Chrome's `--virtual-time-budget` and `--timeout` for the page test: both print the page before the workers have drawn a frame. The test's server holds one image back instead, which keeps the page loading while real time passes.
+- **2026-12-27 [gym] [dropped]** A gallop for the wolf. It fell in a third of the exams and ran at half the speed asked for; a trot trains well, and wolves mostly trot anyway.
+- **2026-12-27 [app] [field]** Hiding and coming back worked in nested COSMIC and GNOME sessions, and so did updating from a made-up 0.1.0 to the real 0.1.1 and the question about starting with the computer. KDE, Windows and macOS only compile.
+- **2026-12-27 [site] [ratchet]** Phones throw away canvases and workers in the background, which left the page without animals. The page test now leaves and returns.
+- **2026-12-27 [design] [decision]** Eyes are flat dots. Shine made them look pasted on.

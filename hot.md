@@ -4,12 +4,12 @@ As of 2026-12-27 (log.md to 2026-12-27).
 
 ## In progress
 
-- A second pass on the animals: softer, more pastel colours with gradients, skeletons shaped like the real animal's, weight and momentum in the movement, and the habits owners love, such as loafing cats and hopping rabbits. The networks have to stay small.
+Nothing. Version 0.2.0 is the second pass on the animals: pastel gradients, real skeletons, more moves, a wolf, hiding from full screen and updates from the tray.
 
 ## Next, in order
 
-1. Retrain every animal whose skeleton or weight changed.
-2. Look at the website on a phone, at phone speed.
+1. Fewer falls for the wolf and the fox at full speed. They catch themselves, but fall in about a fifth of the hardest exams.
+2. Look at the website on a real phone.
 
 ## Not tried on a real machine yet
 

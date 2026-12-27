@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const TEXT: [&str; 12] =
-    ["rs", "js", "css", "html", "toml", "yml", "sh", "ps1", "md", "txt", "plist", "lock"];
+const TEXT: [&str; 13] =
+    ["rs", "js", "css", "html", "toml", "yml", "sh", "ps1", "md", "txt", "plist", "lock", "xml"];
 const PICTURES_AND_DATA: [&str; 11] =
     ["png", "jpg", "webp", "svg", "ico", "icns", "woff2", "gait", "wav", "ogg", "stl"];
 const SCRIPTS: [&str; 5] = [
