@@ -1,5 +1,5 @@
+use crate::animals::Species;
 use crate::raster::Outline;
-use crate::species::Species;
 use crate::wear::Accessory;
 
 pub const MIN_SIZE: u32 = 48;

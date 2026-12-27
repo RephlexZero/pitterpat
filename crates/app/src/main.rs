@@ -3,16 +3,17 @@
 mod autostart;
 mod desk;
 mod menu;
+mod news;
 mod platform;
 mod pointer;
 mod run;
 mod settings;
 mod stage;
 
+use pitterpat_core::animals::Species;
 use pitterpat_core::cursor::Cursor;
 use pitterpat_core::look::Look;
 use pitterpat_core::model::Model;
-use pitterpat_core::species::Species;
 use pitterpat_core::wear::Accessory;
 use settings::Settings;
 use stage::Failure;
@@ -29,6 +30,7 @@ Pitterpat, a tiny animal that follows your cursor
   pitterpat pause | resume      hide or bring back
   pitterpat sound on | off
   pitterpat autostart on | off  start with the computer
+  pitterpat updates on | off    look for a new version every hour
   pitterpat stl fox.stl [look]  save a 3D-printable model
   pitterpat quit
   pitterpat --version
@@ -86,6 +88,8 @@ fn command(words: &[&str]) -> Result<(), Failure> {
         ["resume"] => edit(&|s| s.paused = false),
         ["sound", "on"] => edit(&|s| s.sound = true),
         ["sound", "off"] => edit(&|s| s.sound = false),
+        ["updates", "on"] => edit(&|s| s.updates = true),
+        ["updates", "off"] => edit(&|s| s.updates = false),
         ["autostart", "on"] => Ok(autostart::set(true)?),
         ["autostart", "off"] => Ok(autostart::set(false)?),
         ["stl", file, rest @ ..] => {

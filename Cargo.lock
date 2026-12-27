@@ -437,17 +437,19 @@ checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "pitterpat"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "ksni",
  "objc2",
  "objc2-app-kit",
+ "objc2-core-graphics",
  "objc2-foundation",
  "pitterpat-core",
  "rustix",
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-wlr",
+ "wayland-scanner",
  "windows-sys 0.101.0",
  "x11rb",
  "zbus",
@@ -456,21 +458,21 @@ dependencies = [
 
 [[package]]
 name = "pitterpat-core"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "glam",
 ]
 
 [[package]]
 name = "pitterpat-gym"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "pitterpat-core",
 ]
 
 [[package]]
 name = "pitterpat-web"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "js-sys",
  "pitterpat-core",

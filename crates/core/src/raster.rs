@@ -1,12 +1,12 @@
+use crate::anatomy::{BONES, HEAD, PELVIS, THORAX, rgb};
 use crate::contour::{Contour, Kind, Reach};
-use crate::model::{LayerKind, Mesh, Model, Vertex};
+use crate::den::BONES_AT_HOME;
+use crate::model::{LayerKind, Mesh, Model};
 use crate::rig::{Eyes, Pose};
-use crate::species::{BONES, HEAD, rgb};
 use glam::{Affine3A, Vec2, Vec3, Vec3A, vec2, vec3};
 use std::ops::Range;
 
 pub const PITCH: f32 = 0.52;
-const SS: usize = 2;
 const FAR: f32 = f32::MIN;
 const SLACK: f32 = 1e-3;
 const TINY: i32 = 8;
@@ -42,6 +42,8 @@ pub enum Glyph {
     Note,
     Bang,
     Spark,
+    Bubble,
+    Dust,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -57,6 +59,7 @@ pub struct Shot {
     pub scale: f32,
     pub outline: Outline,
     pub shadow: bool,
+    pub fine: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -68,6 +71,7 @@ pub struct Canvas {
     pub pixels: Vec<u32>,
     colour: Vec<u32>,
     depth: Vec<f32>,
+    ss: usize,
     margin: usize,
     stride: usize,
     contour: Contour,
@@ -76,12 +80,14 @@ pub struct Canvas {
     sums: [Vec<f32>; 2],
     verts: Vec<Projected>,
     drawn: [usize; 4],
+    snout: f32,
 }
 
 #[derive(Clone, Copy, Debug)]
 struct Projected {
     at: Vec3,
-    light: f32,
+    colour: Vec3,
+    slot: u8,
 }
 
 pub fn ground_to_screen(p: Vec3) -> Vec2 {
@@ -107,15 +113,20 @@ impl Canvas {
     }
 
     pub fn fit(&mut self, scale: f32) {
+        self.size(scale, 2);
+    }
+
+    fn size(&mut self, scale: f32, ss: usize) {
         let width = (scale * 2.5).ceil() as usize;
         let height = (scale * 2.35).ceil() as usize;
         self.anchor = Vec2::new(width as f32 * 0.5, height as f32 * 0.74);
-        if (width, height) != (self.width, self.height) {
+        if (width, height, ss) != (self.width, self.height, self.ss) {
             self.width = width;
             self.height = height;
-            self.margin = ink_reach(scale) + SS;
-            self.stride = width * SS + self.margin * 2;
-            let area = self.stride * (height * SS + self.margin * 2);
+            self.ss = ss;
+            self.margin = ink_reach(scale, ss) + ss;
+            self.stride = width * ss + self.margin * 2;
+            let area = self.stride * (height * ss + self.margin * 2);
             self.pixels = vec![0; width * height];
             self.colour = vec![0; area];
             self.depth = vec![FAR; area];
@@ -143,21 +154,28 @@ impl Canvas {
     }
 
     pub fn draw(&mut self, model: &Model, pose: &Pose, shot: &Shot) {
-        self.fit(shot.scale);
+        self.size(shot.scale, if shot.fine { 2 } else { 1 });
+        let ss = self.ss;
         let [x0, y0, x1, y1] = self.drawn;
-        for y in y0 * SS..y1 * SS {
+        for y in y0 * ss..y1 * ss {
             let row = self.spot(0, y);
-            self.colour[row + x0 * SS..row + x1 * SS].fill(0);
-            self.depth[row + x0 * SS..row + x1 * SS].fill(FAR);
+            self.colour[row + x0 * ss..row + x1 * ss].fill(0);
+            self.depth[row + x0 * ss..row + x1 * ss].fill(FAR);
         }
         for y in y0..y1 {
             self.pixels[y * self.width + x0..y * self.width + x1].fill(0);
         }
         self.drawn = [self.width, self.height, 0, 0];
         let bones = pose.bones(&model.blueprint);
-        let scale = shot.scale * SS as f32;
-        let anchor = (self.anchor + self.nudge) * SS as f32;
-        self.mesh(&model.body, &bones, scale, anchor, 0.0, &model.palette, |p| p);
+        let view = View { scale: shot.scale * ss as f32, anchor: (self.anchor + self.nudge) * ss as f32 };
+        self.snout = project(bones[HEAD].transform_point3(model.snout), view.scale, view.anchor).z;
+        self.mesh(&model.body, &bones, view, 0.0, true, |p| p);
+        if pose.den > 0.01
+            && let Some(walls) = &model.walls
+        {
+            let up = pose.den.min(1.05);
+            self.mesh(walls, &BONES_AT_HOME, view, 0.0, true, |p| p * vec3(up, up, up * up));
+        }
         for layer in &model.layers {
             let open = pose.eye_open.clamp(0.0, 1.0);
             let blink = open < 0.3;
@@ -171,13 +189,14 @@ impl Canvas {
                 LayerKind::Tongue => (pose.tongue > 0.05, pose.tongue),
                 LayerKind::Prop => (pose.prop > 0.05, pose.prop),
                 LayerKind::MouthOpen => (pose.mouth > 0.08, pose.mouth),
+                LayerKind::Throat => (pose.throat > 0.03, pose.throat),
             };
-            let facing = bones[HEAD].transform_vector3(layer.out).dot(VIEW);
-            let solid = matches!(layer.kind, LayerKind::Prop | LayerKind::Tongue);
+            let facing = bones[layer.bone].transform_vector3(layer.out).dot(VIEW);
+            let solid = layer.lit || layer.kind == LayerKind::Tongue;
             if show && (solid || facing > -0.25) {
                 let (c, up) = (layer.centre, layer.up);
-                self.mesh(&layer.mesh, &bones, scale, anchor, 0.003, &[], |p| {
-                    if layer.kind == LayerKind::Prop {
+                self.mesh(&layer.mesh, &bones, view, 0.008, layer.lit, |p| {
+                    if layer.lit {
                         c + (p - c) * stretch.min(1.15)
                     } else {
                         p + up * (p - c).dot(up) * (stretch - 1.0)
@@ -185,7 +204,46 @@ impl Canvas {
                 });
             }
         }
-        self.resolve(shot, pose);
+        if pose.den > 0.01 || pose.is_sunk() {
+            self.open_ground(model, pose.den, view);
+        }
+        self.resolve(shot, &bones, model);
+    }
+
+    fn open_ground(&mut self, model: &Model, open: f32, view: View) {
+        let ss = self.ss;
+        let wide = model.den.wide * open * 1.5 * view.scale;
+        let tall = wide * PITCH.sin();
+        let fit = |v: f32, max: usize| (v.max(0.0) as usize).min(max);
+        self.drawn = [
+            self.drawn[0].min(fit((view.anchor.x - wide) / ss as f32, self.width)),
+            self.drawn[1].min(fit((view.anchor.y - tall) / ss as f32, self.height)),
+            self.drawn[2].max(fit((view.anchor.x + wide) / ss as f32 + 1.0, self.width)),
+            self.drawn[3].max(fit((view.anchor.y + tall) / ss as f32 + 1.0, self.height)),
+        ];
+        let [x0, y0, x1, y1] = self.drawn;
+        let slope = PITCH.cos();
+        for y in y0 * ss..y1 * ss {
+            for x in x0 * ss..x1 * ss {
+                let from = vec2(x as f32 + 0.5, y as f32 + 0.5) - view.anchor;
+                let at = screen_to_ground(from / view.scale);
+                let ground = -at.y * slope;
+                let spot = self.spot(x, y);
+                let here = self.depth[spot];
+                let buried = here != FAR && here < ground - 0.012;
+                if here != FAR && !buried {
+                    continue;
+                }
+                let floor = model.den.paint(at, open);
+                if buried && floor.is_some() && !model.den.swallows(at, open) {
+                    let deep = ((ground - here) * 1.7).clamp(0.0, 1.0);
+                    self.colour[spot] = blend(self.colour[spot], pack(DEPTHS * 254.0), deep);
+                    continue;
+                }
+                (self.colour[spot], self.depth[spot]) =
+                    floor.map_or((0, FAR), |c| (pack(c * 254.0 + 0.5), ground - 0.012));
+            }
+        }
     }
 
     pub fn sprite(&mut self, s: &Sprite, scale: f32) {
@@ -203,13 +261,19 @@ impl Canvas {
         self.drawn =
             [self.drawn[0].min(x0), self.drawn[1].min(y0), self.drawn[2].max(x1), self.drawn[3].max(y1)];
         let fill = match s.glyph {
-            Glyph::Heart => rgb(0xFF6B8B),
-            Glyph::Zed => rgb(0x9CC4FF),
-            Glyph::Note => rgb(0x8FD694),
-            Glyph::Bang => rgb(0xFFB347),
-            Glyph::Spark => rgb(0xFFE27A),
+            Glyph::Heart => [rgb(0xFFB3C6), rgb(0xFF7D9C)],
+            Glyph::Zed => [rgb(0xCFE2FF), rgb(0x9CBDF6)],
+            Glyph::Note => [rgb(0xC4EFC0), rgb(0x8AD0A0)],
+            Glyph::Bang => [rgb(0xFFD58A), rgb(0xFFAE70)],
+            Glyph::Spark => [rgb(0xFFF3B8), rgb(0xFFD976)],
+            Glyph::Bubble => [rgb(0xF2FCFF), rgb(0xA9DDF2)],
+            Glyph::Dust => [rgb(0xF3E6DA), rgb(0xD9C2B4)],
         };
-        let ink = rgb(0x332438);
+        let ink = match s.glyph {
+            Glyph::Bubble => rgb(0x6C9FC4),
+            Glyph::Dust => rgb(0xA8876F),
+            _ => rgb(0x4A3452),
+        };
         let edge = edge / r;
         for y in y0..y1 {
             for x in x0..x1 {
@@ -220,6 +284,7 @@ impl Canvas {
                 if outer <= 0.0 {
                     continue;
                 }
+                let fill = fill[0].lerp(fill[1], (p.y * 0.6 + 0.5).clamp(0.0, 1.0));
                 let colour = ink.lerp(fill, cover(d)) * outer * 255.0;
                 let under = self.pixels[y * self.width + x];
                 let mut out = 0;
@@ -232,18 +297,15 @@ impl Canvas {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn mesh(
         &mut self,
         mesh: &Mesh,
         bones: &[Affine3A; BONES],
-        scale: f32,
-        anchor: Vec2,
+        view: View,
         bias: f32,
-        palette: &[Vec3],
+        lit: bool,
         shape: impl Fn(Vec3) -> Vec3,
     ) {
-        let inks: Vec<[u32; 2]> = palette.iter().map(|c| tones(*c).map(pack)).collect();
         let mut verts = std::mem::take(&mut self.verts);
         verts.clear();
         verts.extend(mesh.vertices.iter().map(|v| {
@@ -258,17 +320,18 @@ impl Canvas {
                     n += m.transform_vector3a(v.normal.into()) * w;
                 }
             }
-            let mut at = project(p.into(), scale, anchor);
-            at.z += bias;
-            let normal = Vec3::from(n).normalize_or(Vec3::Z);
-            Projected { at, light: normal.dot(LIGHT) - (1.0 - v.ao) * 0.3 }
+            let mut at = project(p.into(), view.scale, view.anchor);
+            at.z += (self.snout - at.z) * v.flat + bias;
+            let colour =
+                if lit { glow(v.colour, Vec3::from(n).normalize_or(Vec3::Z), v.ao) } else { v.colour };
+            Projected { at, colour: colour.clamp(Vec3::ZERO, Vec3::ONE) * 254.0 + 0.5, slot: v.slot }
         }));
         let (mut lo, mut hi) = (Vec3::MAX, Vec3::MIN);
         for v in &verts {
             lo = lo.min(v.at);
             hi = hi.max(v.at);
         }
-        let ss = SS as f32;
+        let ss = self.ss as f32;
         let cap = |v: f32, max: usize| (v.max(0.0) as usize).min(max);
         self.drawn = [
             self.drawn[0].min(cap(lo.x / ss, self.width)),
@@ -277,13 +340,13 @@ impl Canvas {
             self.drawn[3].max(cap(hi.y / ss + 1.0, self.height)),
         ];
         for t in &mesh.triangles {
-            self.triangle(t.map(|i| verts[i as usize]), t.map(|i| &mesh.vertices[i as usize]), &inks);
+            self.triangle(t.map(|i| verts[i as usize]));
         }
         self.verts = verts;
     }
 
-    fn triangle(&mut self, [a, b, c]: [Projected; 3], paint: [&Vertex; 3], inks: &[[u32; 2]]) {
-        let (w, h) = ((self.width * SS) as i32, (self.height * SS) as i32);
+    fn triangle(&mut self, [a, b, c]: [Projected; 3]) {
+        let (w, h) = ((self.width * self.ss) as i32, (self.height * self.ss) as i32);
         let area = (b.at.x - a.at.x) * (c.at.y - a.at.y) - (b.at.y - a.at.y) * (c.at.x - a.at.x);
         if area >= -1e-6 {
             return;
@@ -297,28 +360,18 @@ impl Canvas {
         if x0 > x1 || y0 > y1 {
             return;
         }
-        let tone = paint.map(|v| v.tone.main);
-        let single = tone[0] == tone[1] && tone[1] == tone[2];
-        let lights = [a.light, b.light, c.light].map(|l| l > SHADOW_EDGE);
-        let even = lights[0] == lights[1] && lights[1] == lights[2];
+        let blended = a.slot == b.slot && b.slot == c.slot;
         let ink = |wa: f32, wb: f32| {
             let wc = 1.0 - wa - wb;
-            let score = |t: u8| {
-                paint[0].tone.score(t) * wa + paint[1].tone.score(t) * wb + paint[2].tone.score(t) * wc
-            };
-            let mut best = tone[0];
-            if !single {
-                for t in &tone[1..] {
-                    best = if score(*t) > score(best) { *t } else { best };
-                }
+            let all = [(a, wa), (b, wb), (c, wc)];
+            if blended {
+                return pack(a.colour * wa + b.colour * wb + c.colour * wc);
             }
-            let light = a.light * wa + b.light * wb + c.light * wc;
-            inks[usize::from(best)][usize::from(light > SHADOW_EDGE)]
-        };
-        let flat = if inks.is_empty() {
-            Some(pack(paint[0].colour))
-        } else {
-            (single && even).then(|| inks[usize::from(tone[0])][usize::from(lights[0])])
+            let share = |slot: u8| all.iter().filter(|(v, _)| v.slot == slot).map(|(_, w)| w).sum::<f32>();
+            let best = all.iter().fold(a.slot, |s, (v, _)| if share(v.slot) > share(s) { v.slot } else { s });
+            let own =
+                |(v, w): &(Projected, f32)| if v.slot == best { v.colour * w.max(1e-4) } else { Vec3::ZERO };
+            pack(all.iter().map(own).sum::<Vec3>() / share(best).max(1e-4))
         };
         let inv = area.recip();
         let grad = |p: Vec3, q: Vec3| (-(q.y - p.y) * inv, (q.x - p.x) * inv);
@@ -345,7 +398,7 @@ impl Canvas {
                     let (wa, wb, z) = (wa + ax * k, wb + bx * k, z + dz * k);
                     if wa >= 0.0 && wb >= 0.0 && wa + wb <= 1.0 && z > self.depth[i] {
                         self.depth[i] = z;
-                        self.colour[i] = flat.unwrap_or_else(|| ink(wa, wb));
+                        self.colour[i] = ink(wa, wb);
                     }
                 }
                 continue;
@@ -369,11 +422,20 @@ impl Canvas {
             let colour = &mut self.colour[span];
             let from = from as f32;
             let z = z + dz * from;
-            if let Some(flat) = flat {
+            if blended {
+                let first = fixed_point(
+                    a.colour * (wa + ax * from)
+                        + b.colour * (wb + bx * from)
+                        + c.colour * (1.0 - wa - wb - (ax + bx) * from),
+                );
+                let slope = fixed_point(a.colour * ax + b.colour * bx - c.colour * (ax + bx));
                 for (k, (d, c)) in depth.iter_mut().zip(colour).enumerate() {
-                    let z = z + dz * k as i32 as f32;
+                    let k = k as i32;
+                    let z = z + dz * k as f32;
                     let nearer = z > *d;
-                    *c = if nearer { flat } else { *c };
+                    let tone = |i: usize| ((first[i] + slope[i] * k) >> 16 & 255) as u32;
+                    let mixed = tone(0) | tone(1) << 8 | tone(2) << 16 | 0xFF00_0000;
+                    *c = if nearer { mixed } else { *c };
                     *d = if nearer { z } else { *d };
                 }
             } else {
@@ -389,43 +451,55 @@ impl Canvas {
         }
     }
 
-    fn resolve(&mut self, shot: &Shot, pose: &Pose) {
-        let ink = ink_reach(shot.scale);
-        let outer = if shot.outline == Outline::Sticker { halo_reach(ink) } else { ink };
-        let pad = outer / SS + 2;
-        let (sx, sy) = (
-            self.anchor.x + self.nudge.x + pose.position.x * shot.scale,
-            self.anchor.y + self.nudge.y - pose.position.y * shot.scale * PITCH.sin(),
-        );
-        let lift = (pose.position.z - 0.35).max(0.0);
-        let spread = shot.scale * (0.36 - lift * 0.12).max(0.16);
-        let tall = spread * PITCH.sin();
-        let dark = if shot.shadow { (0.20 - lift * 0.15).max(0.06) * 255.0 } else { 0.0 };
+    fn resolve(&mut self, shot: &Shot, bones: &[Affine3A; BONES], model: &Model) {
+        let ss = self.ss;
+        let rim = pack(model.ink * 254.0 + 0.5);
+        let ink = ink_reach(shot.scale, ss);
+        let outer = if shot.outline == Outline::Sticker { halo_reach(ink, ss) } else { ink };
+        let pad = outer / ss + 2;
+        let b = &model.blueprint;
+        let mut pools = [(Vec2::ZERO, Vec2::ZERO, 0.0f32); 3];
+        for (pool, bone) in pools.iter_mut().zip([PELVIS, THORAX, HEAD]) {
+            let Some(bulk) = b.bulk.iter().find(|l| l.bone == bone) else { continue };
+            let p = bones[bone].transform_point3(bulk.centre);
+            let lift = (p.z - bulk.centre.z).max(0.0);
+            let wide = shot.scale * (bulk.radius.x.max(bulk.radius.y) * 1.25 + 0.03 - lift * 0.08).max(0.05);
+            let at = ground_to_screen(p.with_z(0.0)) * shot.scale + self.anchor + self.nudge;
+            let near = if bone == HEAD { (0.7 - p.z).max(0.0) } else { 1.0 };
+            let above = ((p.z + 0.02) / 0.12).clamp(0.0, 1.0);
+            *pool = (at, vec2(wide, wide * PITCH.sin()), (0.62 - lift * 0.55).max(0.12) * near * above);
+        }
+        let mut lo = Vec2::MAX;
+        let mut hi = Vec2::MIN;
+        for (at, size, _) in &pools {
+            lo = lo.min(*at - *size);
+            hi = hi.max(*at + *size);
+        }
         let grow = |lo: f32, hi: f32, a: usize, b: usize, max: usize| {
             let lo = if shot.shadow { a.min((lo - 1.0).max(0.0) as usize) } else { a };
             let hi = if shot.shadow { b.max((hi + 2.0).max(0.0) as usize) } else { b };
             (lo.saturating_sub(pad), (hi + pad).min(max))
         };
-        let (x0, x1) = grow(sx - spread, sx + spread, self.drawn[0], self.drawn[2], self.width);
-        let (y0, y1) = grow(sy - tall, sy + tall, self.drawn[1], self.drawn[3], self.height);
+        let (x0, x1) = grow(lo.x, hi.x, self.drawn[0], self.drawn[2], self.width);
+        let (y0, y1) = grow(lo.y, hi.y, self.drawn[1], self.drawn[3], self.height);
         self.drawn = [x0, y0, x1, y1];
         if x0 >= x1 || y0 >= y1 {
             return;
         }
         let reach = Reach::new(ink, outer);
         let mut contour = std::mem::take(&mut self.contour);
-        contour.fit(((x1 - x0) * SS).div_ceil(reach.cell), ((y1 - y0) * SS).div_ceil(reach.cell), reach);
-        self.find_edges(&mut contour, reach, ink, [x0 * SS, y0 * SS]);
+        contour.fit(((x1 - x0) * ss).div_ceil(reach.cell), ((y1 - y0) * ss).div_ceil(reach.cell), reach);
+        self.find_edges(&mut contour, reach, ink, [x0 * ss, y0 * ss]);
         contour.trace(reach, shot.outline != Outline::None);
 
         let place = |i: usize| {
-            let at = ((i * SS) as f32 + SS as f32 * 0.5) / reach.cell as f32 + 0.5;
+            let at = ((i * ss) as f32 + ss as f32 * 0.5) / reach.cell as f32 + 0.5;
             (at as usize, at.fract())
         };
         self.across.clear();
         self.across.extend((0..x1 - x0).map(place));
-        let unit = reach.cell as f32 / SS as f32;
-        let (ink, outer) = (ink as f32 / SS as f32, outer as f32 / SS as f32);
+        let unit = reach.cell as f32 / ss as f32;
+        let (ink, outer) = (ink as f32 / ss as f32, outer as f32 / ss as f32);
         let sharp = (reach.round * 2 + 1) as f32 * unit;
         let gone = if shot.outline == Outline::None { f32::MAX } else { (outer + 0.5) / unit };
         let mut runs = std::mem::take(&mut self.runs);
@@ -437,19 +511,22 @@ impl Canvas {
                 contour.sort(row, gone, &self.across, &mut runs);
             }
             let [above, below] = contour.around(row);
-            let fine = [self.spot(x0 * SS, y * SS), self.spot(x0 * SS, y * SS + 1)]
-                .map(|at| &self.colour[at..at + (x1 - x0) * SS]);
+            let fine = [0, ss - 1]
+                .map(|low| self.spot(x0 * ss, y * ss + low))
+                .map(|at| &self.colour[at..at + (x1 - x0) * ss]);
             let out = &mut self.pixels[y * self.width + x0..y * self.width + x1];
             for (kind, run) in &runs {
-                let four = fine.map(|f| f[run.start * SS..run.end * SS].as_chunks::<SS>().0);
                 let out = &mut out[run.clone()];
-                if *kind != Kind::Empty {
+                if *kind != Kind::Empty && ss == 1 {
+                    out.copy_from_slice(&fine[0][run.clone()]);
+                } else if *kind != Kind::Empty {
+                    let four = fine.map(|f| f[run.start * 2..run.end * 2].as_chunks::<2>().0);
                     for ((o, a), b) in out.iter_mut().zip(four[0]).zip(four[1]) {
                         *o = average([a[0], a[1], b[0], b[1]]);
                     }
                 }
                 if *kind == Kind::Plain {
-                    out.iter_mut().filter(|o| **o >> 24 < 255).for_each(|o| *o = over(*o, INK));
+                    out.iter_mut().filter(|o| **o >> 24 < 255).for_each(|o| *o = over(*o, rim));
                 }
                 if *kind != Kind::Edge {
                     continue;
@@ -469,7 +546,7 @@ impl Canvas {
                     let away = mix(&contour.away) * unit;
                     let reached = |edge: f32| (edge + 0.5 - away).clamp(0.0, 1.0);
                     let folded = ((mix(&contour.crease) - 0.5) * sharp + 0.5).clamp(0.0, 1.0);
-                    let inked = blend(over(*o, INK), INK, (1.0 - within).max(folded));
+                    let inked = blend(over(*o, rim), rim, (1.0 - within).max(folded));
                     *o = match shot.outline {
                         Outline::Sticker => fade(blend(HALO, inked, reached(ink)), reached(outer)),
                         _ => fade(inked, reached(ink)),
@@ -479,33 +556,42 @@ impl Canvas {
         }
         self.contour = contour;
         self.runs = runs;
-        if dark > 0.0 {
-            self.shade(vec2(sx, sy), vec2(spread, tall), dark);
+        if shot.shadow {
+            self.shade(&pools, [x0, y0, x1, y1]);
         }
     }
 
-    fn shade(&mut self, centre: Vec2, size: Vec2, dark: f32) {
-        let within = |c: f32, r: f32, max: usize| {
-            ((c - r - 1.0).max(0.0) as usize).min(max)..((c + r + 2.0).max(0.0) as usize).min(max)
-        };
-        let across = within(centre.x, size.x, self.width);
-        for y in within(centre.y, size.y, self.height) {
+    fn shade(&mut self, pools: &[(Vec2, Vec2, f32); 3], [x0, y0, x1, y1]: [usize; 4]) {
+        for y in y0..y1 {
             let row = y * self.width;
-            let out = &mut self.pixels[row + across.start..row + across.end];
-            for (o, x) in out.iter_mut().zip(across.start as i32..) {
+            for (o, x) in self.pixels[row + x0..row + x1].iter_mut().zip(x0..) {
                 let bare = 255 - (*o >> 24);
-                let ring = ((vec2(x as f32, y as f32) + 0.5 - centre) / size).length();
-                let shade = dark * ((1.0 - ring) * size.y + 0.5).clamp(0.0, 1.0);
-                *o += ((shade * bare as f32 / 255.0) as u32) << 24;
+                if bare == 0 {
+                    continue;
+                }
+                let at = vec2(x as f32, y as f32) + 0.5;
+                let mut light = 1.0;
+                for (centre, size, dark) in pools {
+                    let ring = 1.0 - ((at - *centre) / *size).length_squared();
+                    if ring > 0.0 {
+                        light *= 1.0 - dark * ring.min(0.55) * 0.75;
+                    }
+                }
+                let shade = ((1.0 - light).min(0.34) * bare as f32) as u32;
+                *o += shade << 24
+                    | ((shade * SHADE[0]) >> 8)
+                    | ((shade * SHADE[1]) >> 8) << 8
+                    | ((shade * SHADE[2]) >> 8) << 16;
             }
         }
     }
 
     fn find_edges(&mut self, contour: &mut Contour, reach: Reach, ink: usize, [left, top]: [usize; 2]) {
+        let ss = self.ss;
         let fold = (ink * 3 / 4).max(1);
         let up = self.stride;
         let share = 255.0 / (reach.cell * reach.cell) as f32;
-        let n = (contour.wide * reach.cell).min(self.width * SS - left);
+        let n = (contour.wide * reach.cell).min(self.width * ss - left);
         let [mut solid, mut folded] = std::mem::take(&mut self.sums);
         for y in 0..contour.tall {
             for sum in [&mut solid, &mut folded] {
@@ -513,7 +599,7 @@ impl Canvas {
                 sum.resize(contour.wide * reach.cell, 0.0);
             }
             for fine in
-                (top + y * reach.cell..top + (y + 1) * reach.cell).take_while(|f| *f < self.height * SS)
+                (top + y * reach.cell..top + (y + 1) * reach.cell).take_while(|f| *f < self.height * ss)
             {
                 let at = self.spot(left, fine);
                 let [mine, west, east, north, south] =
@@ -564,12 +650,12 @@ fn over(top: u32, under: u32) -> u32 {
     if bare == 0 { top } else { top + blend(0, under, bare as f32 / 255.0) }
 }
 
-fn ink_reach(scale: f32) -> usize {
-    ((scale * SS as f32 * INK_WIDTH).round() as usize).max(SS)
+fn ink_reach(scale: f32, ss: usize) -> usize {
+    ((scale * ss as f32 * INK_WIDTH).round() as usize).max(ss)
 }
 
-fn halo_reach(ink: usize) -> usize {
-    ink + (ink * 3 / 4).max(3)
+fn halo_reach(ink: usize, ss: usize) -> usize {
+    ink + (ink * 3 / 4).max(ss + 1)
 }
 
 fn average(four: [u32; 4]) -> u32 {
@@ -600,33 +686,59 @@ fn glyph_distance(g: Glyph, p: Vec2) -> f32 {
             let q = p.abs();
             ((q.x + q.y * 3.0).min(q.x * 3.0 + q.y) - 1.0) / 3.2
         }
+        Glyph::Bubble => p.length() - 0.62,
+        Glyph::Dust => (p.distance(v(-0.30, 0.10)) - 0.42)
+            .min(p.distance(v(0.32, 0.12)) - 0.38)
+            .min(p.distance(v(0.02, -0.18)) - 0.44),
     }
 }
 
 fn pack(c: Vec3) -> u32 {
-    let c = (c.clamp(Vec3::ZERO, Vec3::ONE) * 255.0 + 0.5).as_uvec3();
+    let c = c.as_uvec3();
     c.x | (c.y << 8) | (c.z << 16) | 0xFF00_0000
+}
+
+fn fixed_point(c: Vec3) -> [i32; 3] {
+    (c * 65_536.0).as_ivec3().to_array()
+}
+
+#[derive(Clone, Copy)]
+struct View {
+    scale: f32,
+    anchor: Vec2,
 }
 
 const LIGHT: Vec3 = Vec3::new(-0.392, -0.522, 0.757);
 const VIEW: Vec3 = Vec3::new(0.0, -0.867_82, 0.496_88);
-const INK: u32 = 0xFF38_2433;
-const HALO: u32 = 0xFFF8_FCFF;
-const INK_WIDTH: f32 = 0.036;
+const SHADE: [u32; 3] = [74, 58, 104];
+const DEPTHS: Vec3 = Vec3::new(0.30, 0.21, 0.27);
+const HALO: u32 = 0xFFFF_FCFE;
+const INK_WIDTH: f32 = 0.030;
 const BITE: f32 = 0.62;
-const SHADOW_EDGE: f32 = -0.12;
 
-fn tones(c: Vec3) -> [Vec3; 2] {
-    [c * vec3(0.82, 0.73, 0.86), c]
+fn ramp(from: f32, to: f32, x: f32) -> f32 {
+    let t = ((x - from) / (to - from)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn glow(c: Vec3, n: Vec3, ao: f32) -> Vec3 {
+    let sun = n.dot(LIGHT);
+    let cool = c * vec3(0.77, 0.70, 0.88) + vec3(0.020, 0.005, 0.045);
+    let warm = c + (Vec3::ONE - c) * vec3(0.42, 0.38, 0.32);
+    let dim = ramp(-0.55, 0.50, sun) * (0.40 + 0.60 * ao);
+    let bright = ramp(0.62, 1.02, sun) * 0.62;
+    let edge = 1.0 - n.dot(VIEW).clamp(0.0, 1.0);
+    let rim = edge * edge * edge * ramp(-0.1, 0.8, n.z) * 0.30;
+    cool.lerp(c, dim).lerp(warm, bright.max(rim))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::species::Species;
+    use crate::animals::Species;
     use crate::wear::Accessory;
 
-    const SHOT: Shot = Shot { scale: 60.0, outline: Outline::Ink, shadow: true };
+    const SHOT: Shot = Shot { scale: 60.0, outline: Outline::Ink, shadow: true, fine: true };
 
     #[test]
     fn view_vector_matches_the_camera_pitch() {
@@ -665,7 +777,9 @@ mod tests {
 
     #[test]
     fn puffs_are_never_cut_off() {
-        for glyph in [Glyph::Heart, Glyph::Zed, Glyph::Note, Glyph::Bang, Glyph::Spark] {
+        for glyph in
+            [Glyph::Heart, Glyph::Zed, Glyph::Note, Glyph::Bang, Glyph::Spark, Glyph::Bubble, Glyph::Dust]
+        {
             for size in [0.01, 0.04, 0.15] {
                 let mut c = Canvas::for_scale(120.0);
                 c.drawn = [c.width, c.height, 0, 0];

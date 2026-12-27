@@ -1,10 +1,12 @@
+use crate::news::{Update, Version};
 use crate::settings::Settings;
 use crate::{autostart, pointer};
+use pitterpat_core::animals::Species;
 use pitterpat_core::cursor::{Colour, Cursor, Shape};
 use pitterpat_core::look::Look;
+use pitterpat_core::moves::Mood;
 use pitterpat_core::pet::Pet;
 use pitterpat_core::raster::{Canvas, Outline};
-use pitterpat_core::species::Species;
 use pitterpat_core::wear::Accessory;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -14,6 +16,11 @@ pub enum Order {
     Sound(bool),
     Pause(bool),
     StartWithComputer(bool),
+    Perform(Mood),
+    CheckForUpdates(bool),
+    Found(Version),
+    Update,
+    UpdateFailed,
     Quit,
 }
 
@@ -26,14 +33,14 @@ pub enum Item {
     Act(String, Order),
 }
 
-pub fn build(s: &Settings) -> Vec<Item> {
+pub fn build(s: &Settings, update: Update) -> Vec<Item> {
     let look = s.look;
     let coats = look.species.blueprint().coats;
     let animals = Species::ALL
         .into_iter()
         .map(|a| {
             let new = Look { species: a, coat: 0, ..look };
-            Item::Pick(title(a.id()), a == look.species, Order::Wear(new))
+            Item::Pick(a.habits().name.into(), a == look.species, Order::Wear(new))
         })
         .collect();
     let coat = coats
@@ -55,8 +62,12 @@ pub fn build(s: &Settings) -> Vec<Item> {
         .into_iter()
         .map(|o| Item::Pick(title(o.id()), o == look.outline, Order::Wear(Look { outline: o, ..look })))
         .collect();
+    let habits = look.species.habits();
+    let tricks = habits.moves.iter().map(|m| Item::Act(m.label.into(), Order::Perform(m.mood))).collect();
     let starts = autostart::enabled();
     let mut menu = vec![
+        Item::Group(format!("Ask the {} to", habits.name.to_lowercase()), tricks),
+        Item::Line,
         Item::Group("Animal".into(), animals),
         Item::Group("Coat".into(), coat),
         Item::Group("Accessory".into(), wear),
@@ -65,13 +76,21 @@ pub fn build(s: &Settings) -> Vec<Item> {
         Item::Line,
         Item::Tick("Sounds".into(), s.sound, Order::Sound(!s.sound)),
         Item::Tick("Start with computer".into(), starts, Order::StartWithComputer(!starts)),
+        Item::Tick("Check for updates".into(), s.updates, Order::CheckForUpdates(!s.updates)),
         Item::Tick("Pause".into(), s.paused, Order::Pause(!s.paused)),
         Item::Line,
         Item::Act("Quit".into(), Order::Quit),
     ];
     if pointer::SUPPORTED {
-        menu.insert(5, Item::Group("Cursor".into(), cursors(s.cursor)));
+        menu.insert(7, Item::Group("Cursor".into(), cursors(s.cursor)));
     }
+    let news = match update {
+        Update::None => return menu,
+        Update::Ready(v) => format!("Update to {v}"),
+        Update::Working(v) => format!("Updating to {v}…"),
+        Update::Failed(v) => format!("Updating to {v} failed, try again"),
+    };
+    menu.splice(0..0, [Item::Act(news, Order::Update), Item::Line]);
     menu
 }
 
@@ -128,12 +147,25 @@ mod tests {
     #[test]
     fn exactly_one_choice_is_picked_in_every_group() {
         let s = Settings::default();
-        for item in build(&s) {
-            if let Item::Group(name, items) = item {
+        for item in build(&s, Update::None) {
+            if let Item::Group(name, items) = item
+                && !name.starts_with("Ask")
+            {
                 let picked = items.iter().filter(|i| matches!(i, Item::Pick(_, true, _))).count();
                 assert_eq!(picked, 1, "{name}");
             }
         }
+    }
+
+    #[test]
+    fn news_of_an_update_comes_first() {
+        let v = Version([0, 9, 0]);
+        let first = |update| match build(&Settings::default(), update).swap_remove(0) {
+            Item::Act(name, Order::Update) => name,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(first(Update::Ready(v)), "Update to 0.9.0");
+        assert_eq!(first(Update::Failed(v)), "Updating to 0.9.0 failed, try again");
     }
 
     #[test]

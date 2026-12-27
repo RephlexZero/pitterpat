@@ -1,52 +1,15 @@
 use pitterpat_core::cursor::Cursor;
+use pitterpat_core::den::Kind;
 use pitterpat_core::look::Look;
-use pitterpat_core::moves::Mood;
 use pitterpat_core::raster::Outline;
-use pitterpat_core::species::Species;
 use pitterpat_core::wear::Accessory;
 
-pub struct Animal {
-    pub name: &'static str,
-    pub ground: &'static str,
-    pub nap: &'static str,
-    pub play: &'static str,
-    pub fidget: &'static str,
-    pub happy: &'static str,
-}
-
-const fn animal(
-    name: &'static str,
-    ground: &'static str,
-    [nap, play, fidget, happy]: [&'static str; 4],
-) -> Animal {
-    Animal { name, ground, nap, play, fidget, happy }
-}
-
-pub const ANIMALS: [Animal; 10] = [
-    animal("Cat", "#7fc4d6", ["Curl up", "Bat the cursor", "Wash its face", "Loaf and purr"]),
-    animal("Shiba", "#9ccf8f", ["Sleep belly up", "Play bow", "Chase its tail", "Wag all over"]),
-    animal("Fox", "#8fcfb4", ["Curl up in its tail", "Pounce", "Sniff around", "Roll about"]),
-    animal("Bunny", "#f0a9b8", ["Flop over", "Binky", "Wash its face", "Melt"]),
-    animal("Panda", "#abd479", ["Faceplant", "Somersault", "Eat bamboo", "Roll on its back"]),
-    animal("Capybara", "#86c9c0", ["Wear a yuzu", "Consider playing", "Chew", "Flop over"]),
-    animal("Axolotl", "#8fb6f0", ["Go flat", "Barrel roll", "Wiggle", "Float upright"]),
-    animal("Frog", "#f5b9a6", ["Go flat", "Flick its tongue", "Croak", "Hop on the spot"]),
-    animal("Duck", "#79bdea", ["Tuck its head in", "Flap into the air", "Shake and preen", "Dance"]),
-    animal("Penguin", "#f7c566", ["Doze standing up", "Belly slide", "Flap", "Do a little dance"]),
-];
-
-impl Animal {
-    pub fn of(species: Species) -> &'static Animal {
-        &ANIMALS[species.index()]
-    }
-
-    pub fn moods(&self) -> [(Mood, &'static str); 4] {
-        [
-            (Mood::Nap, self.nap),
-            (Mood::Play, self.play),
-            (Mood::Fidget, self.fidget),
-            (Mood::Happy, self.happy),
-        ]
+pub fn hiding(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Box => "Hide in a box",
+        Kind::Burrow => "Dig in and hide",
+        Kind::Pond => "Dive out of sight",
+        Kind::Ice => "Slip under the ice",
     }
 }
 
@@ -112,13 +75,7 @@ pub fn wear_command(look: Look, cursor: Option<Cursor>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn animals_are_listed_in_species_order() {
-        for s in Species::ALL {
-            assert_eq!(Animal::of(s).name.to_lowercase(), s.id());
-        }
-    }
+    use pitterpat_core::animals::Species;
 
     #[test]
     fn short_codes_mean_the_same_as_the_full_look() {

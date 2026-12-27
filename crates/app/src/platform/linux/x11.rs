@@ -1,4 +1,4 @@
-use super::relay::{self, Shared};
+use super::relay::{self, Heard, Report, Shared};
 use super::tray::Tray;
 use crate::desk::{Desk, Screen};
 use crate::menu::{Item, Order};
@@ -109,6 +109,7 @@ impl X11 {
                 h: m.height.into(),
                 scale: self.scale,
                 density: 1.0,
+                covered: false,
             })
             .collect())
     }
@@ -121,7 +122,54 @@ impl X11 {
             h: self.root_size.1.into(),
             scale: self.scale,
             density: 1.0,
+            covered: false,
         }
+    }
+
+    fn stretch(&self, report: Option<Report>) -> (f64, f64) {
+        report
+            .and_then(|r| r.stage)
+            .map_or((1.0, 1.0), |(w, h)| (f64::from(self.root_size.0) / w, f64::from(self.root_size.1) / h))
+    }
+
+    fn heard(&self) -> Heard {
+        self.relay.as_ref().and_then(|r| r.lock().ok().map(|r| r.clone())).unwrap_or_default()
+    }
+
+    fn full_windows(&self, screens: &[Screen]) -> Result<Vec<(f64, f64)>, Failure> {
+        let atom = |name: &[u8]| Ok::<_, Failure>(self.conn.intern_atom(true, name)?.reply()?.atom);
+        let (stack, states) = (atom(b"_NET_CLIENT_LIST_STACKING")?, atom(b"_NET_WM_STATE")?);
+        let full = atom(b"_NET_WM_STATE_FULLSCREEN")?;
+        let list = |of: Window, what: Atom| {
+            let reply = self.conn.get_property(false, of, what, AtomEnum::ANY, 0, 1024)?.reply()?;
+            Ok::<Vec<u32>, Failure>(reply.value32().map(Iterator::collect).unwrap_or_default())
+        };
+        let mut open: Vec<Screen> = screens.to_vec();
+        let mut found = Vec::new();
+        for window in list(self.root, stack)?.into_iter().rev() {
+            if self.conn.get_window_attributes(window)?.reply()?.map_state != MapState::VIEWABLE {
+                continue;
+            }
+            let g = self.conn.get_geometry(window)?.reply()?;
+            let at = self.conn.translate_coordinates(window, self.root, 0, 0)?.reply()?;
+            let area = Screen {
+                x: at.dst_x.into(),
+                y: at.dst_y.into(),
+                w: g.width.into(),
+                h: g.height.into(),
+                ..self.whole()
+            };
+            let is_full = list(window, states)?.contains(&full);
+            open.retain(|s| {
+                let (x, y) = s.middle();
+                let under = area.contains(x, y);
+                if under && is_full {
+                    found.push((x, y));
+                }
+                !under
+            });
+        }
+        Ok(found)
     }
 }
 
@@ -130,16 +178,22 @@ impl Stage for X11 {
         if let Ok(Ok(g)) = self.conn.get_geometry(self.root).map(|c| c.reply()) {
             self.root_size = (g.width, g.height);
         }
-        let screens = self.screens().unwrap_or_default();
-        Desk::new(if screens.is_empty() { vec![self.whole()] } else { screens })
+        let mut screens = self.screens().unwrap_or_default();
+        if screens.is_empty() {
+            screens.push(self.whole());
+        }
+        let heard = self.heard();
+        let mut full = self.full_windows(&screens).unwrap_or_default();
+        let (w, h) = self.stretch(heard.pointer);
+        full.extend(heard.full.iter().map(|(x, y)| (x * w, y * h)));
+        Desk::new(screens.into_iter().map(|s| s.covered_at(&full)).collect())
     }
 
     fn pointer(&mut self) -> Option<(f64, f64)> {
-        let relayed = self.relay.as_ref().and_then(|r| r.lock().ok().and_then(|r| *r));
+        let relayed = self.heard().pointer;
         let (at, down) = if let Some(r) = relayed {
-            let (w, h) = r.stage.unwrap_or((self.root_size.0.into(), self.root_size.1.into()));
-            let at = (r.x * f64::from(self.root_size.0) / w, r.y * f64::from(self.root_size.1) / h);
-            (at, r.pressed)
+            let (w, h) = self.stretch(relayed);
+            ((r.x * w, r.y * h), r.pressed)
         } else {
             let p = self.conn.query_pointer(self.root).ok()?.reply().ok()?;
             ((p.root_x.into(), p.root_y.into()), p.mask.contains(KeyButMask::BUTTON1))

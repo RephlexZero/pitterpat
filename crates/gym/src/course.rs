@@ -35,6 +35,44 @@ pub struct Report {
     pub score: f32,
     pub tracking: f32,
     pub falls: f32,
+    pub in_step: f32,
+    pub height: f32,
+}
+
+impl Report {
+    pub fn mean(of: impl IntoIterator<Item = Report>) -> Report {
+        let mut sum = Report::default();
+        let mut n = 0.0;
+        for r in of {
+            n += 1.0;
+            sum.score += r.score;
+            sum.tracking += r.tracking;
+            sum.falls += r.falls;
+            sum.in_step += r.in_step;
+            sum.height = sum.height.max(r.height);
+        }
+        Report {
+            score: sum.score / n,
+            tracking: sum.tracking / n,
+            falls: sum.falls / n,
+            in_step: sum.in_step / n,
+            height: sum.height,
+        }
+    }
+}
+
+impl std::fmt::Display for Report {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "score {:.3}  speed error {:.3}  in step {:.0}%  highest {:.2}  falls {:.0}%",
+            self.score,
+            self.tracking,
+            self.in_step * 100.0,
+            self.height,
+            self.falls * 100.0
+        )
+    }
 }
 
 const SECONDS: f32 = 7.0;
@@ -47,10 +85,9 @@ pub fn run(body: &Body, policy: &Policy, seed: u64) -> Report {
     let g = body.gait;
     let steps = (SECONDS * POLICY_HZ) as usize;
     let (mut until_command, mut until_push) = (0usize, rng.range(40.0, 160.0) as usize);
-    let mut reach_left = 0usize;
     let mut goal = Command::default();
     let mut total = 0.0;
-    let mut error = 0.0;
+    let (mut error, mut in_step, mut height) = (0.0, 0.0, 0.0f32);
     let mut last = sim.action;
     let mut alive = 0;
     for _ in 0..steps {
@@ -62,56 +99,70 @@ pub fn run(body: &Body, policy: &Policy, seed: u64) -> Report {
             if goal.forward > g.max_speed * 0.6 {
                 goal.turn *= 0.5;
             }
-            goal.reach = None;
-            if roll < 0.12 && !body.biped {
-                let paw = (rng.next() & 1) as usize;
-                let side = if paw == 0 { 1.0 } else { -1.0 };
-                let at = vec3(rng.range(0.28, 0.42), side * rng.range(0.02, 0.2), rng.range(-0.1, 0.12));
-                goal.reach = Some((paw, at));
-                goal.turn = 0.0;
-                reach_left = rng.range(14.0, 34.0) as usize;
-            }
         }
         until_command -= 1;
-        if reach_left > 0 {
-            reach_left -= 1;
-            if reach_left == 0 {
-                goal.reach = None;
-            }
-        }
         if until_push == 0 {
             until_push = rng.range(80.0, 220.0) as usize;
             sim.velocity += vec3(rng.range(-0.8, 0.8), rng.range(-0.8, 0.8), 0.0);
         }
         until_push -= 1;
-        sim.command.forward += (goal.forward - sim.command.forward) * 0.12;
-        sim.command.turn += (goal.turn - sim.command.turn) * 0.15;
-        sim.command.reach = goal.reach;
+        sim.steer(body, goal);
         sim.step(body, policy);
         if sim.fallen(body) {
             break;
         }
         alive += 1;
-        let (r, e) = reward(body, &sim, &last);
-        total += r;
-        error += e;
+        let step = reward(body, &sim, &last);
+        total += step.reward;
+        error += step.error;
+        in_step += step.schedule;
+        height = height.max(sim.position.z - body.stand);
         last = sim.action;
     }
     Report {
         score: total / steps as f32,
         tracking: error / alive.max(1) as f32,
         falls: if alive < steps { 1.0 } else { 0.0 },
+        in_step: in_step / alive.max(1) as f32,
+        height,
     }
 }
 
-fn reward(body: &Body, sim: &Sim, last: &[f32]) -> (f32, f32) {
+struct Step {
+    reward: f32,
+    error: f32,
+    schedule: f32,
+}
+
+fn reward(body: &Body, sim: &Sim, last: &[f32]) -> Step {
     let heading = pitterpat_core::glam::Quat::from_rotation_z(-sim.heading());
     let v = heading * sim.velocity;
     let g = body.gait;
     let off = ((v.x - sim.command.forward).powi(2) + v.y * v.y).sqrt();
     let turn_off = sim.spin.z - sim.command.turn;
-    let pace = (sim.command.forward / g.max_speed).clamp(0.0, 1.0);
-    let airborne = body.legs().all(|l| sim.contact[l] == 0.0);
+    let rhythm = body.rhythm(&sim.command);
+    let legs = body.legs().len() as f32;
+    let in_step = |leg: usize| {
+        let beat = body.beat(leg, sim.phase, &rhythm);
+        let duty = body.duty(leg, &rhythm);
+        let down = beat < duty || rhythm.moving < 0.3;
+        let margin = (beat - duty).abs().min(beat).min(1.0 - beat);
+        if down == (sim.contact[leg] > 0.0) {
+            1.0
+        } else if margin < 0.06 {
+            0.5
+        } else {
+            0.0
+        }
+    };
+    let schedule = body.legs().map(in_step).sum::<f32>() / legs;
+    let flying = body.legs().all(|leg| body.beat(leg, sim.phase, &rhythm) >= body.duty(leg, &rhythm));
+    let airborne = body.legs().all(|leg| sim.contact[leg] == 0.0);
+    let leap = if flying && airborne { g.bounce * rhythm.moving } else { 0.0 };
+    let lean = {
+        let left = sim.rotation * Vec3::Y;
+        left.z + g.sway * (sim.phase * std::f32::consts::TAU).sin() * rhythm.moving
+    };
     let twitch: f32 = sim.action.iter().zip(last).map(|(a, b)| (a - b) * (a - b)).sum();
     let wobble = sim.spin.truncate().length_squared();
     let height = (sim.position.z - body.stand) / body.stand;
@@ -120,12 +171,14 @@ fn reward(body: &Body, sim: &Sim, last: &[f32]) -> (f32, f32) {
         + 0.4 * (-turn_off * turn_off * 0.5).exp()
         + 0.5 * (-turn_off.abs() * 0.5).exp()
         + 0.25 * sim.upright()
-        + 0.35 * g.bounce * pace * if airborne { 1.0 } else { 0.0 }
-        - 0.30 * (1.0 - g.bounce * pace) * height.abs().min(1.0)
-        - 0.05 * (1.0 - 0.7 * g.bounce) * sim.velocity.z.powi(2).min(4.0)
+        + 0.60 * schedule
+        + 1.20 * leap
+        - 1.2 * (lean * lean).min(0.5)
+        - 0.30 * (1.0 - g.bounce) * height.abs().min(1.0)
+        - 0.05 * (1.0 - 0.95 * g.bounce) * sim.velocity.z.powi(2).min(4.0)
         - 0.020 * wobble.min(20.0)
         - 0.10 * sim.slip.min(4.0)
         - 0.00012 * sim.effort.min(3000.0)
         - 0.35 * twitch.min(2.0);
-    (r, off)
+    Step { reward: r, error: off, schedule }
 }

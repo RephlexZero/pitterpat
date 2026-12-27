@@ -1,24 +1,25 @@
+use crate::anatomy::{Blueprint, GaitStyle};
 use crate::policy::{ACT, OBS, Policy};
-use crate::species::{Blueprint, GaitStyle, upper};
-use glam::{Mat3, Quat, Vec3, vec3};
+use glam::{Mat3, Quat, Vec2, Vec3, vec3};
+use std::f32::consts::{PI, TAU};
 
 pub const POLICY_HZ: f32 = 60.0;
 const SUBSTEPS: usize = 8;
 const DT: f32 = 1.0 / (POLICY_HZ * SUBSTEPS as f32);
 const GRAVITY: f32 = 18.0;
-const FOOT_MASS: f32 = 0.04;
 const LEG_STIFFNESS: f32 = 260.0;
 const LEG_DAMPING: f32 = 7.0;
 const LEG_LIMIT: f32 = 60.0;
 const GROUND_STIFFNESS: f32 = 700.0;
 const GROUND_DAMPING: f32 = 9.0;
 const GRIP: f32 = 12.0;
+const DRIVE: f32 = 0.24;
+const CORNERING: f32 = 0.5;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Command {
     pub forward: f32,
     pub turn: f32,
-    pub reach: Option<(usize, Vec3)>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -36,6 +37,10 @@ impl Default for Conditions {
 #[derive(Clone, Debug)]
 pub struct Body {
     pub hips: [Vec3; 4],
+    pub feet: [Vec3; 4],
+    pub reach: [f32; 4],
+    pub centre: Vec3,
+    pub leg_mass: f32,
     pub stand: f32,
     pub inertia: Vec3,
     pub biped: bool,
@@ -45,28 +50,59 @@ pub struct Body {
 
 impl Body {
     pub fn new(b: &Blueprint) -> Body {
-        let hips = std::array::from_fn(|leg| {
-            let j = b.joints[upper(leg)] - b.centre;
-            if b.biped { vec3(j.x, j.y, j.z) } else { j }
-        });
-        let size = vec3(0.36, 0.26, 0.30);
+        let centre = b.mass.centre;
         Body {
-            hips,
-            stand: b.centre.z,
-            inertia: vec3(
-                size.y * size.y + size.z * size.z,
-                size.x * size.x + size.z * size.z,
-                size.x * size.x + size.y * size.y,
-            ) / 5.0,
-            biped: b.biped,
+            hips: std::array::from_fn(|leg| b.root(leg) - centre),
+            feet: std::array::from_fn(|leg| b.foot(leg) - centre - Vec3::X * b.limb(leg).heel()),
+            reach: std::array::from_fn(|leg| b.limb(leg).long() * 0.985),
+            centre,
+            leg_mass: b.mass.leg,
+            stand: centre.z,
+            inertia: b.mass.inertia.max(Vec3::splat(0.022)),
+            biped: b.biped(),
             gait: b.gait,
-            sole: if b.biped { 0.09 } else { 0.0 },
+            sole: if b.biped() { 0.09 } else { 0.0 },
         }
+    }
+
+    pub fn rhythm(&self, command: &Command) -> Rhythm {
+        let g = &self.gait;
+        let pace = (command.forward.abs() / g.max_speed).min(1.0);
+        Rhythm {
+            pace,
+            moving: (command.forward.abs() / 0.5 + command.turn.abs() / 1.2).min(1.0),
+            hz: g.slow_hz + (g.fast_hz - g.slow_hz) * pace.sqrt(),
+            duty: (g.duty - 0.12 * pace + g.bounce * (0.22 - 0.30 * pace)).clamp(0.22, 0.75),
+        }
+    }
+
+    pub fn duty(&self, leg: usize, rhythm: &Rhythm) -> f32 {
+        rhythm.duty * if leg < 2 { self.gait.fore } else { 1.0 }
+    }
+
+    pub fn carry(&self, rhythm: &Rhythm) -> f32 {
+        let legs = self.legs().len() as f32;
+        let down: f32 = self.legs().map(|leg| self.duty(leg, rhythm)).sum();
+        GRAVITY / LEG_STIFFNESS * (1.0 / down - 1.0 / legs) * rhythm.moving
+    }
+
+    pub fn beat(&self, leg: usize, phase: f32, rhythm: &Rhythm) -> f32 {
+        let g = &self.gait;
+        let blend = (rhythm.pace * 1.6 - 0.3).clamp(0.0, 1.0);
+        (phase + g.walk[leg] + wrap(g.run[leg] - g.walk[leg]) * blend).rem_euclid(1.0)
     }
 
     pub fn legs(&self) -> std::ops::Range<usize> {
         if self.biped { 2..4 } else { 0..4 }
     }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Rhythm {
+    pub pace: f32,
+    pub moving: f32,
+    pub hz: f32,
+    pub duty: f32,
 }
 
 #[derive(Clone, Debug)]
@@ -84,6 +120,8 @@ pub struct Sim {
     pub conditions: Conditions,
     pub effort: f32,
     pub slip: f32,
+    pub spine: Vec2,
+    spine_speed: Vec2,
 }
 
 impl Sim {
@@ -95,7 +133,7 @@ impl Sim {
             rotation,
             velocity: Vec3::ZERO,
             spin: Vec3::ZERO,
-            feet: std::array::from_fn(|i| (position + rotation * body.hips[i]).with_z(0.0)),
+            feet: std::array::from_fn(|i| position + rotation * body.feet[i]),
             feet_velocity: [Vec3::ZERO; 4],
             contact: [0.0; 4],
             phase: 0.0,
@@ -104,6 +142,8 @@ impl Sim {
             conditions: Conditions::default(),
             effort: 0.0,
             slip: 0.0,
+            spine: Vec2::ZERO,
+            spine_speed: Vec2::ZERO,
         }
     }
 
@@ -129,7 +169,7 @@ impl Sim {
         let up = inv * Vec3::Z;
         let v = inv * self.velocity;
         let w = inv * self.spin;
-        let (s, c) = (self.phase * std::f32::consts::TAU).sin_cos();
+        let (s, c) = (self.phase * TAU).sin_cos();
         let mut o = [0.0; OBS];
         o[..3].copy_from_slice(&[up.x * 2.0, up.y * 2.0, 1.0 - up.z]);
         o[3..6].copy_from_slice(&(v * 0.4).to_array());
@@ -140,14 +180,12 @@ impl Sim {
         o[12] = s;
         o[13] = c;
         for leg in body.legs() {
-            let f = inv * (self.feet[leg] - self.position) - body.hips[leg];
-            let f = f + Vec3::Z * (body.stand + body.hips[leg].z);
+            let f = inv * (self.feet[leg] - self.position) - body.feet[leg];
             o[14 + leg * 3..17 + leg * 3].copy_from_slice(&(f * 5.0).to_array());
             o[26 + leg] = self.contact[leg];
         }
-        if let Some((paw, _)) = self.command.reach {
-            o[30 + (paw & 1)] = 1.0;
-        }
+        o[30] = self.spine.x * 4.0;
+        o[31] = self.spine_speed.x * 0.3;
         o
     }
 
@@ -157,41 +195,39 @@ impl Sim {
             *a += (r - *a) * 0.4;
         }
         let g = &body.gait;
-        let pace = (self.command.forward.abs() / g.max_speed).min(1.0);
-        let moving = (self.command.forward.abs() / 0.5 + self.command.turn.abs() / 1.2).min(1.0);
-        let hz = (g.slow_hz + (g.fast_hz - g.slow_hz) * pace.sqrt()) * (1.0 + 0.3 * self.action[0]);
+        let rhythm = body.rhythm(&self.command);
+        let moving = rhythm.moving;
+        let hz = rhythm.hz * (1.0 + 0.3 * self.action[0]);
         self.phase = (self.phase + hz / POLICY_HZ * moving).fract();
-        let duty = (g.duty - 0.12 * pace).clamp(0.3, 0.75);
         let lift = g.lift * (1.0 + 0.6 * self.action[1]) * moving;
+        self.flex(g.spine * (self.phase * TAU).cos() * moving * (0.35 + 0.65 * rhythm.pace));
 
+        let spring = DRIVE * g.bounce * moving * (0.45 + 0.55 * rhythm.pace);
+
+        let carry = body.carry(&rhythm);
         let mut target = [Vec3::ZERO; 4];
         for leg in body.legs() {
-            let blend = (pace * 1.6 - 0.3).clamp(0.0, 1.0);
             let learned = if leg == 0 { 0.0 } else { self.action[1 + leg] * 0.12 };
-            let offset = g.walk[leg] + wrap(g.run[leg] - g.walk[leg]) * blend + learned;
-            let phase = (self.phase + offset).rem_euclid(1.0);
-            let hip = body.hips[leg];
-            let sweep =
-                vec3(self.command.forward - self.command.turn * hip.y, self.command.turn * hip.x, 0.0)
-                    * (duty / hz);
-            let sweep = sweep.clamp_length_max(0.38);
+            let phase = (body.beat(leg, self.phase, &rhythm) + learned).rem_euclid(1.0);
+            let foot = body.feet[leg];
+            let duty = body.duty(leg, &rhythm);
+            let push = spring * if leg < 2 { 0.35 } else { 1.0 };
+            let turning = vec3(-self.command.turn * foot.y, self.command.turn * foot.x, 0.0);
+            let sweep = (Vec3::X * self.command.forward + turning) * (duty / hz);
+            let sweep = sweep.clamp_length_max(0.42);
             let (along, up) = if phase < duty {
-                (0.5 - phase / duty, 0.0)
+                let t = phase / duty;
+                (0.5 - t, -push * (t * t * PI).sin() - carry * (t * PI).sin().sqrt())
             } else {
                 let t = (phase - duty) / (1.0 - duty);
-                let ease = t * t * (3.0 - 2.0 * t);
-                (ease - 0.5, (t * std::f32::consts::PI).sin())
+                (t * t * (3.0 - 2.0 * t) - 0.5, (t * PI).sin() * lift)
             };
+            let bent = if leg < 2 { -0.10 } else { 0.16 } * self.spine.x;
             let r = &self.action[5 + leg * 3..8 + leg * 3];
-            target[leg] = hip + sweep * along + vec3(r[0] * 0.10, r[1] * 0.07, r[2] * 0.08 + up * lift)
-                - Vec3::Z * (body.stand + hip.z);
+            let goal = foot + sweep * along + vec3(r[0] * 0.10 + bent, r[1] * 0.07, r[2] * 0.08 + up);
+            let hip = body.hips[leg];
+            target[leg] = hip + (goal - hip).clamp_length_max(body.reach[leg]);
         }
-        if let Some((paw, at)) = self.command.reach
-            && !body.biped
-        {
-            target[paw & 1] = at;
-        }
-
         self.effort = 0.0;
         self.slip = 0.0;
         for _ in 0..SUBSTEPS {
@@ -199,6 +235,21 @@ impl Sim {
         }
         self.effort /= SUBSTEPS as f32;
         self.slip /= SUBSTEPS as f32;
+    }
+
+    pub fn steer(&mut self, body: &Body, goal: Command) {
+        let most = body.gait.thrust / POLICY_HZ;
+        let gap = goal.forward - self.command.forward;
+        self.command.forward += gap.clamp(-most * 1.4, most);
+        let tightest = CORNERING * GRAVITY / self.command.forward.abs().max(0.1);
+        self.command.turn += (goal.turn.clamp(-tightest, tightest) - self.command.turn) * 0.15;
+    }
+
+    fn flex(&mut self, to: Vec2) {
+        const STIFF: f32 = 34.0;
+        let pull = (to - self.spine) * STIFF * STIFF - self.spine_speed * 1.1 * STIFF;
+        self.spine_speed += pull / POLICY_HZ;
+        self.spine += self.spine_speed / POLICY_HZ;
     }
 
     fn substep(&mut self, body: &Body, target: &[Vec3; 4]) {
@@ -217,7 +268,7 @@ impl Sim {
             torque -= (self.feet[leg] - self.position).cross(push);
 
             let depth = -self.feet[leg].z;
-            let mut foot_force = push - Vec3::Z * GRAVITY * FOOT_MASS;
+            let mut foot_force = push - Vec3::Z * GRAVITY * body.leg_mass;
             let mut load = 0.0;
             if depth > 0.0 {
                 let v = self.feet_velocity[leg];
@@ -232,7 +283,7 @@ impl Sim {
                 let correct = up.cross(Vec3::Z) * 14.0 - self.spin.with_z(0.0) * 1.2;
                 torque += correct.clamp_length_max(load * body.sole);
             }
-            self.feet_velocity[leg] += foot_force / FOOT_MASS * DT;
+            self.feet_velocity[leg] += foot_force / body.leg_mass * DT;
         }
         self.velocity += force / mass * DT;
         let r = Mat3::from_quat(self.rotation);
@@ -254,7 +305,7 @@ fn wrap(x: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::species::Species;
+    use crate::animals::Species;
 
     #[test]
     fn untrained_quadrupeds_can_at_least_stand_still() {

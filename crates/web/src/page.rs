@@ -1,12 +1,12 @@
 use crate::hand::straight;
 use crate::view::{Helper, View, move_to};
-use crate::words::{Animal, SIZES, STAGES, SYSTEMS, label, short_code, wear_command};
+use crate::words::{SIZES, STAGES, SYSTEMS, hiding, label, short_code, wear_command};
+use pitterpat_core::anatomy::rgb;
+use pitterpat_core::animals::Species;
 use pitterpat_core::cursor::{Colour, Cursor, Shape};
 use pitterpat_core::glam::{Vec2, Vec3, vec2};
 use pitterpat_core::look::Look;
-use pitterpat_core::moves::Mood;
 use pitterpat_core::raster::{Outline, ground_to_screen, screen_to_ground};
-use pitterpat_core::species::{Species, rgb};
 use pitterpat_core::wear::Accessory;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -20,6 +20,7 @@ use web_sys::{
 
 const BIG_PIXELS: f32 = 560.0;
 const CANVAS_WIDTH: f32 = 2.5;
+const NARROW: f64 = 736.0;
 const LANE: f32 = 82.0;
 const HELPERS: usize = 3;
 const FIRST_RUNNER: u32 = 2;
@@ -196,7 +197,7 @@ pub fn open() {
         runners_met: 0,
         race: None,
         portraits: Vec::new(),
-        at: (w * 0.46, h * 0.42),
+        at: if w < NARROW { (w * 0.82, h * 0.86) } else { (w * 0.46, h * 0.5) },
         pointer: None,
         clicked: false,
         still: calm,
@@ -345,7 +346,7 @@ fn offer_animals(page: &Shared) {
     for species in Species::ALL {
         let canvas: HtmlCanvasElement = make("canvas");
         let _ = canvas.set_attribute("aria-hidden", "true");
-        let button = choice(page, Animal::of(species).name, move |l| {
+        let button = choice(page, species.habits().name, move |l| {
             if l.species != species {
                 *l = Look { species, coat: 0, ..*l };
             }
@@ -374,9 +375,9 @@ fn choice(page: &Shared, text: &str, change: impl Fn(&mut Look) + 'static) -> Ht
 
 fn refresh(page: &Shared) {
     let look = page.borrow().look;
-    let animal = Animal::of(look.species);
+    let habits = look.species.habits();
     if let Some(body) = document().body() {
-        let _ = body.style().set_property("--ground", animal.ground);
+        let _ = body.style().set_property("--ground", habits.ground);
     }
     let code = short_code(look);
     let cursor = page.borrow().cursor;
@@ -479,12 +480,13 @@ fn refresh(page: &Shared) {
     );
     let row: Element = find("moods");
     row.set_text_content(None);
-    for (mood, name) in animal.moods() {
+    let moves = habits.moves.iter().enumerate().map(|(i, m)| (m.label, Some(i as u32)));
+    for (name, wish) in moves.chain([(hiding(habits.den.kind), None)]) {
         let button: HtmlElement = make("button");
         let _ = button.set_attribute("type", "button");
         button.set_text_content(Some(name));
         let page = page.clone();
-        on(&button, "click", move |_: web_sys::Event| perform(&page, mood));
+        on(&button, "click", move |_: web_sys::Event| ask(&page, wish));
         let _ = row.append_child(&button);
     }
 }
@@ -520,12 +522,17 @@ fn point(cursor: Option<Cursor>) {
     };
 }
 
-fn perform(page: &Shared, mood: Mood) {
+fn ask(page: &Shared, wish: Option<u32>) {
     let mut p = page.borrow_mut();
     p.clicked = false;
-    let mood = Mood::ALL.iter().position(|m| *m == mood).unwrap_or(0) as u32;
     for actor in [&p.small, &p.big] {
-        p.helpers[actor.helper].tell(&["mood".into(), actor.id.into(), mood.into()]);
+        let Some(helper) = p.helpers.get(actor.helper) else {
+            continue;
+        };
+        match wish {
+            Some(i) => helper.tell(&["mood".into(), actor.id.into(), i.into()]),
+            None => helper.tell(&["hide".into(), actor.id.into()]),
+        }
     }
 }
 

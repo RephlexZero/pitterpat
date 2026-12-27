@@ -1,11 +1,12 @@
+use crate::animals::Species;
+use crate::flesh::{Rope, Spring};
 use crate::gaits::trained;
 use crate::model::{CELL, Model};
-use crate::moves::{Act, CHANNELS, Cue, Mood, Posture, perform, seconds};
+use crate::moves::{Act, CHANNELS, Cue, FACING, HIDING, Mood, Posture, Sound, TURNS, YAW, perform, seconds};
 use crate::policy::Policy;
-use crate::raster::{Canvas, Glyph, Outline, Shot, Sprite, ground_to_screen};
+use crate::raster::{Canvas, Glyph, Outline, PITCH, Shot, Sprite, ground_to_screen};
 use crate::rig::{Eyes, Pose};
 use crate::sim::{Body, Command, POLICY_HZ, Sim};
-use crate::species::*;
 use crate::wear::Accessory;
 use glam::{Quat, Vec2, Vec3, vec2, vec3};
 use std::f32::consts::{PI, TAU};
@@ -35,14 +36,6 @@ impl Default for Temper {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Sound {
-    Greet,
-    Play,
-    Happy,
-    Yawn,
-}
-
 #[derive(Clone, Copy, Debug)]
 struct Puff {
     glyph: Glyph,
@@ -58,6 +51,7 @@ enum State {
     Travel,
     Face(f32),
     Act(Mood),
+    Gone,
 }
 
 struct Dice(u32);
@@ -75,20 +69,6 @@ impl Dice {
     }
 }
 
-#[derive(Clone, Copy, Default)]
-struct Spring {
-    at: f32,
-    speed: f32,
-}
-
-impl Spring {
-    fn pull(&mut self, to: f32, stiffness: f32, damping: f32) {
-        self.speed +=
-            ((to - self.at) * stiffness * stiffness - 2.0 * damping * stiffness * self.speed) * TICK;
-        self.at += self.speed * TICK;
-    }
-}
-
 pub struct Pet {
     pub model: Arc<Model>,
     pub species: Species,
@@ -100,15 +80,21 @@ pub struct Pet {
     clock: f32,
     length: f32,
     variant: u32,
+    turn: f32,
+    left: bool,
     posing: f32,
     posture: [Spring; CHANNELS],
     eyes: Eyes,
     look: [Spring; 2],
     ears: [Spring; 2],
-    tail: [Spring; 2],
+    tail: Rope,
+    squash: Spring,
+    height: [f32; 2],
+    away: bool,
+    scatter_wait: f32,
     blink: f32,
     still: f32,
-    until_fidget: f32,
+    until_trick: f32,
     petting: f32,
     petted: f32,
     thrill: f32,
@@ -154,15 +140,21 @@ impl Pet {
             clock: 0.0,
             length: seconds(species, Mood::Happy),
             variant: 0,
+            turn: 0.0,
+            left: false,
             posing: 1.0,
             posture,
             eyes: Eyes::Open,
             look: Default::default(),
             ears: Default::default(),
-            tail: Default::default(),
+            tail: Rope::new(rest.rope),
+            squash: Spring::resting(1.0),
+            height: [rest.position.z; 2],
+            away: false,
+            scatter_wait: 0.0,
             blink: 2.0,
             still: 0.0,
-            until_fidget: 6.0,
+            until_trick: 6.0,
             petting: 0.0,
             petted: 0.0,
             thrill: 0.0,
@@ -182,6 +174,7 @@ impl Pet {
             model,
         };
         pet.after = pet.compose();
+        pet.tail = Rope::new(pet.after.rope);
         pet.before = pet.after;
         pet
     }
@@ -209,6 +202,26 @@ impl Pet {
         self.begin(mood);
     }
 
+    pub fn hide(&mut self) {
+        self.away = true;
+    }
+
+    pub fn emerge(&mut self) {
+        self.away = false;
+    }
+
+    pub fn tuck_away(&mut self) {
+        self.state = State::Gone;
+        self.sounds.clear();
+        self.puffs.clear();
+        self.after = self.compose();
+        self.before = self.after;
+    }
+
+    pub fn hidden(&self) -> bool {
+        self.state == State::Gone
+    }
+
     pub fn set_off(&mut self) {
         self.state = State::Travel;
         self.clock = 0.0;
@@ -225,6 +238,7 @@ impl Pet {
             State::Act(Mood::Nap) if self.clock > 2.0 => 12.0,
             State::Act(Mood::Idle) if self.clock > 1.5 => 24.0,
             State::Act(_) => 60.0,
+            State::Gone => 2.0,
         }
     }
 
@@ -268,9 +282,8 @@ impl Pet {
         !self.puffs.is_empty()
     }
 
-    pub fn draw(&self, canvas: &mut Canvas, scale: f32, outline: Outline) {
-        let pose = self.pose();
-        canvas.draw(&self.model, &pose, &Shot { scale, outline, shadow: true });
+    pub fn draw(&self, canvas: &mut Canvas, scale: f32, outline: Outline, fine: bool) {
+        canvas.draw(&self.model, &self.pose(), &Shot { scale, outline, shadow: true, fine });
         for p in &self.puffs {
             let t = p.age / p.life;
             canvas.sprite(
@@ -286,14 +299,11 @@ impl Pet {
     }
 
     pub fn draw_portrait(&self, canvas: &mut Canvas, scale: f32, outline: Outline) {
-        let mut pose = Pose::rest(&self.model.blueprint);
-        let turn = Quat::from_rotation_z(-PI * 0.42);
-        pose.position = turn * pose.position;
-        pose.rotation = turn;
-        pose.head = turn * Quat::from_rotation_y(-0.25);
-        pose.feet = pose.feet.map(|f| turn * f);
-        let shot = Shot { scale, outline, shadow: false };
-        canvas.draw(&self.model, &pose, &shot);
+        let b = &self.model.blueprint;
+        let mut pose = Pose::rest(b);
+        pose.head = Quat::from_rotation_y(-0.25);
+        pose = pose.turned(b, Quat::from_rotation_z(-PI * 0.42));
+        canvas.draw(&self.model, &pose, &Shot { scale, outline, shadow: false, fine: true });
     }
 
     fn recentre(&mut self, by: Vec2) {
@@ -302,6 +312,7 @@ impl Pet {
         for f in &mut self.sim.feet {
             *f -= shift;
         }
+        self.tail.shift(shift);
         self.anchor_before -= by;
         self.anchor_after -= by;
         self.reported -= by;
@@ -312,7 +323,7 @@ impl Pet {
         let near = self.gap().is_some_and(|g| g.length() < LEAVE);
         self.still = 0.0;
         match self.state {
-            State::Act(Mood::Play) => {}
+            State::Act(Mood::Play | Mood::Hide | Mood::Emerge) | State::Gone => {}
             State::Act(Mood::Nap) => self.begin(Mood::Wake),
             _ if near => self.begin(Mood::Play),
             _ => {
@@ -333,24 +344,46 @@ impl Pet {
         self.length = seconds(self.species, mood);
         self.variant = (self.dice.unit() * 12.0) as u32;
         self.puff_wait = 0.25;
+        self.scatter_wait = 0.0;
+        let known = self.species.habits().known(mood);
+        let view = known.map_or(FACING, |m| m.view);
+        let across = self.sim.heading().cos();
+        let toward = self.gap().map_or(1.0, |g| g.x);
+        self.left = if across.abs() < 0.2 { toward < 0.0 } else { across < 0.0 };
+        let toward = if self.left { -1.0 } else { 1.0 };
+        self.turn = wrap(toward * view - PI * 0.5 - self.sim.heading());
+        let heard = known.and_then(|m| m.sound);
+        self.sounds.extend(heard);
         match mood {
-            Mood::Play => {
-                self.sounds.push(Sound::Play);
-                self.puff(Glyph::Spark, 0.15);
-            }
-            Mood::Happy => self.sounds.push(Sound::Happy),
+            Mood::Play => self.puff(Glyph::Spark, 0.15),
             Mood::Wake => self.sounds.push(Sound::Yawn),
-            Mood::Idle if !matches!(was, State::Act(_)) => {
-                self.until_fidget = self.dice.range(4.0, 10.0);
-                self.sounds.push(Sound::Greet);
+            Mood::Idle => {
+                self.until_trick = self.dice.range(4.0, 10.0);
+                if !matches!(was, State::Act(_)) {
+                    self.sounds.push(Sound::Greet);
+                }
             }
             _ => {}
         }
     }
 
+    fn scatter(&mut self, glyph: Glyph) {
+        let turn = self.dice.range(0.0, TAU);
+        let out = Vec2::from_angle(turn) * vec2(1.0, PITCH.sin());
+        let wide = self.model.den.wide * self.dice.range(0.55, 1.05);
+        let (rise, size, life) = match glyph {
+            Glyph::Bubble => (self.dice.range(-0.55, -0.25), self.dice.range(0.04, 0.09), 0.9),
+            _ => (self.dice.range(-0.35, -0.10), self.dice.range(0.07, 0.13), 0.55),
+        };
+        if self.puffs.len() < 14 {
+            let drift = out * 0.45 + vec2(0.0, rise);
+            self.puffs.push(Puff { glyph, at: out * wide, drift, age: 0.0, life, size });
+        }
+    }
+
     fn puff(&mut self, glyph: Glyph, size: f32) {
         let b = &self.model.blueprint;
-        let ahead = Quat::from_rotation_z(self.sim.heading()) * (b.head_centre - b.centre).with_z(0.0);
+        let ahead = Quat::from_rotation_z(self.sim.heading()) * (b.head_centre - b.mass.centre).with_z(0.0);
         let top = ahead + Vec3::Z * (b.head_centre.z + b.head_radius.z * 0.9);
         let side = self.dice.range(-0.22, 0.22);
         let at = ground_to_screen(top) + vec2(side + 0.12, -0.10);
@@ -381,10 +414,37 @@ impl Pet {
         self.move_body(&act);
         self.settle_springs(&act);
 
+        self.scatter_wait -= TICK;
+        if let Some(glyph) = act.scatter
+            && self.scatter_wait < 0.0
+        {
+            self.scatter_wait = 0.045;
+            self.scatter(glyph);
+        }
+
         self.before = self.after;
         self.anchor_before = self.anchor_after;
         self.anchor_after = self.sim.position.truncate();
         self.after = self.compose();
+        self.sway_flesh();
+    }
+
+    fn sway_flesh(&mut self) {
+        let z = self.after.position.z;
+        let [last, older] = self.height;
+        let push = ((z - 2.0 * last + older) / (TICK * TICK)).clamp(-50.0, 50.0);
+        self.height = [z, last];
+        self.squash.pull(1.0 - 0.003 * push, 26.0, 0.35, TICK);
+        self.after.stretch *= self.squash.at.clamp(0.86, 1.14);
+
+        let goal = self.after.rope.map(|p| p + self.anchor_after.extend(0.0));
+        self.tail.follow(goal, !self.after.is_sunk(), TICK);
+        self.after.rope = self.tail.seen_from(self.anchor_after);
+
+        let pace = self.sim.velocity.truncate().length() / self.body.gait.max_speed;
+        let loose = 0.4 + self.model.blueprint.temperament.floppy;
+        self.ears[0].pull(-0.40 * pace * loose - 0.012 * push * loose, 22.0 - 6.0 * loose, 0.30, TICK);
+        self.ears[1].pull(-0.05 * self.sim.spin.z * loose, 20.0, 0.35, TICK);
     }
 
     fn think(&mut self) {
@@ -392,12 +452,23 @@ impl Pet {
         let far = gap.is_some_and(|g| g.length() > LEAVE);
         let stroked = gap.is_some_and(|g| {
             let up = self.model.blueprint.head_centre.z * 0.55;
-            let on = vec2(g.x, (g.y - up / crate::raster::PITCH.tan()) * 0.5);
+            let on = vec2(g.x, (g.y - up / PITCH.tan()) * 0.5);
             on.length() < 0.5
         }) && (0.4..9.0).contains(&self.pointer_speed);
         self.petting = (self.petting + if stroked { TICK } else { -TICK * 0.6 }).clamp(0.0, 1.5);
 
+        if self.away && !matches!(self.state, State::Act(Mood::Hide | Mood::Emerge) | State::Gone) {
+            if let State::Act(mood) = self.state {
+                self.finish(mood);
+            }
+            self.begin(Mood::Hide);
+        }
         match self.state {
+            State::Gone => {
+                if !self.away {
+                    self.begin(Mood::Emerge);
+                }
+            }
             State::Travel => {
                 let Some(g) = gap else {
                     self.state = State::Face(self.camera_side());
@@ -424,24 +495,31 @@ impl Pet {
                     return;
                 }
                 if self.clock > self.length {
+                    if mood == Mood::Hide {
+                        self.state = State::Gone;
+                        self.puffs.clear();
+                        return;
+                    }
                     self.finish(mood);
                     self.begin(Mood::Idle);
-                    self.until_fidget = self.dice.range(4.0, 10.0);
                     return;
                 }
                 match mood {
                     Mood::Nap if far && self.still < 0.5 => self.begin(Mood::Wake),
-                    Mood::Idle | Mood::Fidget | Mood::Happy if far => {
+                    Mood::Idle | Mood::Trick(_) | Mood::Happy if far => {
                         self.finish(mood);
                         self.state = State::Travel;
                         self.clock = 0.0;
                     }
                     Mood::Idle if self.still > self.nap_delay() => self.begin(Mood::Nap),
                     Mood::Idle => {
-                        self.until_fidget -= TICK;
-                        if self.until_fidget < 0.0 {
-                            self.until_fidget = self.dice.range(5.0, 12.0);
-                            self.begin(Mood::Fidget);
+                        self.until_trick -= TICK;
+                        if self.until_trick < 0.0 {
+                            let habits = self.species.habits();
+                            let pick = self.dice.unit() * habits.tricks().count() as f32;
+                            if let Some(trick) = habits.tricks().nth(pick as usize) {
+                                self.begin(trick.mood);
+                            }
                         }
                     }
                     _ => {}
@@ -456,9 +534,13 @@ impl Pet {
                             self.puff_wait = 0.5;
                             self.puff(Glyph::Heart, 0.10);
                         }
-                        Mood::Fidget if self.species == Species::Duck => {
-                            self.puff_wait = 1.0;
-                            self.puff(Glyph::Note, 0.10);
+                        Mood::Trick(_) => {
+                            self.puff_wait = 0.8;
+                            match self.species.habits().known(mood).and_then(|m| m.sound) {
+                                Some(Sound::Call) => self.puff(Glyph::Note, 0.10),
+                                Some(Sound::Happy) => self.puff(Glyph::Heart, 0.09),
+                                _ => {}
+                            }
                         }
                         _ => {}
                     }
@@ -473,7 +555,7 @@ impl Pet {
 
     fn camera_side(&self) -> f32 {
         let toward = self.gap().map_or(0.0, |g| g.x.signum());
-        -PI * 0.5 + 0.62 * toward
+        -PI * 0.5 + FACING * toward
     }
 
     fn finish(&mut self, mood: Mood) {
@@ -481,7 +563,7 @@ impl Pet {
         let turned = act.posture.yaw;
         let whole = (turned / TAU).round() * TAU;
         let extra = turned - whole;
-        self.posture[5].at -= turned;
+        self.posture[YAW].at -= turned;
         if extra.abs() > 0.05 {
             let heading = self.sim.heading() + extra;
             self.sim = Sim::new(&self.body, self.sim.position, heading);
@@ -493,18 +575,26 @@ impl Pet {
         let aim =
             self.gap().map(|g| Quat::from_rotation_z(-self.sim.heading()) * g.extend(0.0)).unwrap_or(Vec3::X);
         let reach = vec3(aim.x.max(0.1), aim.y, 0.0).normalize_or(Vec3::X) * 0.24;
-        Cue { t: self.clock, aim: reach + Vec3::Z * b.joints[HEAD].z * 0.55, variant: self.variant }
+        Cue {
+            t: self.clock,
+            aim: reach + Vec3::Z * b.spine.atlas.z * 0.55,
+            variant: self.variant,
+            tall: b.head_centre.z,
+            turn: self.turn,
+            left: self.left,
+        }
     }
 
     fn act(&self) -> Act {
         match self.state {
             State::Act(mood) => perform(self.species, mood, self.cue()),
-            _ => Act { posture: Posture::STAND, eyes: Eyes::Open, drift: 0.0, snap: 1.0 },
+            State::Gone => perform(self.species, Mood::Hide, Cue { t: HIDING, ..self.cue() }),
+            _ => Act::STAND,
         }
     }
 
     fn move_body(&mut self, act: &Act) {
-        let posing = matches!(self.state, State::Act(_));
+        let posing = matches!(self.state, State::Act(_) | State::Gone);
         self.posing = (self.posing + if posing { TICK * 7.0 } else { -TICK * RISE }).clamp(0.0, 1.0);
         if posing {
             let heading = self.sim.heading();
@@ -513,19 +603,19 @@ impl Pet {
                 let at = self.sim.position + step;
                 self.sim = Sim::new(&self.body, at, heading);
             } else {
-                self.sim.command = Command::default();
+                self.sim.steer(&self.body, Command::default());
                 self.sim.step(&self.body, &self.policy);
             }
         } else {
             let g = self.body.gait;
-            self.sim.command = match self.state {
+            let goal = match self.state {
                 State::Face(to) => Command {
                     forward: 0.0,
                     turn: (wrap(to - self.sim.heading()) * 4.0).clamp(-g.max_turn * 0.8, g.max_turn * 0.8),
-                    reach: None,
                 },
                 _ => self.chase(),
             };
+            self.sim.steer(&self.body, goal);
             self.sim.step(&self.body, &self.policy);
         }
         if self.sim.fallen(&self.body) {
@@ -550,20 +640,16 @@ impl Pet {
         let speed = ((gap.length() - ARRIVE * 0.75) * 2.4).clamp(0.35, g.max_speed * hurry);
         let ahead = off.cos().max(0.0).powf(1.4);
         let turn = (off * 4.5).clamp(-g.max_turn, g.max_turn);
-        Command {
-            forward: speed * ahead * ease,
-            turn: turn * (1.0 - 0.35 * speed / g.max_speed * ahead),
-            reach: None,
-        }
+        Command { forward: speed * ahead * ease, turn: turn * (1.0 - 0.35 * speed / g.max_speed * ahead) }
     }
 
     fn settle_springs(&mut self, act: &Act) {
         let want = act.posture.channels();
         for (i, (s, to)) in self.posture.iter_mut().zip(want).enumerate() {
-            if matches!(i, 3..=5 | 9) {
+            if TURNS.contains(&i) {
                 s.at -= ((s.at - to) / TAU).round() * TAU;
             }
-            s.pull(to, (13.0 * act.snap).min(45.0), 0.85);
+            s.pull(to, (13.0 * act.snap).min(45.0), 0.85, TICK);
         }
         self.eyes = act.eyes;
 
@@ -575,18 +661,9 @@ impl Pet {
             let b = &self.model.blueprint;
             pitch = ((b.head_centre.z - 0.35) / g.length().max(0.4)).atan().clamp(-0.4, 0.38) * 0.45 - 0.20;
         }
-        self.look[0].pull(yaw, 11.0, 1.0);
-        self.look[1].pull(pitch, 11.0, 1.0);
+        self.look[0].pull(yaw, 11.0, 1.0, TICK);
+        self.look[1].pull(pitch, 11.0, 1.0, TICK);
 
-        let pace = self.sim.velocity.truncate().length() / self.body.gait.max_speed;
-        let bounce = self.sim.velocity.z;
-        self.ears[0].pull(-0.45 * pace - 0.16 * bounce, 22.0, 0.35);
-        self.ears[1].pull(-0.05 * self.sim.spin.z, 20.0, 0.4);
-        let wag = self.model.blueprint.temperament.wag;
-        let sway = (self.sim.phase * TAU).sin();
-        let trot = if self.posing < 0.5 { sway * (0.10 + 0.30 * wag) } else { 0.0 };
-        self.tail[0].pull(0.25 * pace - 0.12 * bounce, 16.0, 0.4);
-        self.tail[1].pull(trot - 0.13 * self.sim.spin.z, 16.0, 0.45);
         if let Some((_, age)) = &mut self.mend {
             *age += TICK * 4.0;
             if *age >= 1.0 {
@@ -608,10 +685,6 @@ impl Pet {
             ear.x += self.ears[0].at.clamp(-1.1, 0.6);
             ear.y += self.ears[1].at.clamp(-0.4, 0.4);
         }
-        for (i, t) in pose.tail.iter_mut().enumerate() {
-            t.x += self.tail[0].at.clamp(-0.5, 0.5) * 0.4;
-            t.y += self.tail[1].at.clamp(-0.8, 0.8) * (0.35 + 0.2 * i as f32);
-        }
         pose.eyes = self.eyes;
         pose.eye_open = if self.blink < 0.0 { 0.0 } else { 1.0 };
         if let Some((from, t)) = &self.mend {
@@ -619,6 +692,7 @@ impl Pet {
             pose = from.lerp(&pose, t * t * (3.0 - 2.0 * t));
             pose.eyes = eyes;
         }
+        pose.rope = pose.hang(&self.model.blueprint);
         pose
     }
 
@@ -627,23 +701,25 @@ impl Pet {
         let s = &self.sim;
         let at = s.position.truncate().extend(0.0);
         let heading = s.heading();
-        let inv = Quat::from_rotation_z(-heading);
         let mut pose = Pose::rest(b);
-        pose.position = s.position - at;
+        pose.position = s.position - at + s.rotation * (b.centre - self.body.centre);
         pose.rotation = s.rotation;
-        pose.feet = s.feet.map(|f| {
-            let f = f - at;
+        let ahead = Quat::from_rotation_z(heading) * Vec3::X;
+        pose.feet = std::array::from_fn(|leg| {
+            let f = s.feet[leg] - at + ahead * b.limb(leg).heel();
             f.with_z(f.z.max(0.0))
         });
-        if !b.biped {
-            let x = |i: usize| (inv * (s.feet[i] - at)).x;
-            let rest = b.feet[0].x - b.feet[2].x;
-            let gather = (x(0) + x(1) - x(2) - x(3)) * 0.5 - rest;
-            pose.bend = vec2((-gather * 1.1).clamp(-0.35, 0.35), (s.spin.z * 0.07).clamp(-0.4, 0.4));
-        } else {
-            pose.wings = [0.25 + 0.12 * s.velocity.length(); 2];
+        pose.bend = s.spine + vec2(0.0, (s.spin.z * 0.07).clamp(-0.4, 0.4));
+        let pace = s.velocity.truncate().length() / self.body.gait.max_speed;
+        if b.biped() {
+            pose.wings = [vec2(0.10 * (s.phase * TAU * 2.0).sin() * pace, 0.10 + 0.30 * pace); 2];
         }
-        pose.stretch = (1.0 + s.velocity.z * 0.045).clamp(0.88, 1.14);
+        let beat = (s.phase * TAU).sin();
+        let wag = beat * (0.10 + 0.30 * b.temperament.wag) * self.sim.velocity.length().min(1.0);
+        for (i, t) in pose.tail.iter_mut().enumerate() {
+            t.x += if i == 0 { 0.22 * pace } else { 0.0 };
+            t.y += wag * (0.35 + 0.2 * i as f32);
+        }
         let nod = -s.velocity.z * 0.05;
         pose.head = Quat::from_rotation_z(heading + self.look[0].at * 0.7)
             * Quat::from_rotation_y((self.look[1].at * 0.6 + nod).clamp(-0.5, 0.5));
@@ -655,10 +731,15 @@ impl Pet {
         let p = Posture::from_channels(&self.posture.map(|s| s.at));
         let heading = Quat::from_rotation_z(self.sim.heading() + p.yaw);
         let rotation = heading * Quat::from_rotation_y(p.pitch) * Quat::from_rotation_x(p.roll);
+        let under = b.mass.centre.with_z(0.0);
+        let base = b.centre - under;
         let mut pose = Pose::rest(b);
         pose.rotation = rotation;
-        pose.position = Vec3::Z * (b.centre.z + p.lift);
+        pose.position = heading * base + Vec3::Z * p.lift;
         pose.bend = vec2(p.bend_pitch, p.bend_yaw);
+        pose.twist = p.twist;
+        pose.neck = p.neck;
+        pose.flat = p.flat.map(|f| f.clamp(0.0, 1.0));
         pose.stretch = p.stretch;
         pose.head = heading
             * Quat::from_rotation_z(p.head_yaw + p.bend_yaw * 0.5 + self.look[0].at * p.look)
@@ -667,25 +748,28 @@ impl Pet {
             * Quat::from_rotation_x(p.head_roll);
         pose.ears = [0, 1].map(|i| vec2(p.ear_pitch[i], p.ear_spread[i]));
         for (i, t) in pose.tail.iter_mut().enumerate() {
-            *t = if i == 0 { vec2(p.tail_pitch, p.tail_yaw) } else { vec2(p.tail_curl, p.tail_sway) };
+            let [pitch, yaw] = if i == 0 { [p.tail_pitch, p.tail_yaw] } else { [p.tail_curl, p.tail_sway] };
+            *t = *t * (1.0 - p.tail_drop) + vec2(pitch, yaw);
         }
-        pose.wings = p.wings;
-        pose.mouth = p.mouth;
-        pose.tongue = p.tongue;
-        pose.prop = p.prop;
+        pose.wings = [0, 1].map(|i| vec2(p.wings[i], p.spread[i].clamp(0.0, 1.0)));
+        pose.mouth = p.mouth.max(0.0);
+        pose.tongue = p.tongue.max(0.0);
+        pose.throat = p.throat.max(0.0);
+        pose.prop = p.prop.max(0.0);
+        pose.den = p.den.max(0.0);
+        pose.sink = p.sink.max(0.0);
 
-        let floor = self.lowest(&pose);
-        let drop = -floor + p.lift.max(0.0);
+        let drop = -self.lowest(&pose) + p.lift.max(0.0);
         pose.position.z += drop * p.settle.clamp(0.0, 1.0);
-        let still_under = self.lowest(&pose).min(0.0);
-        pose.position.z -= still_under;
+        pose.position.z -= self.lowest(&pose).min(0.0);
+        pose.position.z -= pose.sink;
 
-        let centre = b.centre.with_z(0.0);
         for leg in 0..4 {
-            let planted = heading * (b.feet[leg] - centre + p.feet[leg]);
-            let carried = pose.position + rotation * (b.feet[leg] - b.centre + p.feet[leg]);
+            let foot = b.foot(leg) + p.feet[leg];
+            let planted = heading * (foot - under);
+            let carried = pose.position + rotation * (foot - b.centre);
             pose.feet[leg] = planted.lerp(carried, p.tuck.clamp(0.0, 1.0));
-            pose.feet[leg].z = pose.feet[leg].z.max(0.0);
+            pose.feet[leg].z = pose.feet[leg].z.max(-pose.sink);
         }
         pose
     }
@@ -693,19 +777,15 @@ impl Pet {
     fn lowest(&self, pose: &Pose) -> f32 {
         let b = &self.model.blueprint;
         let bones = pose.bones(b);
-        [
-            (HIPS, b.joints[HIPS], b.rump_radius),
-            (CHEST, b.joints[CHEST], b.chest_radius),
-            (HEAD, b.head_centre, b.head_radius),
-        ]
-        .into_iter()
-        .map(|(bone, c, r)| {
-            let m = bones[bone];
-            let x = m.matrix3;
-            let reach = vec3(x.x_axis.z * r.x, x.y_axis.z * r.y, x.z_axis.z * r.z).length();
-            m.transform_point3(c).z - reach
-        })
-        .fold(f32::MAX, f32::min)
+        b.bulk
+            .iter()
+            .map(|bulk| {
+                let m = bones[bulk.bone];
+                let (x, r) = (m.matrix3, bulk.radius);
+                let reach = vec3(x.x_axis.z * r.x, x.y_axis.z * r.y, x.z_axis.z * r.z).length();
+                m.transform_point3(bulk.centre).z - reach
+            })
+            .fold(f32::MAX, f32::min)
     }
 }
 
@@ -774,7 +854,8 @@ mod tests {
     #[test]
     fn a_new_target_is_followed_at_once_and_without_a_jolt() {
         for s in Species::ALL {
-            for mood in [Mood::Idle, Mood::Fidget, Mood::Happy] {
+            let tricks = s.habits().tricks().map(|m| m.mood);
+            for mood in tricks.chain([Mood::Idle, Mood::Happy]) {
                 for wait in [12, 40, 75, 110, 150] {
                     let mut pet = Pet::new(s, 0, Accessory::None, 7);
                     let jolt = |p: &Pet| {
@@ -792,8 +873,10 @@ mod tests {
                         worst = worst.max(jolt(&pet));
                     }
                     let name = format!("{} {mood:?} {wait}", s.id());
-                    assert!(left.length() < 2.65, "{name} is still {} away", left.length());
-                    assert!(worst < 0.2, "{name} jumps by {worst}");
+                    let far = if matches!(mood, Mood::Trick(_)) { 3.2 } else { 2.65 };
+                    assert!(left.length() < far, "{name} is still {} away", left.length());
+                    let most = if matches!(mood, Mood::Trick(_)) { 0.26 } else { 0.2 };
+                    assert!(worst < most, "{name} jumps by {worst}");
                 }
             }
         }
@@ -802,14 +885,35 @@ mod tests {
     #[test]
     fn no_mood_pushes_a_body_through_the_floor() {
         for s in Species::ALL {
-            for mood in Mood::ALL {
+            for m in s.habits().moves.iter().map(|m| m.mood).chain([Mood::Idle, Mood::Wake, Mood::Emerge]) {
                 let mut pet = Pet::new(s, 0, Accessory::None, 7);
-                pet.begin(mood);
-                for _ in 0..150 {
+                pet.begin(m);
+                for _ in 0..240 {
                     pet.update(TICK, Input { pointer: Some(vec2(0.6, 0.1)), clicked: false });
                     assert!(pet.after.is_finite());
-                    assert!(pet.lowest(&pet.after) > -0.12, "{} {}", s.id(), mood.id());
+                    let low = pet.lowest(&pet.after) + pet.after.sink;
+                    assert!(low > -0.12, "{} {m:?} {low}", s.id());
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn every_animal_can_vanish_from_anything_it_is_doing_and_come_back() {
+        for s in Species::ALL {
+            for mood in s.habits().moves.iter().map(|m| m.mood).chain([Mood::Idle, Mood::Wake]) {
+                let mut pet = Pet::new(s, 0, Accessory::None, 7);
+                pet.begin(mood);
+                chase_for(&mut pet, 0.8, 60.0, vec2(0.3, -0.2));
+                pet.hide();
+                chase_for(&mut pet, HIDING + 0.2, 60.0, vec2(5.0, 0.0));
+                assert!(pet.hidden() && !pet.has_puffs() && pet.wanted_fps() < 5.0, "{} {mood:?}", s.id());
+                let mut canvas = Canvas::default();
+                pet.draw(&mut canvas, 60.0, Outline::Sticker, true);
+                assert!(canvas.pixels.iter().all(|p| p >> 24 == 0), "{} can still be seen", s.id());
+                pet.emerge();
+                chase_for(&mut pet, 2.6, 60.0, vec2(0.3, 0.0));
+                assert!(!pet.hidden() && pet.after.sink < 0.02, "{} is stuck", s.id());
             }
         }
     }

@@ -1,5 +1,5 @@
+use crate::anatomy::rgb;
 use crate::sdf::smooth_min;
-use crate::species::rgb;
 use glam::{Vec2, Vec3, vec2, vec3};
 
 const NOMINAL: f32 = 24.0;

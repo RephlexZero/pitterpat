@@ -1,5 +1,6 @@
 use crate::pace::Pace;
 use js_sys::{Array, Uint8Array};
+use pitterpat_core::animals::Species;
 use pitterpat_core::glam::{Vec2, vec2};
 use pitterpat_core::look::Look;
 use pitterpat_core::model::{CELL, Model};
@@ -7,7 +8,6 @@ use pitterpat_core::moves::Mood;
 use pitterpat_core::pet::{Input, Pet};
 use pitterpat_core::policy::Policy;
 use pitterpat_core::raster::{Canvas, Outline};
-use pitterpat_core::species::Species;
 use pitterpat_core::wear::Accessory;
 use std::sync::Arc;
 use wasm_bindgen::prelude::*;
@@ -20,6 +20,7 @@ use web_sys::{
 const FINEST: f32 = 0.014;
 const CELL_PIXELS: f32 = 9.0;
 const REMEMBERED: usize = 4;
+const AWAY: f32 = 1.4;
 
 type Outfit = (Species, usize, Accessory, u32);
 
@@ -27,6 +28,7 @@ struct Actor {
     id: u32,
     pet: Pet,
     canvas: Canvas,
+    away: f32,
 }
 
 struct Easel {
@@ -81,13 +83,14 @@ impl Hand {
                     pet.set_off();
                 }
                 self.actors.retain(|a| a.id != id);
-                self.actors.push(Actor { id, pet, canvas: Canvas::default() });
+                self.actors.push(Actor { id, pet, canvas: Canvas::default(), away: 0.0 });
             }
             "leave" => self.actors.retain(|a| a.id != id),
             "mood" => {
-                let mood = *Mood::ALL.get(number(m, 2) as usize)?;
-                self.actors.iter_mut().find(|a| a.id == id)?.pet.start(mood);
+                let pet = &mut self.actors.iter_mut().find(|a| a.id == id)?.pet;
+                pet.start(pet.species.habits().moves.get(number(m, 2) as usize)?.mood);
             }
+            "hide" => self.actors.iter_mut().find(|a| a.id == id)?.pet.hide(),
             "step" => self.step(id, m)?,
             "portrait" => {
                 let species = *Species::ALL.get(id as usize)?;
@@ -128,8 +131,15 @@ impl Hand {
         let outline = *Outline::ALL.get(number(m, 8) as usize)?;
         let travel = actor.pet.update(number(m, 2), input);
         actor.pet.sounds();
+        if actor.pet.hidden() {
+            actor.away += number(m, 2);
+            if actor.away > AWAY {
+                actor.away = 0.0;
+                actor.pet.emerge();
+            }
+        }
         let density = most * self.pace.sharp;
-        actor.pet.draw(&mut actor.canvas, scale * density, outline);
+        actor.pet.draw(&mut actor.canvas, scale * density, outline, self.pace.fine);
         let picture = self.easel.picture(&actor.canvas)?;
         let size = vec2(actor.canvas.width as f32, actor.canvas.height as f32) / density;
         let anchor = actor.canvas.anchor / density;

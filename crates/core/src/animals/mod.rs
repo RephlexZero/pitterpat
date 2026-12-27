@@ -1,0 +1,153 @@
+use crate::anatomy::*;
+use crate::den::{Den, Kind};
+use crate::moves::*;
+use crate::raster::Glyph;
+use crate::rig::Eyes;
+use glam::{Vec3, vec3};
+use std::f32::consts::{PI, TAU};
+
+mod axolotl;
+mod bunny;
+mod capybara;
+mod cat;
+mod duck;
+mod fox;
+mod frog;
+mod panda;
+mod penguin;
+mod shiba;
+mod wolf;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum Species {
+    #[default]
+    Cat,
+    Shiba,
+    Fox,
+    Bunny,
+    Panda,
+    Capybara,
+    Axolotl,
+    Frog,
+    Duck,
+    Penguin,
+    Wolf,
+}
+
+impl Species {
+    pub const ALL: [Species; 11] = [
+        Species::Cat,
+        Species::Shiba,
+        Species::Fox,
+        Species::Bunny,
+        Species::Panda,
+        Species::Capybara,
+        Species::Axolotl,
+        Species::Frog,
+        Species::Duck,
+        Species::Penguin,
+        Species::Wolf,
+    ];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Species::Cat => "cat",
+            Species::Shiba => "shiba",
+            Species::Fox => "fox",
+            Species::Bunny => "bunny",
+            Species::Panda => "panda",
+            Species::Capybara => "capybara",
+            Species::Axolotl => "axolotl",
+            Species::Frog => "frog",
+            Species::Duck => "duck",
+            Species::Penguin => "penguin",
+            Species::Wolf => "wolf",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Species> {
+        Species::ALL.into_iter().find(|s| s.id().eq_ignore_ascii_case(id.trim()))
+    }
+
+    pub fn index(self) -> usize {
+        self as usize
+    }
+
+    pub fn blueprint(self) -> Blueprint {
+        match self {
+            Species::Cat => cat::blueprint(),
+            Species::Shiba => shiba::blueprint(),
+            Species::Fox => fox::blueprint(),
+            Species::Bunny => bunny::blueprint(),
+            Species::Panda => panda::blueprint(),
+            Species::Capybara => capybara::blueprint(),
+            Species::Axolotl => axolotl::blueprint(),
+            Species::Frog => frog::blueprint(),
+            Species::Duck => duck::blueprint(),
+            Species::Penguin => penguin::blueprint(),
+            Species::Wolf => wolf::blueprint(),
+        }
+    }
+}
+
+impl Species {
+    pub fn habits(self) -> &'static Habits {
+        match self {
+            Species::Cat => &cat::HABITS,
+            Species::Shiba => &shiba::HABITS,
+            Species::Fox => &fox::HABITS,
+            Species::Bunny => &bunny::HABITS,
+            Species::Panda => &panda::HABITS,
+            Species::Capybara => &capybara::HABITS,
+            Species::Axolotl => &axolotl::HABITS,
+            Species::Frog => &frog::HABITS,
+            Species::Duck => &duck::HABITS,
+            Species::Penguin => &penguin::HABITS,
+            Species::Wolf => &wolf::HABITS,
+        }
+    }
+}
+
+const BACK: Vec3 = vec3(-1.0, 0.0, 0.0);
+const AHEAD: Vec3 = vec3(1.0, 0.0, 0.0);
+
+fn both(parts: &mut Vec<Part>, bones: [usize; 2], make: impl Fn(usize, f32) -> Part) {
+    parts.push(make(bones[0], 1.0));
+    parts.push(make(bones[1], -1.0));
+}
+
+fn pointed_ears(parts: &mut Vec<Part>, base: Vec3, tip: Vec3, [wide, sharp]: [f32; 2]) {
+    both(parts, [EAR_L, EAR_R], |bone, s| {
+        let ends = [mirror(base, s), mirror(tip, s)];
+        fin(bone, ends, [wide, sharp], vec3(1.0, 0.35 * s, 0.1), 0.5, Paint::Fur, 0.045)
+    });
+}
+
+fn cheeks(parts: &mut Vec<Part>, at: Vec3, r: Vec3, paint: Paint) {
+    both(parts, [HEAD, HEAD], |bone, s| ball(bone, mirror(at, s), r, paint, 0.05));
+}
+
+const fn coat(name: &'static str, tones: [u32; 4], pattern: Pattern) -> Coat {
+    let [fur, light, dark, accent] = tones;
+    Coat { name, fur, light, dark, accent, pattern }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ids_round_trip() {
+        for s in Species::ALL {
+            assert_eq!(Species::from_id(s.id()), Some(s));
+            assert_eq!(Species::ALL[s.index()], s);
+        }
+    }
+
+    #[test]
+    fn every_animal_has_a_choice_of_coats() {
+        for s in Species::ALL {
+            assert!(s.blueprint().coats.len() >= 2, "{}", s.id());
+        }
+    }
+}

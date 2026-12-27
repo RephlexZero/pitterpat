@@ -1,5 +1,8 @@
+use crate::anatomy::mirror;
+use crate::animals::Species;
+use crate::den::Den;
+use crate::raster::Glyph;
 use crate::rig::Eyes;
-use crate::species::Species;
 use glam::{Vec3, vec3};
 use std::f32::consts::{PI, TAU};
 
@@ -9,141 +12,179 @@ pub enum Mood {
     Idle,
     Nap,
     Play,
-    Fidget,
     Happy,
     Wake,
+    Hide,
+    Emerge,
+    Trick(u8),
 }
 
-impl Mood {
-    pub const ALL: [Mood; 6] = [Mood::Idle, Mood::Nap, Mood::Play, Mood::Fidget, Mood::Happy, Mood::Wake];
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sound {
+    Greet,
+    Play,
+    Happy,
+    Yawn,
+    Call,
+}
 
-    pub fn id(self) -> &'static str {
-        match self {
-            Mood::Idle => "idle",
-            Mood::Nap => "nap",
-            Mood::Play => "play",
-            Mood::Fidget => "fidget",
-            Mood::Happy => "happy",
-            Mood::Wake => "wake",
-        }
+#[derive(Clone, Copy, Debug)]
+pub struct Move {
+    pub mood: Mood,
+    pub label: &'static str,
+    pub seconds: f32,
+    pub sound: Option<Sound>,
+    pub view: f32,
+}
+
+impl Move {
+    pub const fn new(mood: Mood, label: &'static str, seconds: f32) -> Move {
+        Move { mood, label, seconds, sound: None, view: FACING }
+    }
+
+    pub const fn heard(mut self, sound: Sound) -> Move {
+        self.sound = Some(sound);
+        self
+    }
+
+    pub const fn seen(mut self, view: f32) -> Move {
+        self.view = view;
+        self
     }
 }
 
 #[derive(Clone, Copy, Debug)]
-pub struct Posture {
-    pub lift: f32,
-    pub settle: f32,
-    pub tuck: f32,
-    pub pitch: f32,
-    pub roll: f32,
-    pub yaw: f32,
-    pub stretch: f32,
-    pub bend_pitch: f32,
-    pub bend_yaw: f32,
-    pub head_pitch: f32,
-    pub head_yaw: f32,
-    pub head_roll: f32,
-    pub look: f32,
-    pub ear_pitch: [f32; 2],
-    pub ear_spread: [f32; 2],
-    pub tail_pitch: f32,
-    pub tail_yaw: f32,
-    pub tail_curl: f32,
-    pub tail_sway: f32,
-    pub wings: [f32; 2],
-    pub feet: [Vec3; 4],
-    pub mouth: f32,
-    pub tongue: f32,
-    pub prop: f32,
+pub struct Habits {
+    pub name: &'static str,
+    pub ground: &'static str,
+    pub den: Den,
+    pub moves: &'static [Move],
+    pub perform: fn(Mood, Cue, &mut Act),
 }
 
-pub const CHANNELS: usize = 38;
+impl Habits {
+    pub fn known(&self, mood: Mood) -> Option<&'static Move> {
+        self.moves.iter().find(|m| m.mood == mood)
+    }
+
+    pub fn tricks(&self) -> impl Iterator<Item = &'static Move> {
+        self.moves.iter().filter(|m| matches!(m.mood, Mood::Trick(_)))
+    }
+}
+
+pub const FACING: f32 = 0.62;
+pub const HIDING: f32 = 2.2;
+pub const EMERGING: f32 = 2.0;
+
+pub fn seconds(species: Species, mood: Mood) -> f32 {
+    match mood {
+        Mood::Idle | Mood::Nap => f32::INFINITY,
+        Mood::Wake => 1.1,
+        Mood::Hide => HIDING,
+        Mood::Emerge => EMERGING,
+        _ => species.habits().known(mood).map_or(0.0, |m| m.seconds),
+    }
+}
+
+macro_rules! posture {
+    ([$($one:ident = $rest:expr),* $(,)?], [$($two:ident),* $(,)?]) => {
+        #[derive(Clone, Copy, Debug)]
+        pub struct Posture {
+            $(pub $one: f32,)*
+            $(pub $two: [f32; 2],)*
+            pub feet: [Vec3; 4],
+        }
+
+        impl Posture {
+            pub const STAND: Posture = Posture {
+                $($one: $rest,)*
+                $($two: [0.0; 2],)*
+                feet: [Vec3::ZERO; 4],
+            };
+
+            pub fn channels(&self) -> [f32; CHANNELS] {
+                let singles = [$(self.$one),*];
+                let pairs = [$(self.$two),*];
+                let mut all = [0.0; CHANNELS];
+                let feet = self.feet.iter().flat_map(|f| f.to_array());
+                let values = singles.into_iter().chain(pairs.into_iter().flatten()).chain(feet);
+                all.iter_mut().zip(values).for_each(|(a, v)| *a = v);
+                all
+            }
+
+            pub fn from_channels(c: &[f32; CHANNELS]) -> Posture {
+                let mut next = c.iter().copied();
+                let mut take = || next.next().unwrap_or(0.0);
+                Posture {
+                    $($one: take(),)*
+                    $($two: [take(), take()],)*
+                    feet: [(); 4].map(|_| vec3(take(), take(), take())),
+                }
+            }
+        }
+
+        pub const CHANNELS: usize = [$(stringify!($one)),*].len() + [$(stringify!($two)),*].len() * 2 + 12;
+    };
+}
+
+posture!(
+    [
+        pitch = 0.0,
+        roll = 0.0,
+        yaw = 0.0,
+        head_pitch = 0.0,
+        head_yaw = 0.0,
+        head_roll = 0.0,
+        lift = 0.0,
+        settle = 0.0,
+        tuck = 0.0,
+        sink = 0.0,
+        den = 0.0,
+        stretch = 1.0,
+        bend_pitch = 0.0,
+        bend_yaw = 0.0,
+        twist = 0.0,
+        neck = 0.0,
+        look = 1.0,
+        tail_drop = 0.0,
+        tail_pitch = 0.0,
+        tail_yaw = 0.0,
+        tail_curl = 0.0,
+        tail_sway = 0.0,
+        mouth = 0.0,
+        tongue = 0.0,
+        throat = 0.0,
+        prop = 0.0,
+    ],
+    [ear_pitch, ear_spread, wings, spread, flat]
+);
 
 impl Posture {
-    pub const STAND: Posture = Posture {
-        lift: 0.0,
-        settle: 0.0,
-        tuck: 0.0,
-        pitch: 0.0,
-        roll: 0.0,
-        yaw: 0.0,
-        stretch: 1.0,
-        bend_pitch: 0.0,
-        bend_yaw: 0.0,
-        head_pitch: 0.0,
-        head_yaw: 0.0,
-        head_roll: 0.0,
-        look: 1.0,
-        ear_pitch: [0.0; 2],
-        ear_spread: [0.0; 2],
-        tail_pitch: 0.0,
-        tail_yaw: 0.0,
-        tail_curl: 0.0,
-        tail_sway: 0.0,
-        wings: [0.0; 2],
-        feet: [Vec3::ZERO; 4],
-        mouth: 0.0,
-        tongue: 0.0,
-        prop: 0.0,
-    };
-
-    pub fn channels(&self) -> [f32; CHANNELS] {
-        let mut c = [0.0; CHANNELS];
-        c[..13].copy_from_slice(&[
-            self.lift,
-            self.settle,
-            self.tuck,
-            self.pitch,
-            self.roll,
-            self.yaw,
-            self.stretch,
-            self.bend_pitch,
-            self.bend_yaw,
-            self.head_pitch,
-            self.head_yaw,
-            self.head_roll,
-            self.look,
-        ]);
-        c[13..15].copy_from_slice(&self.ear_pitch);
-        c[15..17].copy_from_slice(&self.ear_spread);
-        c[17..21].copy_from_slice(&[self.tail_pitch, self.tail_yaw, self.tail_curl, self.tail_sway]);
-        c[21..23].copy_from_slice(&self.wings);
-        for (i, f) in self.feet.iter().enumerate() {
-            c[23 + i * 3..26 + i * 3].copy_from_slice(&f.to_array());
-        }
-        c[35..38].copy_from_slice(&[self.mouth, self.tongue, self.prop]);
-        c
-    }
-
-    pub fn from_channels(c: &[f32; CHANNELS]) -> Posture {
+    fn mirrored(self) -> Posture {
+        let swap = |[a, b]: [f32; 2]| [b, a];
+        let over = |[a, b]: [f32; 2]| [-b, -a];
+        let [a, b, c, d] = self.feet.map(|f| mirror(f, -1.0));
         Posture {
-            lift: c[0],
-            settle: c[1],
-            tuck: c[2],
-            pitch: c[3],
-            roll: c[4],
-            yaw: c[5],
-            stretch: c[6],
-            bend_pitch: c[7],
-            bend_yaw: c[8],
-            head_pitch: c[9],
-            head_yaw: c[10],
-            head_roll: c[11],
-            look: c[12],
-            ear_pitch: [c[13], c[14]],
-            ear_spread: [c[15], c[16]],
-            tail_pitch: c[17],
-            tail_yaw: c[18],
-            tail_curl: c[19],
-            tail_sway: c[20],
-            wings: [c[21], c[22]],
-            feet: std::array::from_fn(|i| vec3(c[23 + i * 3], c[24 + i * 3], c[25 + i * 3])),
-            mouth: c[35],
-            tongue: c[36],
-            prop: c[37],
+            roll: -self.roll,
+            yaw: -self.yaw,
+            head_yaw: -self.head_yaw,
+            head_roll: -self.head_roll,
+            bend_yaw: -self.bend_yaw,
+            twist: -self.twist,
+            tail_yaw: -self.tail_yaw,
+            tail_sway: -self.tail_sway,
+            ear_pitch: swap(self.ear_pitch),
+            ear_spread: over(self.ear_spread),
+            wings: swap(self.wings),
+            spread: swap(self.spread),
+            feet: [b, a, d, c],
+            ..self
         }
     }
 }
+
+pub const TURNS: std::ops::Range<usize> = 0..5;
+pub const YAW: usize = 2;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Act {
@@ -151,6 +192,12 @@ pub struct Act {
     pub eyes: Eyes,
     pub drift: f32,
     pub snap: f32,
+    pub scatter: Option<Glyph>,
+}
+
+impl Act {
+    pub const STAND: Act =
+        Act { posture: Posture::STAND, eyes: Eyes::Open, drift: 0.0, snap: 1.0, scatter: None };
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -158,815 +205,316 @@ pub struct Cue {
     pub t: f32,
     pub aim: Vec3,
     pub variant: u32,
-}
-
-pub fn seconds(species: Species, mood: Mood) -> f32 {
-    match (mood, species) {
-        (Mood::Idle | Mood::Nap, _) => f32::INFINITY,
-        (Mood::Wake, _) => 1.1,
-        (Mood::Play, Species::Cat) => 1.7,
-        (Mood::Play, Species::Shiba) => 1.6,
-        (Mood::Play, Species::Fox) => 2.0,
-        (Mood::Play, Species::Bunny) => 0.9,
-        (Mood::Play, Species::Panda) => 1.9,
-        (Mood::Play, Species::Capybara) => 2.4,
-        (Mood::Play, Species::Axolotl) => 1.2,
-        (Mood::Play, Species::Frog) => 0.8,
-        (Mood::Play, Species::Duck) => 1.3,
-        (Mood::Play, Species::Penguin) => 1.9,
-        (Mood::Fidget, _) => 3.2,
-        (Mood::Happy, _) => 2.6,
-    }
+    pub tall: f32,
+    pub turn: f32,
+    pub left: bool,
 }
 
 pub fn perform(species: Species, mood: Mood, cue: Cue) -> Act {
-    let mut act = Act { posture: Posture::STAND, eyes: Eyes::Open, drift: 0.0, snap: 1.0 };
-    if mood == Mood::Wake {
-        wake(species, cue.t, &mut act);
-    } else {
-        match species {
-            Species::Cat => cat(mood, cue, &mut act),
-            Species::Shiba => shiba(mood, cue, &mut act),
-            Species::Fox => fox(mood, cue, &mut act),
-            Species::Bunny => bunny(mood, cue, &mut act),
-            Species::Panda => panda(mood, cue, &mut act),
-            Species::Capybara => capybara(mood, cue, &mut act),
-            Species::Axolotl => axolotl(mood, cue, &mut act),
-            Species::Frog => frog(mood, cue, &mut act),
-            Species::Duck => duck(mood, cue, &mut act),
-            Species::Penguin => penguin(mood, cue, &mut act),
-        }
+    let mut act = Act::STAND;
+    let side = if cue.left { -1.0 } else { 1.0 };
+    let cue = Cue { aim: mirror(cue.aim, side), ..cue };
+    match mood {
+        Mood::Wake => wake(matches!(species, Species::Duck | Species::Penguin), cue.t, &mut act),
+        _ => (species.habits().perform)(mood, cue, &mut act),
     }
-    if matches!(mood, Mood::Nap) {
+    if cue.left {
+        act.posture = act.posture.mirrored();
+    }
+    act.posture.yaw += cue.turn * ramp(cue.t, 0.0, 0.32);
+    if mood == Mood::Nap {
         act.eyes = Eyes::Asleep;
         act.posture.look = 0.0;
         act.posture.stretch *= 1.0 + 0.035 * (cue.t * 1.7).sin();
     }
-    if matches!(mood, Mood::Happy) {
-        act.eyes = Eyes::Happy;
-    }
     act
 }
 
-fn wave(t: f32, hz: f32) -> f32 {
+pub(crate) fn wave(t: f32, hz: f32) -> f32 {
     (t * hz * TAU).sin()
 }
 
-fn bump(t: f32, from: f32, to: f32) -> f32 {
+pub(crate) fn bump(t: f32, from: f32, to: f32) -> f32 {
     if t <= from || t >= to { 0.0 } else { ((t - from) / (to - from) * PI).sin() }
 }
 
-fn ramp(t: f32, from: f32, to: f32) -> f32 {
+pub(crate) fn ramp(t: f32, from: f32, to: f32) -> f32 {
     let x = ((t - from) / (to - from)).clamp(0.0, 1.0);
     x * x * (3.0 - 2.0 * x)
 }
 
-fn flick(t: f32, every: f32, shift: f32) -> f32 {
+pub(crate) fn hold(t: f32, [from, on, off, to]: [f32; 4]) -> f32 {
+    ramp(t, from, on) * (1.0 - ramp(t, off, to))
+}
+
+pub(crate) fn flick(t: f32, every: f32, shift: f32) -> f32 {
     let p = (t + shift).rem_euclid(every);
     if p < 0.28 { (p / 0.28 * TAU).sin() } else { 0.0 }
 }
 
-fn sit() -> Posture {
+pub(crate) fn sometimes(t: f32, hz: f32, above: f32) -> f32 {
+    ramp(wave(t, hz), above - 0.12, above + 0.12)
+}
+
+pub(crate) fn flap(p: &mut Posture, open: f32, beat: f32) {
+    p.spread = [open; 2];
+    p.wings = [beat; 2];
+}
+
+pub(crate) fn sit() -> Posture {
     Posture {
         settle: 1.0,
-        pitch: -0.62,
+        pitch: -0.66,
+        bend_pitch: 0.16,
+        neck: 0.1,
+        flat: [0.0, 1.0],
         feet: [
-            vec3(-0.01, -0.02, 0.0),
-            vec3(-0.01, 0.02, 0.0),
-            vec3(0.12, 0.05, 0.0),
-            vec3(0.12, -0.05, 0.0),
+            vec3(-0.02, -0.02, 0.0),
+            vec3(-0.02, 0.02, 0.0),
+            vec3(0.13, 0.035, 0.0),
+            vec3(0.13, -0.035, 0.0),
         ],
-        tail_pitch: 0.5,
         ..Posture::STAND
     }
 }
 
-fn loaf() -> Posture {
+pub(crate) fn loaf() -> Posture {
     Posture {
         settle: 1.0,
-        feet: [vec3(0.0, -0.03, 0.02), vec3(0.0, 0.03, 0.02), vec3(0.05, 0.02, 0.0), vec3(0.05, -0.02, 0.0)],
+        flat: [1.0, 1.0],
+        feet: [vec3(0.0, -0.035, 0.0), vec3(0.0, 0.035, 0.0), vec3(0.08, 0.02, 0.0), vec3(0.08, -0.02, 0.0)],
         ..Posture::STAND
     }
 }
 
-fn curl() -> Posture {
+pub(crate) fn curl() -> Posture {
     Posture {
-        bend_yaw: 1.05,
-        head_yaw: -0.45,
-        head_pitch: 0.02,
-        head_roll: 0.24,
+        bend_yaw: -1.25,
+        bend_pitch: 0.12,
+        head_yaw: 0.30,
+        head_pitch: 0.18,
+        head_roll: -0.26,
         ear_pitch: [-0.25; 2],
-        tail_pitch: -0.55,
-        tail_yaw: -0.75,
-        tail_sway: -0.62,
-        tail_curl: -0.12,
+        tail_drop: 1.0,
+        tail_yaw: 0.85,
+        tail_sway: 0.46,
         look: 0.0,
         ..loaf()
     }
 }
 
-fn on_back() -> Posture {
+pub(crate) fn on_back() -> Posture {
     Posture {
         settle: 1.0,
         tuck: 1.0,
         roll: PI,
-        pitch: 0.42,
-        head_pitch: 1.25,
+        head_pitch: 0.55,
         look: 0.0,
+        bend_pitch: 0.25,
+        tail_drop: 1.0,
         feet: [
-            vec3(-0.03, -0.01, 0.06),
-            vec3(-0.03, 0.01, 0.06),
-            vec3(-0.03, 0.05, 0.05),
-            vec3(-0.03, -0.05, 0.05),
+            vec3(-0.02, -0.01, 0.10),
+            vec3(-0.02, 0.01, 0.10),
+            vec3(0.02, 0.05, 0.08),
+            vec3(0.02, -0.05, 0.08),
         ],
         ..Posture::STAND
     }
 }
 
-fn on_side() -> Posture {
+pub(crate) fn on_side() -> Posture {
     Posture {
         settle: 1.0,
         tuck: 1.0,
-        roll: 1.32,
-        head_roll: -0.35,
-        head_pitch: 0.1,
-        look: 0.15,
-        feet: [vec3(0.09, 0.0, 0.03), vec3(0.06, 0.0, 0.03), vec3(-0.10, 0.0, 0.02), vec3(-0.07, 0.0, 0.02)],
+        roll: -1.35,
+        head_roll: 0.25,
+        head_pitch: 0.05,
+        look: 0.1,
+        tail_drop: 1.0,
+        feet: [vec3(0.10, 0.0, 0.05), vec3(0.06, 0.0, 0.05), vec3(-0.10, 0.0, 0.03), vec3(-0.06, 0.0, 0.03)],
         ..Posture::STAND
     }
 }
 
-fn wake(species: Species, t: f32, a: &mut Act) {
+pub(crate) fn paddle(p: &mut Posture, t: f32, hz: f32, far: f32) {
+    for (i, f) in p.feet.iter_mut().enumerate() {
+        f.x += far * wave(t + i as f32 * 0.21 / hz, hz);
+    }
+}
+
+pub(crate) fn dig(p: &mut Posture, t: f32, much: f32) {
+    let scrape = wave(t, 5.0);
+    p.pitch += 0.26 * much;
+    p.head_pitch += 0.42 * much;
+    p.look *= 1.0 - much;
+    p.feet[0] += vec3(0.07 + 0.08 * scrape, 0.0, 0.08 * wave(t + 0.05, 5.0).max(0.0)) * much;
+    p.feet[1] += vec3(0.07 - 0.08 * scrape, 0.0, 0.08 * (-wave(t + 0.05, 5.0)).max(0.0)) * much;
+    p.bend_yaw += 0.10 * scrape * much;
+    p.tail_yaw += 0.35 * wave(t, 4.0) * much;
+}
+
+fn vanish(t: f32, tall: f32, from: f32, to: f32) -> f32 {
+    (tall + 0.75) * ramp(t, from, to)
+}
+
+pub(crate) fn burrow(c: Cue, a: &mut Act) {
+    let t = c.t;
+    let p = &mut a.posture;
+    let busy = hold(t, [0.02, 0.18, 1.0, 1.12]);
+    dig(p, t, busy);
+    p.den = hold(t, [0.10, 0.95, 1.80, 2.10]);
+    let dive = ramp(t, 1.10, 1.45);
+    p.lift = 0.30 * bump(t, 1.08, 1.62);
+    p.pitch += 1.25 * dive;
+    p.head_pitch += 1.0 * dive;
+    p.look *= 1.0 - dive;
+    p.tuck = ramp(t, 1.08, 1.18);
+    p.sink = vanish(t, c.tall, 1.35, 1.80);
+    p.feet[2].x -= 0.12 * dive;
+    p.feet[3].x -= 0.12 * dive;
+    a.scatter = (busy > 0.4 || (1.45..1.6).contains(&t)).then_some(Glyph::Dust);
+    a.snap = 3.0;
+}
+
+pub(crate) fn plunge(c: Cue, a: &mut Act, hop: f32) {
+    let t = c.t;
+    let p = &mut a.posture;
+    let crouch = hold(t, [0.25, 0.50, 0.58, 0.68]);
+    let dive = ramp(t, 0.72, 1.12);
+    p.den = hold(t, [0.0, 0.40, 1.65, 2.05]);
+    p.lift = hop * bump(t, 0.60, 1.20) - 0.05 * crouch;
+    p.pitch = 0.10 * crouch - 0.5 * bump(t, 0.60, 0.88) + 1.2 * dive;
+    p.head_pitch = 0.9 * dive;
+    p.look = 1.0 - ramp(t, 0.5, 0.7);
+    p.tuck = ramp(t, 0.60, 0.70);
+    p.sink = vanish(t, c.tall, 0.98, 1.38);
+    p.feet[2].x = -0.14 * dive;
+    p.feet[3].x = -0.14 * dive;
+    a.scatter = (1.02..1.45).contains(&t).then_some(Glyph::Bubble);
+    a.snap = 3.2;
+}
+
+pub(crate) fn pop_up(c: Cue, a: &mut Act) {
+    let t = c.t;
+    let p = &mut a.posture;
+    let out = ramp(t, 1.12, 1.36);
+    let level = c.tall - 0.02;
+    p.den = hold(t, [0.0, 0.22, 1.60, 1.92]);
+    p.pitch = -1.05 * (1.0 - ramp(t, 1.20, 1.50));
+    p.sink = (c.tall + 0.75 + (level - c.tall - 0.75) * ramp(t, 0.18, 0.48)) * (1.0 - out)
+        + 0.06 * bump(t, 0.98, 1.16);
+    p.lift = 0.34 * bump(t, 1.12, 1.62);
+    p.tuck = 1.0 - ramp(t, 1.42, 1.58);
+    p.head_yaw = 0.7 * wave(t - 0.5, 1.6) * hold(t, [0.5, 0.58, 0.98, 1.08]);
+    p.look = ramp(t, 1.3, 1.6);
+    p.settle = 0.0;
+    a.drift = 0.0;
+    a.snap = 3.2;
+}
+
+fn wake(bird: bool, t: f32, a: &mut Act) {
     let s = bump(t, 0.05, 1.05);
     let p = &mut a.posture;
     a.eyes = if t < 0.55 { Eyes::Asleep } else { Eyes::Open };
     p.mouth = bump(t, 0.1, 0.8);
     p.look = 1.0 - s;
-    if matches!(species, Species::Duck | Species::Penguin) {
-        p.stretch = 1.0 + 0.14 * s;
-        p.wings = [1.2 * s; 2];
+    if bird {
+        p.stretch = 1.0 + 0.10 * s;
+        flap(p, s, 0.5 * s);
         p.head_pitch = -0.4 * s;
     } else {
-        p.pitch = 0.34 * s;
-        p.lift = -0.03 * s;
-        p.head_pitch = -0.35 * s;
-        p.feet[0].x = 0.13 * s;
-        p.feet[1].x = 0.13 * s;
-        p.tail_pitch = 0.6 * s;
-        p.ear_pitch = [-0.4 * s; 2];
-        p.bend_pitch = -0.2 * s;
+        stretch_out(p, s);
     }
 }
 
-fn cat(mood: Mood, c: Cue, a: &mut Act) {
-    let t = c.t;
-    match mood {
-        Mood::Idle => {
-            a.posture = if c.variant.is_multiple_of(2) { sit() } else { loaf() };
-            let p = &mut a.posture;
-            p.tail_yaw = 0.85;
-            p.tail_sway = 0.42 + 0.14 * wave(t, 0.35);
-            p.tail_curl = -0.25 + 0.1 * wave(t, 0.35);
-            p.ear_spread = [0.25 * flick(t, 3.7, 0.0), 0.25 * flick(t, 5.3, 1.1)];
-        }
-        Mood::Nap => a.posture = curl(),
-        Mood::Play => {
-            let p = &mut a.posture;
-            let crouch = 1.0 - ramp(t, 0.55, 0.7);
-            p.pitch = 0.22 * crouch;
-            p.lift = -0.045 * crouch;
-            p.bend_yaw = 0.24 * wave(t, 4.0) * crouch;
-            p.tail_yaw = 0.5 * wave(t, 3.0) * crouch;
-            p.tail_pitch = 0.4;
-            p.ear_pitch = [0.25; 2];
-            for (i, start) in [0.62, 0.92, 1.22].into_iter().enumerate() {
-                let s = bump(t, start, start + 0.30);
-                if s > 0.0 {
-                    let paw = i % 2;
-                    p.feet[paw] = c.aim * s + Vec3::Z * 0.10 * s;
-                    p.pitch = -0.22 * s;
-                    p.roll = if paw == 0 { -0.12 } else { 0.12 } * s;
-                    p.head_roll = if paw == 0 { 0.16 } else { -0.16 } * s;
-                }
-            }
-            a.snap = 2.6;
-        }
-        Mood::Fidget => {
-            a.posture = sit();
-            let p = &mut a.posture;
-            let up = ramp(t, 0.1, 0.4) * (1.0 - ramp(t, 2.7, 3.1));
-            let rub = wave(t, 1.7);
-            p.feet[0] = vec3(0.19, -0.02, 0.32 + 0.055 * rub) * up;
-            p.head_pitch = (-0.04 + 0.14 * rub) * up;
-            p.head_roll = -0.26 * up;
-            p.head_yaw = 0.18 * up;
-            p.look = 1.0 - up;
-            p.tail_yaw = 0.7;
-            p.tail_sway = 0.4;
-            p.tongue = 0.45 * up * (rub > 0.0) as u8 as f32;
-            a.eyes = if up > 0.5 { Eyes::Happy } else { Eyes::Open };
-        }
-        _ => {
-            a.posture = loaf();
-            let p = &mut a.posture;
-            p.tail_pitch = 0.75;
-            p.tail_curl = 0.12;
-            p.tail_sway = 0.08 * wave(t, 9.0);
-            p.head_pitch = -0.16;
-            p.head_roll = 0.2 * wave(t, 0.7);
-            p.stretch = 1.0 + 0.008 * wave(t, 13.0);
-        }
-    }
-}
-
-fn shiba(mood: Mood, c: Cue, a: &mut Act) {
-    let t = c.t;
-    match mood {
-        Mood::Idle => {
-            a.posture = sit();
-            let p = &mut a.posture;
-            let tilt = wave(t, 0.13);
-            p.head_roll = if tilt > 0.35 {
-                0.36
-            } else if tilt < -0.35 {
-                -0.36
-            } else {
-                0.0
-            };
-            p.tail_yaw = 0.24 * wave(t, 2.2);
-            p.tongue = 0.6 * (wave(t, 0.09) > 0.5) as u8 as f32;
-        }
-        Mood::Nap => {
-            a.posture = on_back();
-            let p = &mut a.posture;
-            p.roll = PI - 0.18;
-            p.tongue = 0.8;
-            let dream = flick(t, 4.5, 0.0);
-            p.feet[2].x += 0.05 * dream;
-            p.feet[3].x -= 0.05 * dream;
-        }
-        Mood::Play => {
-            let p = &mut a.posture;
-            let bow = ramp(t, 0.0, 0.2) * (1.0 - ramp(t, 1.05, 1.25));
-            let hop = bump(t, 1.1, 1.45);
-            p.pitch = 0.46 * bow - 0.25 * hop;
-            p.lift = -0.035 * bow + 0.22 * hop;
-            p.tuck = hop;
-            p.feet[0] = vec3(0.12, 0.05, 0.0) * bow;
-            p.feet[1] = vec3(0.12, -0.05, 0.0) * bow;
-            p.head_pitch = -0.32 * bow;
-            p.tail_yaw = 0.65 * wave(t, 5.5);
-            p.bend_yaw = 0.16 * wave(t, 5.5);
-            p.mouth = 0.8;
-            p.tongue = 0.9;
-            a.snap = 1.8;
-        }
-        Mood::Fidget => {
-            let p = &mut a.posture;
-            let go = ramp(t, 0.1, 0.5) * (1.0 - ramp(t, 2.5, 3.0));
-            p.yaw = TAU * 2.0 * ramp(t, 0.2, 2.8);
-            p.bend_yaw = 0.95 * go;
-            p.head_yaw = 0.8 * go;
-            p.look = 1.0 - go;
-            p.tail_yaw = 0.6 * go + 0.3 * wave(t, 4.0);
-            let run = wave(t, 4.0) * go;
-            p.feet[0].z = 0.06 * run.max(0.0);
-            p.feet[3].z = 0.06 * run.max(0.0);
-            p.feet[1].z = 0.06 * (-run).max(0.0);
-            p.feet[2].z = 0.06 * (-run).max(0.0);
-            p.mouth = 0.7 * go;
-            a.snap = 2.0;
-        }
-        _ => {
-            let p = &mut a.posture;
-            let wag = wave(t, 4.5);
-            p.bend_yaw = 0.30 * wag;
-            p.tail_yaw = 0.9 * wag;
-            p.lift = 0.05 * wave(t, 2.25).abs();
-            p.head_roll = 0.22 * wave(t, 1.1);
-            p.head_pitch = -0.2;
-            p.ear_pitch = [-0.55; 2];
-            p.tongue = 1.0;
-            p.mouth = 0.8;
-            a.snap = 2.5;
-        }
-    }
-}
-
-fn fox(mood: Mood, c: Cue, a: &mut Act) {
-    let t = c.t;
-    match mood {
-        Mood::Idle => {
-            a.posture = sit();
-            let p = &mut a.posture;
-            p.tail_yaw = -0.95;
-            p.tail_sway = -0.55 + 0.05 * wave(t, 0.3);
-            p.tail_pitch = 0.35;
-            p.tail_curl = -0.1;
-            p.ear_spread = [0.3 * wave(t, 0.21).max(0.0), -0.3 * wave(t, 0.17).max(0.0)];
-            p.ear_pitch = [0.15 * wave(t, 0.19), 0.15 * wave(t, 0.23)];
-        }
-        Mood::Nap => {
-            a.posture = curl();
-            let p = &mut a.posture;
-            p.tail_yaw = -1.0;
-            p.tail_sway = -0.72;
-            p.tail_pitch = -0.2;
-            p.tail_curl = 0.05;
-        }
-        Mood::Play => {
-            let p = &mut a.posture;
-            let crouch = ramp(t, 0.0, 0.25) * (1.0 - ramp(t, 0.42, 0.5));
-            let leap = bump(t, 0.45, 1.0);
-            let dive = ramp(t, 0.62, 0.95);
-            let stuck = ramp(t, 0.95, 1.0) * (1.0 - ramp(t, 1.6, 1.85));
-            p.lift = -0.05 * crouch + 0.62 * leap + 0.10 * stuck;
-            p.pitch = 0.15 * crouch - 0.55 * bump(t, 0.45, 0.72) + 0.95 * dive * (1.0 - ramp(t, 1.6, 1.85));
-            p.head_pitch = 0.75 * dive * (1.0 - ramp(t, 1.6, 1.85));
-            p.tuck = ramp(t, 0.47, 0.55) * (1.0 - ramp(t, 1.65, 1.8));
-            p.settle = 0.0;
-            p.look = 0.0;
-            p.bend_yaw = 0.26 * wave(t, 5.0) * stuck;
-            p.tail_yaw = 0.7 * wave(t, 5.0) * stuck;
-            p.tail_pitch = 0.5 * stuck;
-            for f in &mut p.feet[2..] {
-                f.x = -0.08 * leap + 0.05 * wave(t, 5.0) * stuck;
-            }
-            a.drift = if (0.45..1.0).contains(&t) { 1.1 } else { 0.0 };
-            a.snap = 3.0;
-        }
-        Mood::Fidget => {
-            let p = &mut a.posture;
-            let down = ramp(t, 0.0, 0.4) * (1.0 - ramp(t, 2.6, 3.1));
-            p.pitch = 0.24 * down;
-            p.head_pitch = (0.48 + 0.07 * wave(t, 3.4)) * down;
-            p.head_yaw = 0.45 * wave(t, 0.5) * down;
-            p.look = 1.0 - down;
-            p.tail_pitch = 0.45 * down;
-            p.tail_yaw = 0.25 * wave(t, 0.8);
-            p.feet[0].z = 0.05 * wave(t, 0.9).max(0.0);
-            p.ear_pitch = [0.25 * down; 2];
-        }
-        _ => {
-            a.posture = on_back();
-            let p = &mut a.posture;
-            p.bend_yaw = 0.42 * wave(t, 1.6);
-            p.roll = PI + 0.35 * wave(t, 1.6);
-            p.tail_yaw = 0.5 * wave(t, 1.6);
-            for (i, f) in p.feet.iter_mut().enumerate() {
-                f.x += 0.045 * wave(t + i as f32 * 0.13, 1.9);
-            }
-            p.mouth = 0.8;
-        }
-    }
-}
-
-fn bunny(mood: Mood, c: Cue, a: &mut Act) {
-    let t = c.t;
-    let upright = Posture {
-        pitch: -1.0,
-        feet: [
-            vec3(-0.02, -0.03, 0.17),
-            vec3(-0.02, 0.03, 0.17),
-            vec3(0.13, 0.02, 0.0),
-            vec3(0.13, -0.02, 0.0),
-        ],
-        ..sit()
-    };
-    match mood {
-        Mood::Idle => {
-            a.posture = if c.variant.is_multiple_of(3) { upright } else { loaf() };
-            let p = &mut a.posture;
-            p.ear_spread = [0.3 * wave(t, 0.16).max(0.0), -0.3 * wave(t, 0.13).max(0.0)];
-            p.ear_pitch = [0.35 * wave(t, 0.11).max(0.0), -0.5 * (wave(t, 0.09) > 0.3) as u8 as f32];
-            p.head_pitch = 0.025 * wave(t, 5.0);
-        }
-        Mood::Nap => {
-            a.posture = on_side();
-            a.posture.ear_pitch = [-0.75, -0.55];
-        }
-        Mood::Play => {
-            let p = &mut a.posture;
-            let leap = bump(t, 0.12, 0.72);
-            p.lift = -0.05 * bump(t, 0.0, 0.14) + 0.62 * leap - 0.04 * bump(t, 0.7, 0.88);
-            p.tuck = ramp(t, 0.12, 0.2) * (1.0 - ramp(t, 0.66, 0.74));
-            p.bend_yaw = 1.0 * bump(t, 0.16, 0.7);
-            p.roll = 0.62 * bump(t, 0.2, 0.7);
-            p.yaw = TAU * 0.5 * ramp(t, 0.15, 0.7);
-            p.ear_pitch = [-0.8 * leap, 0.4 * leap];
-            p.feet[2].x = -0.13 * leap;
-            p.feet[3].x = -0.11 * leap;
-            p.look = 0.0;
-            a.snap = 3.2;
-        }
-        Mood::Fidget => {
-            a.posture = upright;
-            let p = &mut a.posture;
-            let rub = wave(t, 2.6);
-            p.feet[0] = vec3(0.09, -0.02, 0.31 + 0.055 * rub);
-            p.feet[1] = vec3(0.09, 0.02, 0.31 - 0.055 * rub);
-            p.head_pitch = -0.02 + 0.1 * rub.abs();
-            p.look = 0.0;
-            p.ear_pitch = [-0.4, -0.4 + 0.5 * bump(t, 1.4, 2.6)];
-            a.eyes = Eyes::Happy;
-        }
-        _ => {
-            a.posture = loaf();
-            let p = &mut a.posture;
-            p.stretch = 0.93 + 0.01 * wave(t, 11.0);
-            p.ear_pitch = [-1.05; 2];
-            p.head_pitch = -0.10;
-            p.look = 0.3;
-        }
-    }
-}
-
-fn panda(mood: Mood, c: Cue, a: &mut Act) {
-    let t = c.t;
-    let slump = Posture {
-        pitch: -1.12,
-        stretch: 0.97,
-        feet: [
-            vec3(0.06, -0.04, 0.16),
-            vec3(0.06, 0.04, 0.16),
-            vec3(0.32, 0.04, 0.05),
-            vec3(0.32, -0.04, 0.05),
-        ],
-        ..sit()
-    };
-    match mood {
-        Mood::Idle => {
-            a.posture = slump;
-            let p = &mut a.posture;
-            p.head_roll = 0.13 * wave(t, 0.17);
-            p.roll = 0.05 * wave(t, 0.21);
-            p.feet[2].z += 0.03 * wave(t, 0.8).max(0.0);
-        }
-        Mood::Nap => {
-            a.posture = Posture {
-                yaw: 1.3,
-                pitch: 0.40,
-                head_pitch: 0.62,
-                tuck: 0.0,
-                feet: [
-                    vec3(0.02, 0.10, 0.0),
-                    vec3(0.02, -0.10, 0.0),
-                    vec3(0.07, 0.03, 0.0),
-                    vec3(0.07, -0.03, 0.0),
-                ],
-                ear_pitch: [0.1; 2],
-                ..loaf()
-            };
-        }
-        Mood::Play => {
-            let spin = ramp(t, 0.15, 1.1);
-            let rolling = ramp(t, 0.12, 0.2) * (1.0 - ramp(t, 1.05, 1.15));
-            a.posture = slump;
-            let p = &mut a.posture;
-            if t < 1.12 {
-                p.pitch = TAU * spin;
-                p.head_pitch = TAU * spin + 0.55 * rolling;
-                p.lift = 0.12 * rolling;
-                p.settle = 1.0;
-                p.tuck = rolling;
-                p.look = 0.0;
-                p.feet = [Vec3::Z * 0.05; 4];
-                a.eyes = Eyes::Happy;
-            } else {
-                p.pitch = -1.12 + 0.22 * wave(t - 1.12, 2.2) * (1.9 - t).max(0.0);
-                p.head_roll = 0.3 * wave(t - 1.12, 1.8) * (1.9 - t).max(0.0);
-            }
-            a.drift = if (0.15..1.1).contains(&t) { 0.9 } else { 0.0 };
-            a.snap = 4.0;
-        }
-        Mood::Fidget => {
-            a.posture = slump;
-            let p = &mut a.posture;
-            let bite = wave(t, 2.8);
-            p.prop = ramp(t, 0.0, 0.25) * (1.0 - ramp(t, 2.8, 3.1));
-            p.feet[0] = vec3(0.17, 0.00, 0.33);
-            p.feet[1] = vec3(0.17, 0.00, 0.33);
-            p.mouth = 0.5 * bite.max(0.0);
-            p.head_pitch = 0.10 + 0.05 * bite;
-            p.look = 0.35;
-        }
-        _ => {
-            a.posture = on_back();
-            let p = &mut a.posture;
-            p.roll = PI + 0.5 * wave(t, 0.8);
-            p.feet[2] = vec3(0.06, -0.02, -0.02 + 0.04 * wave(t, 1.6));
-            p.feet[3] = vec3(0.06, 0.02, -0.02 - 0.04 * wave(t, 1.6));
-            p.mouth = 0.6;
-        }
-    }
-}
-
-fn capybara(mood: Mood, c: Cue, a: &mut Act) {
-    let t = c.t;
-    match mood {
-        Mood::Idle => {
-            a.posture = loaf();
-            let p = &mut a.posture;
-            p.look = 0.45;
-            p.head_pitch = -0.06;
-            p.ear_spread = [0.4 * flick(t, 4.1, 0.0), 0.4 * flick(t, 6.7, 2.0)];
-            a.eyes = if wave(t, 0.08) > 0.2 { Eyes::Asleep } else { Eyes::Open };
-        }
-        Mood::Nap => {
-            a.posture = loaf();
-            let p = &mut a.posture;
-            p.stretch = 0.92;
-            p.head_pitch = -0.06;
-            p.prop = 1.0;
-            p.feet[0] = vec3(0.16, 0.05, 0.0);
-            p.feet[1] = vec3(0.16, -0.05, 0.0);
-            p.feet[2].x = -0.12;
-            p.feet[3].x = -0.12;
-        }
-        Mood::Play => {
-            let p = &mut a.posture;
-            p.ear_spread = [0.55 * flick(t, 0.5, 0.0) * (t < 0.9) as u8 as f32, 0.0];
-            p.head_roll = 0.10 * ramp(t, 0.6, 1.4);
-            p.look = 0.5;
-            a.eyes = if (0.9..1.8).contains(&t) { Eyes::Asleep } else { Eyes::Open };
-        }
-        Mood::Fidget => {
-            let p = &mut a.posture;
-            p.head_roll = 0.09 * wave(t, 1.8);
-            p.head_yaw = 0.05 * (t * 1.8 * TAU).cos();
-            p.head_pitch = 0.14;
-            p.mouth = 0.35 * wave(t, 1.8).max(0.0);
-            p.ear_spread = [0.3 * flick(t, 1.6, 0.0), 0.0];
-        }
-        _ => {
-            a.posture = on_side();
-            let p = &mut a.posture;
-            p.roll = 1.2;
-            p.feet[2].x += 0.035 * wave(t, 1.2);
-            p.head_roll = -0.5;
-        }
-    }
-}
-
-fn axolotl(mood: Mood, c: Cue, a: &mut Act) {
-    let t = c.t;
-    let flutter = |s: f32| [0.16 * wave(t, 0.9 * s), 0.16 * wave(t + 0.2, 0.9 * s)];
-    match mood {
-        Mood::Idle => {
-            let p = &mut a.posture;
-            p.lift = 0.13 + 0.035 * wave(t, 0.4);
-            p.tuck = 1.0;
-            p.pitch = -0.08 + 0.05 * wave(t + 0.4, 0.4);
-            for (i, f) in p.feet.iter_mut().enumerate() {
-                *f = vec3(0.04 * wave(t + i as f32 * 0.31, 0.7), 0.0, 0.03);
-            }
-            p.ear_pitch = flutter(1.0);
-            p.tail_yaw = 0.22 * wave(t, 0.5);
-            p.tail_sway = 0.24 * wave(t - 0.3, 0.5);
-        }
-        Mood::Nap => {
-            a.posture = loaf();
-            let p = &mut a.posture;
-            p.stretch = 0.9;
-            p.feet[0] = vec3(0.02, 0.10, 0.0);
-            p.feet[1] = vec3(0.02, -0.10, 0.0);
-            p.feet[2] = vec3(-0.05, 0.09, 0.0);
-            p.feet[3] = vec3(-0.05, -0.09, 0.0);
-            p.ear_spread = [-0.55, 0.55];
-            p.tail_pitch = -0.12;
-            p.tail_curl = -0.10;
-            p.tail_sway = 0.18;
-        }
-        Mood::Play => {
-            let p = &mut a.posture;
-            let up = ramp(t, 0.0, 0.2) * (1.0 - ramp(t, 0.95, 1.2));
-            p.lift = 0.30 * up;
-            p.tuck = up;
-            p.roll = TAU * ramp(t, 0.15, 0.95);
-            p.tail_sway = 0.45 * wave(t, 3.0);
-            p.ear_pitch = [-0.5 * up; 2];
-            p.look = 0.0;
-            a.drift = 1.3 * up;
-            a.snap = 4.0;
-        }
-        Mood::Fidget => {
-            let p = &mut a.posture;
-            p.lift = 0.05;
-            p.tuck = 0.6;
-            p.bend_yaw = 0.35 * wave(t, 1.0);
-            p.tail_yaw = 0.45 * wave(t - 0.12, 1.0);
-            p.tail_sway = 0.5 * wave(t - 0.24, 1.0);
-            p.mouth = bump(t, 0.8, 2.2);
-            p.ear_pitch = flutter(2.2);
-        }
-        _ => {
-            let p = &mut a.posture;
-            p.lift = 0.20 + 0.04 * wave(t, 1.0);
-            p.tuck = 1.0;
-            p.pitch = -0.72;
-            p.feet[0] = vec3(0.03, 0.10, 0.10 + 0.07 * wave(t, 2.2));
-            p.feet[1] = vec3(0.03, -0.10, 0.10 - 0.07 * wave(t, 2.2));
-            p.ear_pitch = flutter(2.5);
-            p.head_roll = 0.2 * wave(t, 1.1);
-            p.tail_sway = 0.3 * wave(t, 1.1);
-            p.mouth = 0.6;
-        }
-    }
-}
-
-fn frog(mood: Mood, c: Cue, a: &mut Act) {
-    let t = c.t;
-    let squat = Posture {
-        pitch: -0.12,
-        feet: [vec3(0.02, 0.03, 0.0), vec3(0.02, -0.03, 0.0), vec3(0.10, 0.06, 0.0), vec3(0.10, -0.06, 0.0)],
-        ..loaf()
-    };
-    match mood {
-        Mood::Idle => {
-            a.posture = squat;
-            a.posture.stretch = 1.0 + 0.028 * wave(t, 1.6);
-        }
-        Mood::Nap => {
-            a.posture = squat;
-            let p = &mut a.posture;
-            p.stretch = 0.76;
-            p.head_pitch = -0.1;
-            for (i, f) in p.feet.iter_mut().enumerate() {
-                f.y += if i % 2 == 0 { 0.08 } else { -0.08 };
-            }
-        }
-        Mood::Play => {
-            a.posture = squat;
-            let p = &mut a.posture;
-            let zap = bump(t, 0.16, 0.46);
-            p.tongue = zap;
-            p.mouth = ramp(t, 0.05, 0.14) * (1.0 - ramp(t, 0.5, 0.6));
-            p.pitch = -0.12 - 0.12 * zap;
-            p.stretch = 1.0 - 0.10 * bump(t, 0.0, 0.16) + 0.08 * zap - 0.05 * bump(t, 0.5, 0.7);
-            a.eyes = if t > 0.5 { Eyes::Happy } else { Eyes::Open };
-            a.snap = 6.0;
-        }
-        Mood::Fidget => {
-            a.posture = squat;
-            let p = &mut a.posture;
-            let croak = bump(t, 0.3, 0.9) + bump(t, 1.2, 1.8) + bump(t, 2.1, 2.7);
-            p.stretch = 1.0 + 0.17 * croak;
-            p.mouth = croak;
-            p.head_pitch = -0.16 * croak;
-            a.snap = 1.8;
-        }
-        _ => {
-            a.posture = squat;
-            let p = &mut a.posture;
-            let hop = wave(t, 1.3).max(0.0);
-            p.settle = 1.0;
-            p.lift = 0.24 * hop;
-            p.tuck = (hop * 4.0).min(1.0);
-            p.stretch = 1.0 + 0.12 * wave(t, 1.3);
-            p.roll = 0.14 * wave(t, 0.65);
-            p.mouth = 0.5;
-            a.snap = 3.0;
-        }
-    }
-}
-
-fn duck(mood: Mood, c: Cue, a: &mut Act) {
-    let t = c.t;
-    let nest = Posture { settle: 1.0, ..Posture::STAND };
-    match mood {
-        Mood::Idle => {
-            a.posture = if c.variant.is_multiple_of(2) { nest } else { Posture::STAND };
-            let p = &mut a.posture;
-            p.head_roll = 0.24 * (wave(t, 0.14) > 0.4) as u8 as f32;
-            p.bend_yaw = 0.22 * flick(t, 4.4, 0.0);
-        }
-        Mood::Nap => {
-            a.posture = nest;
-            let p = &mut a.posture;
-            p.head_yaw = 2.55;
-            p.head_pitch = 0.42;
-            p.stretch = 0.95;
-        }
-        Mood::Play => {
-            let p = &mut a.posture;
-            let fly = bump(t, 0.12, 1.15);
-            p.lift = 0.36 * fly;
-            p.tuck = (fly * 5.0).min(1.0);
-            p.wings = [(0.7 + 0.75 * wave(t, 7.0)) * (fly * 3.0).min(1.0); 2];
-            p.pitch = -0.22 * fly;
-            p.mouth = 1.0;
-            for f in &mut p.feet[2..] {
-                f.x = 0.04 * wave(t, 6.0) * fly;
-            }
-            a.snap = 4.0;
-        }
-        Mood::Fidget => {
-            let p = &mut a.posture;
-            let shake = bump(t, 0.2, 1.4);
-            p.bend_yaw = 0.42 * wave(t, 6.0) * shake;
-            p.wings = [0.35 * shake + 0.15 * wave(t, 6.0) * shake; 2];
-            let preen = bump(t, 1.6, 3.0);
-            p.head_yaw = 1.5 * preen;
-            p.head_pitch = (0.45 + 0.1 * wave(t, 4.0)) * preen;
-            p.look = 1.0 - preen;
-            a.snap = 2.5;
-        }
-        _ => {
-            let p = &mut a.posture;
-            p.stretch = 1.0 + 0.09 * wave(t, 2.4);
-            p.roll = 0.17 * wave(t, 1.2);
-            p.head_roll = -0.2 * wave(t, 1.2);
-            p.bend_yaw = 0.25 * wave(t, 2.4);
-            p.wings = [0.35 + 0.3 * wave(t, 2.4); 2];
-            a.snap = 2.0;
-        }
-    }
-}
-
-fn penguin(mood: Mood, c: Cue, a: &mut Act) {
-    let t = c.t;
-    match mood {
-        Mood::Idle => {
-            let p = &mut a.posture;
-            p.wings = [0.32 + 0.08 * wave(t, 0.5); 2];
-            p.roll = 0.045 * wave(t, 0.35);
-            p.head_roll = 0.2 * (wave(t, 0.12) > 0.5) as u8 as f32;
-        }
-        Mood::Nap => {
-            let p = &mut a.posture;
-            p.roll = 0.09 * wave(t, 0.22);
-            p.head_pitch = 0.34 + 0.12 * wave(t, 0.22).max(0.0);
-            p.wings = [0.05; 2];
-            p.stretch = 0.94;
-        }
-        Mood::Play => {
-            let p = &mut a.posture;
-            let flat = ramp(t, 0.12, 0.38) * (1.0 - ramp(t, 1.45, 1.8));
-            p.pitch = 1.32 * flat;
-            p.settle = flat;
-            p.tuck = flat;
-            p.lift = 0.20 * bump(t, 0.05, 0.4);
-            p.head_pitch = 0.12 * flat;
-            p.wings = [1.15 * flat + 0.1 * wave(t, 3.0) * flat; 2];
-            p.feet[2] = vec3(-0.05, 0.0, 0.0) * flat;
-            p.feet[3] = vec3(-0.05, 0.0, 0.0) * flat;
-            a.eyes = if flat > 0.6 { Eyes::Happy } else { Eyes::Open };
-            a.drift = 3.4 * ramp(t, 0.25, 0.4) * (1.0 - ramp(t, 0.6, 1.5));
-            a.snap = 2.6;
-        }
-        Mood::Fidget => {
-            let p = &mut a.posture;
-            let flap = bump(t, 0.2, 2.2);
-            p.wings = [(0.75 + 0.55 * wave(t, 4.0)) * flap; 2];
-            p.head_pitch = -0.36 * flap;
-            p.stretch = 1.0 + 0.06 * flap;
-            p.mouth = flap;
-            p.look = 1.0 - flap;
-            p.bend_yaw = 0.3 * wave(t, 6.0) * bump(t, 2.3, 3.0);
-            a.snap = 2.0;
-        }
-        _ => {
-            let p = &mut a.posture;
-            p.wings = [1.45 + 0.2 * wave(t, 3.0); 2];
-            p.roll = 0.2 * wave(t, 1.5);
-            p.feet[2].z = 0.05 * wave(t, 1.5).max(0.0);
-            p.feet[3].z = 0.05 * (-wave(t, 1.5)).max(0.0);
-            p.lift = 0.03 * wave(t, 3.0).abs();
-            a.snap = 2.0;
-        }
-    }
+pub(crate) fn stretch_out(p: &mut Posture, s: f32) {
+    p.pitch = 0.36 * s;
+    p.lift = -0.03 * s;
+    p.head_pitch = -0.30 * s;
+    p.feet[0].x = 0.16 * s;
+    p.feet[1].x = 0.16 * s;
+    p.flat[0] = s;
+    p.tail_pitch = 0.5 * s;
+    p.ear_pitch = [-0.4 * s; 2];
+    p.bend_pitch = -0.28 * s;
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn cue(t: f32) -> Cue {
+        Cue { t, aim: Vec3::X * 0.24, variant: 0, tall: 0.6, turn: 0.0, left: false }
+    }
+
     #[test]
     fn channels_round_trip() {
         let c: [f32; CHANNELS] = std::array::from_fn(|i| i as f32 + 0.5);
         assert_eq!(Posture::from_channels(&c).channels(), c);
+        let named = Posture { yaw: 7.0, ..Posture::STAND };
+        assert_eq!(named.channels()[YAW], 7.0);
     }
 
     #[test]
-    fn every_animal_has_its_own_take_on_every_mood() {
-        for mood in [Mood::Idle, Mood::Nap, Mood::Play, Mood::Fidget, Mood::Happy] {
+    fn every_animal_has_its_own_take_on_every_shared_mood() {
+        for mood in [Mood::Idle, Mood::Nap, Mood::Play, Mood::Happy, Mood::Hide] {
             for (i, a) in Species::ALL.into_iter().enumerate() {
                 for b in &Species::ALL[i + 1..] {
-                    let differs = (0..20).any(|k| {
-                        let cue = Cue { t: k as f32 * 0.09, aim: Vec3::X, variant: 0 };
-                        perform(a, mood, cue).posture.channels() != perform(*b, mood, cue).posture.channels()
-                    });
-                    assert!(differs, "{} and {} share {}", a.id(), b.id(), mood.id());
+                    let differs = a.habits().den.kind != b.habits().den.kind && mood == Mood::Hide
+                        || (0..40).any(|k| {
+                            let c = cue(k as f32 * 0.09);
+                            perform(a, mood, c).posture.channels() != perform(*b, mood, c).posture.channels()
+                        });
+                    assert!(differs, "{} and {} share {mood:?}", a.id(), b.id());
                 }
             }
         }
     }
 
     #[test]
+    fn every_animal_knows_enough_tricks_and_names_each_one() {
+        for s in Species::ALL {
+            let h = s.habits();
+            assert!(h.tricks().count() >= 4, "{} knows too few tricks", s.id());
+            for m in [Mood::Nap, Mood::Play, Mood::Happy] {
+                assert!(h.known(m).is_some(), "{} has no {m:?}", s.id());
+            }
+            for (i, m) in h.moves.iter().enumerate() {
+                assert!(!h.moves[..i].iter().any(|n| n.mood == m.mood || n.label == m.label), "{}", m.label);
+                let still = (0..40).all(|k| {
+                    let t = k as f32 * 0.1;
+                    perform(s, m.mood, cue(t)).posture.channels() == Posture::STAND.channels()
+                });
+                assert!(!still, "{} does nothing for {}", s.id(), m.label);
+            }
+        }
+    }
+
+    #[test]
+    fn hiding_ends_out_of_sight_and_emerging_ends_above_ground() {
+        for s in Species::ALL {
+            let tall = s.blueprint().head_centre.z;
+            let end = |mood, t| perform(s, mood, Cue { tall, ..cue(t) }).posture;
+            let gone = end(Mood::Hide, HIDING);
+            assert!(gone.sink > tall + 0.4 && gone.den < 0.01, "{} is still in view", s.id());
+            let back = end(Mood::Emerge, EMERGING);
+            assert!(back.sink.abs() < 0.01 && back.den < 0.01, "{} is stuck", s.id());
+        }
+    }
+
+    #[test]
+    fn facing_the_other_way_mirrors_a_move() {
+        for m in Species::Cat.habits().moves {
+            let there = perform(Species::Cat, m.mood, cue(0.8)).posture;
+            let back = perform(Species::Cat, m.mood, Cue { left: true, ..cue(0.8) }).posture;
+            assert_eq!(back.mirrored().channels(), there.channels(), "{}", m.label);
+        }
+    }
+
+    #[test]
     fn naps_are_taken_with_closed_eyes() {
         for s in Species::ALL {
-            let cue = Cue { t: 1.0, aim: Vec3::X, variant: 0 };
-            assert_eq!(perform(s, Mood::Nap, cue).eyes, Eyes::Asleep);
+            assert_eq!(perform(s, Mood::Nap, cue(1.0)).eyes, Eyes::Asleep);
         }
     }
 }

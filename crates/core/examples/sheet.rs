@@ -1,5 +1,5 @@
 use pitterpat_core::glam::Quat;
-use pitterpat_core::{model::Model, raster::*, rig::Pose, species::Species, wear::Accessory};
+use pitterpat_core::{animals::Species, model::Model, raster::*, rig::Pose, wear::Accessory};
 use std::io::Write;
 
 fn main() {
@@ -25,14 +25,11 @@ fn main() {
             let mut row = vec![];
             let t = std::time::Instant::now();
             for yaw in yaws {
-                let mut pose = Pose::rest(&m.blueprint);
-                let q = Quat::from_rotation_z(yaw.to_radians());
-                pose.position = q * pose.position;
-                pose.rotation = q;
-                pose.head = q;
-                pose.feet = pose.feet.map(|f| q * f);
+                let turn = Quat::from_rotation_z(yaw.to_radians());
+                let mut pose = Pose::rest(&m.blueprint).turned(&m.blueprint, turn);
+                pose.head *= Quat::from_rotation_y(-0.2);
                 let mut c = Canvas::default();
-                c.draw(&m, &pose, &Shot { scale, outline: Outline::Sticker, shadow: true });
+                c.draw(&m, &pose, &Shot { scale, outline: Outline::Sticker, shadow: true, fine: true });
                 row.push(c);
             }
             eprintln!(
@@ -45,20 +42,21 @@ fn main() {
             rows.push(row);
         }
     }
-    let per = 2;
+    let per = if rows.len() > 1 { 2 } else { 1 };
     let (w, h) = (rows[0][0].width, rows[0][0].height);
-    let cols = 4 * per;
+    let (cw, ch, left, top) = (w * 62 / 100, h * 62 / 100, w * 19 / 100, h * 26 / 100);
+    let cols = yaws.len() * per;
     let lines = rows.len().div_ceil(per);
-    let mut out = vec![0u8; w * cols * h * lines * 3];
+    let mut out = vec![0xF0u8; cw * cols * ch * lines * 3];
     for (r, row) in rows.iter().enumerate() {
         for (i, c) in row.iter().enumerate() {
-            let (ox, oy) = ((r % per * 4 + i) * w, r / per * h);
-            for y in 0..h {
-                for x in 0..w {
-                    let p = c.pixels[y * w + x];
+            let (ox, oy) = ((r % per * yaws.len() + i) * cw, r / per * ch);
+            for y in 0..ch {
+                for x in 0..cw {
+                    let p = c.pixels[(y + top) * w + x + left];
                     let a = p >> 24;
-                    let o = ((oy + y) * w * cols + ox + x) * 3;
-                    for (k, bg) in [0xE8u32, 0xEE, 0xF2].into_iter().enumerate() {
+                    let o = ((oy + y) * cw * cols + ox + x) * 3;
+                    for (k, bg) in [0xD9u32, 0xE6, 0xEC].into_iter().enumerate() {
                         out[o + k] = (((p >> (8 * k)) & 255) + bg * (255 - a) / 255).min(255) as u8;
                     }
                 }
@@ -66,6 +64,6 @@ fn main() {
         }
     }
     let mut f = std::fs::File::create(&args[1]).unwrap();
-    writeln!(f, "P6 {} {} 255", w * cols, h * lines).unwrap();
+    writeln!(f, "P6 {} {} 255", cw * cols, ch * lines).unwrap();
     f.write_all(&out).unwrap();
 }

@@ -1,5 +1,6 @@
 use crate::desk::{Desk, Screen};
 use crate::menu::{Item, Order};
+use crate::news::Question;
 use crate::stage::{Failure, Frame, Stage};
 use pitterpat_core::cursor::Cursor;
 use std::cell::RefCell;
@@ -9,6 +10,7 @@ use std::mem::{size_of, zeroed};
 use std::ptr::{null, null_mut};
 use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::*;
+use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
 use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
@@ -47,7 +49,7 @@ pub struct Windows {
     size: (i32, i32),
     timer: HANDLE,
     shown: bool,
-    covered: bool,
+    busy: bool,
     frames: u32,
     held: bool,
     pressed: bool,
@@ -111,6 +113,15 @@ pub fn reset_cursor() -> std::io::Result<()> {
         return Err(std::io::Error::last_os_error());
     }
     Ok(())
+}
+
+pub fn ask(question: &Question) -> Option<bool> {
+    let style = MB_YESNO | MB_ICONQUESTION | MB_SETFOREGROUND | MB_TOPMOST;
+    match unsafe { MessageBoxW(null_mut(), wide(&question.text).as_ptr(), wide(APP).as_ptr(), style) } {
+        IDYES => Some(true),
+        IDNO => Some(false),
+        _ => None,
+    }
 }
 
 pub fn autostart_enabled() -> bool {
@@ -207,7 +218,7 @@ impl Windows {
                 size: (0, 0),
                 timer,
                 shown: false,
-                covered: false,
+                busy: false,
                 frames: 0,
                 held: false,
                 pressed: false,
@@ -400,6 +411,7 @@ unsafe extern "system" fn collect(monitor: HMONITOR, _: HDC, _: *mut RECT, list:
                 h: (r.bottom - r.top).into(),
                 scale: f64::from(dx) / 96.0,
                 density: 1.0,
+                covered: false,
             };
             let first = if info.dwFlags & MONITORINFOF_PRIMARY != 0 { 0 } else { screens.len() };
             screens.insert(first, screen);
@@ -408,16 +420,73 @@ unsafe extern "system" fn collect(monitor: HMONITOR, _: HDC, _: *mut RECT, list:
     }
 }
 
+fn rectangle(r: &RECT) -> Screen {
+    Screen {
+        x: r.left.into(),
+        y: r.top.into(),
+        w: (r.right - r.left).into(),
+        h: (r.bottom - r.top).into(),
+        scale: 1.0,
+        density: 1.0,
+        covered: false,
+    }
+}
+
+fn fills(window: &Screen, screen: &Screen) -> bool {
+    window.x <= screen.x
+        && window.y <= screen.y
+        && window.x + window.w >= screen.x + screen.w
+        && window.y + window.h >= screen.y + screen.h
+}
+
+struct Fronts<'a> {
+    screens: &'a mut Vec<Screen>,
+    settled: Vec<bool>,
+}
+
+unsafe extern "system" fn inspect(window: HWND, fronts: LPARAM) -> BOOL {
+    unsafe {
+        let fronts = &mut *(fronts as *mut Fronts);
+        let extra = GetWindowLongPtrW(window, GWL_EXSTYLE) as u32;
+        let passive = extra & (WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW) != 0;
+        if passive || IsWindowVisible(window) == 0 || IsIconic(window) != 0 {
+            return 1;
+        }
+        let mut cloaked = 0u32;
+        DwmGetWindowAttribute(window, DWMWA_CLOAKED as u32, (&raw mut cloaked).cast(), 4);
+        let mut r: RECT = zeroed();
+        if cloaked != 0 || GetWindowRect(window, &mut r) == 0 {
+            return 1;
+        }
+        let mut name = [0u16; 32];
+        let letters = GetClassNameW(window, name.as_mut_ptr(), name.len() as i32).max(0) as usize;
+        let name = String::from_utf16_lossy(&name[..letters]);
+        let desktop = name == "Progman" || name == "WorkerW";
+        let framed = GetWindowLongPtrW(window, GWL_STYLE) as u32 & WS_CAPTION == WS_CAPTION;
+        let area = rectangle(&r);
+        for (screen, settled) in fronts.screens.iter_mut().zip(&mut fronts.settled) {
+            let (x, y) = screen.middle();
+            if !*settled && area.contains(x, y) {
+                *settled = true;
+                screen.covered = !desktop && !framed && fills(&area, screen);
+            }
+        }
+        fronts.settled.iter().any(|s| !s).into()
+    }
+}
+
 impl Stage for Windows {
     fn desk(&mut self) -> Desk {
         let mut screens: Vec<Screen> = Vec::new();
         unsafe {
             EnumDisplayMonitors(null_mut(), null(), Some(collect), &raw mut screens as LPARAM);
+            let mut fronts = Fronts { settled: vec![false; screens.len()], screens: &mut screens };
+            EnumWindows(Some(inspect), &raw mut fronts as LPARAM);
             let mut state = 0;
-            self.covered =
+            self.busy =
                 SHQueryUserNotificationState(&mut state) == S_OK && state == QUNS_RUNNING_D3D_FULL_SCREEN;
         }
-        if self.covered {
+        if self.busy {
             self.hide();
         }
         Desk::new(screens)
@@ -440,7 +509,7 @@ impl Stage for Windows {
     }
 
     fn show(&mut self, f: &Frame) -> Result<(), Failure> {
-        if self.covered {
+        if self.busy {
             return Ok(());
         }
         let size = (f.canvas.width as i32, f.canvas.height as i32);
@@ -529,6 +598,15 @@ mod tests {
     #[test]
     fn colours_swap_red_and_blue_and_keep_alpha() {
         assert_eq!(bgra(0x80_11_22_33), 0x80_33_22_11);
+    }
+
+    #[test]
+    fn a_window_must_reach_every_edge_to_fill_a_screen() {
+        let area = |left, top, right, bottom| rectangle(&RECT { left, top, right, bottom });
+        let screen = area(1920, 0, 3840, 1080);
+        assert!(fills(&area(1920, 0, 3840, 1080), &screen));
+        assert!(!fills(&area(1920, 0, 3840, 1032), &screen));
+        assert!(!fills(&area(0, 0, 1920, 1080), &screen));
     }
 
     #[test]

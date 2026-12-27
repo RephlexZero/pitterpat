@@ -21,5 +21,4 @@ fn main() {
 #[cfg(not(target_arch = "wasm32"))]
 fn main() {
     println!("the website is built with `trunk serve` from crates/web");
-    println!("{} animals, {} systems", words::ANIMALS.len(), words::SYSTEMS.len());
 }

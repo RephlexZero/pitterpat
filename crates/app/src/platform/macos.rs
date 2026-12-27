@@ -1,15 +1,28 @@
 use crate::desk::{Desk, Screen};
 use crate::menu::{Item, Order};
+use crate::news::Question;
 use crate::stage::{Failure, Frame, Stage};
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::{NSObjectProtocol, ProtocolObject};
 use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::*;
+use objc2_core_graphics::{CGWindowListCopyWindowInfo, CGWindowListOption};
 use objc2_foundation::*;
 use std::cell::RefCell;
 use std::time::{Duration, Instant};
 
 pub fn prepare_console() {}
+
+pub fn ask(question: &Question) -> Option<bool> {
+    let script = format!(
+        "display dialog \"{}\" with title \"Pitterpat\" buttons {{\"{}\", \"{}\"}} default button 2",
+        question.text, question.no, question.yes
+    );
+    let answer = std::process::Command::new("osascript").args(["-e", &script]).output().ok()?;
+    let answer = String::from_utf8_lossy(&answer.stdout).into_owned();
+    let chose = |button: &str| answer.trim().ends_with(&format!("button returned:{button}"));
+    (chose(question.yes) || chose(question.no)).then(|| chose(question.yes))
+}
 
 pub fn open() -> Result<Box<dyn Stage>, Failure> {
     let main = MainThreadMarker::new().ok_or("the pet must start on the main thread")?;
@@ -175,24 +188,73 @@ fn image(pixels: &[u32], width: usize, height: usize, size: NSSize) -> Option<Re
     Some(image)
 }
 
+const MENU_BAR_LAYER: f64 = 24.0;
+
+#[derive(Clone, Copy, Debug)]
+struct Pane {
+    layer: f64,
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+}
+
+fn panes() -> Vec<Pane> {
+    let options = CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements;
+    let Some(list) = CGWindowListCopyWindowInfo(options, 0) else {
+        return Vec::new();
+    };
+    let list = unsafe { &*(&raw const *list).cast::<NSArray<NSDictionary<NSString, NSObject>>>() };
+    let number = |of: &NSDictionary<NSString, NSObject>, key: &str| {
+        let value = of.objectForKey(&NSString::from_str(key))?;
+        value.downcast_ref::<NSNumber>().map(|n| n.doubleValue())
+    };
+    let pane = |window: Retained<NSDictionary<NSString, NSObject>>| {
+        let bounds = window.objectForKey(&NSString::from_str("kCGWindowBounds"))?;
+        let bounds = unsafe { &*(&raw const *bounds).cast::<NSDictionary<NSString, NSObject>>() };
+        Some(Pane {
+            layer: number(&window, "kCGWindowLayer")?,
+            x: number(bounds, "X")?,
+            y: number(bounds, "Y")?,
+            w: number(bounds, "Width")?,
+            h: number(bounds, "Height")?,
+        })
+    };
+    list.iter().filter_map(pane).collect()
+}
+
+fn covered(screen: &Screen, panes: &[Pane]) -> bool {
+    const NOTCH: f64 = 40.0;
+    let on = |p: &&Pane| (p.x - screen.x).abs() < 1.0 && p.w >= screen.w - 1.0;
+    let bar = panes.iter().filter(on).any(|p| p.layer == MENU_BAR_LAYER && (p.y - screen.y).abs() < 1.0);
+    let full = panes
+        .iter()
+        .filter(on)
+        .any(|p| p.layer == 0.0 && p.y <= screen.y + NOTCH && p.y + p.h >= screen.y + screen.h - 1.0);
+    full && !bar
+}
+
 impl Stage for Mac {
     fn desk(&mut self) -> Desk {
         autoreleasepool(|_| {
             let screens = NSScreen::screens(self.main);
             self.top = screens.iter().next().map_or(0.0, |s| s.frame().size.height);
+            let panes = panes();
             Desk::new(
                 screens
                     .iter()
                     .map(|s| {
                         let f = s.frame();
-                        Screen {
+                        let screen = Screen {
                             x: f.origin.x,
                             y: self.top - f.origin.y - f.size.height,
                             w: f.size.width,
                             h: f.size.height,
                             scale: 1.0,
                             density: s.backingScaleFactor(),
-                        }
+                            covered: false,
+                        };
+                        Screen { covered: covered(&screen, &panes), ..screen }
                     })
                     .collect(),
             )
@@ -278,5 +340,20 @@ impl Stage for Mac {
                 s.play();
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_full_screen_window_has_no_menu_bar_above_it() {
+        let screen = Screen { x: 0.0, y: 0.0, w: 1512.0, h: 982.0, scale: 1.0, density: 2.0, covered: false };
+        let film = Pane { layer: 0.0, x: 0.0, y: 38.0, w: 1512.0, h: 944.0 };
+        let bar = Pane { layer: MENU_BAR_LAYER, x: 0.0, y: 0.0, w: 1512.0, h: 38.0 };
+        assert!(covered(&screen, &[film]));
+        assert!(!covered(&screen, &[bar, film]));
+        assert!(!covered(&screen, &[Pane { w: 900.0, ..film }]));
     }
 }

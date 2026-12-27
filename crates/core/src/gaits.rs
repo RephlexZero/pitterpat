@@ -1,5 +1,5 @@
+use crate::animals::Species;
 use crate::policy::Policy;
-use crate::species::Species;
 
 macro_rules! gait {
     ($name:literal) => {
@@ -19,6 +19,7 @@ pub fn trained(species: Species) -> Policy {
         Species::Frog => gait!("frog"),
         Species::Duck => gait!("duck"),
         Species::Penguin => gait!("penguin"),
+        Species::Wolf => gait!("wolf"),
     };
     Policy::decode(bytes).unwrap_or_else(Policy::zero)
 }
@@ -36,7 +37,8 @@ mod tests {
         let mut turned = 0.0;
         for i in 0..240 {
             let ease = (i as f32 / 30.0).min(1.0);
-            sim.command = Command { forward: forward * ease, turn: turn * ease, reach: None };
+            let goal = Command { forward: forward * ease, turn: turn * ease };
+            sim.steer(&body, goal);
             sim.step(&body, &policy);
             turned += sim.spin.z / crate::sim::POLICY_HZ;
             assert!(!sim.fallen(&body), "{} fell at step {i}", species.id());

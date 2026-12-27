@@ -57,13 +57,7 @@ pub fn train(
             average[i] += (mean[i] - average[i]) * 0.1;
         }
         let policy = Policy::new(average.clone());
-        let trials = parallel(32, |i| run(body, &policy, 0xE7A1 + i as u64));
-        let n = trials.len() as f32;
-        let report = Report {
-            score: trials.iter().map(|r| r.score).sum::<f32>() / n,
-            tracking: trials.iter().map(|r| r.tracking).sum::<f32>() / n,
-            falls: trials.iter().map(|r| r.falls).sum::<f32>() / n,
-        };
+        let report = Report::mean(parallel(32, |i| run(body, &policy, 0xE7A1 + i as u64)));
         if report.score > best.0 {
             best = (report.score, average.clone());
         }

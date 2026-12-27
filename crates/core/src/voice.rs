@@ -1,55 +1,120 @@
-use crate::pet::Sound;
-use crate::species::Species;
+use crate::animals::Species;
+use crate::moves::Sound;
 use std::f32::consts::TAU;
 
 pub const RATE: u32 = 22_050;
+pub const LONGEST: f32 = 2.6;
+
+#[derive(Clone, Copy)]
+struct Note {
+    long: f32,
+    gap: f32,
+    times: u8,
+    pitch: [f32; 4],
+    trill: f32,
+    breath: f32,
+    rough: f32,
+    slide: f32,
+}
+
+impl Note {
+    const fn new(long: f32, pitch: [f32; 4]) -> Note {
+        Note { long, gap: 0.04, times: 1, pitch, trill: 0.0, breath: 0.04, rough: 0.0, slide: 0.94 }
+    }
+
+    const fn times(mut self, times: u8, gap: f32) -> Note {
+        (self.times, self.gap) = (times, gap);
+        self
+    }
+
+    const fn trill(mut self, hz: f32) -> Note {
+        self.trill = hz;
+        self
+    }
+
+    const fn breath(mut self, breath: f32) -> Note {
+        self.breath = breath;
+        self
+    }
+
+    const fn rough(mut self, rough: f32) -> Note {
+        self.rough = rough;
+        self
+    }
+
+    const fn slide(mut self, slide: f32) -> Note {
+        self.slide = slide;
+        self
+    }
+}
+
+fn note(species: Species, sound: Sound) -> Note {
+    match (species, sound) {
+        (Species::Wolf, Sound::Call) => Note::new(2.2, [0.62, 1.22, 1.30, 0.80]).breath(0.03),
+        (Species::Frog, Sound::Call) => Note::new(0.36, [0.85, 1.25, 1.35, 1.10]).times(3, 0.38).trill(38.0),
+        (Species::Duck, Sound::Call) => Note::new(0.17, [1.15, 1.05, 0.90, 0.72]).times(5, 0.10),
+        (Species::Duck, Sound::Greet | Sound::Play) => {
+            Note::new(0.10, [1.15, 1.10, 0.95, 0.80]).times(3, 0.05)
+        }
+        (Species::Fox, Sound::Call) => Note::new(0.13, [1.10, 1.55, 1.35, 1.05]).times(6, 0.09).slide(1.03),
+        (Species::Shiba, Sound::Call) => Note::new(0.14, [1.25, 1.10, 0.80, 0.60]).times(2, 0.22).rough(0.25),
+        (Species::Penguin, Sound::Call) => {
+            Note::new(0.34, [0.80, 1.05, 1.05, 0.85]).times(4, 0.14).trill(27.0).rough(0.4)
+        }
+        (Species::Panda, Sound::Call) => Note::new(0.20, [1.5, 1.9, 1.1, 0.7]).breath(0.7),
+        (Species::Bunny, Sound::Call) => Note::new(0.09, [0.30, 0.26, 0.22, 0.20]).times(3, 0.26).breath(0.2),
+        (Species::Axolotl, Sound::Call) => Note::new(0.22, [0.55, 0.80, 1.30, 1.90]).times(2, 0.10),
+        (Species::Frog | Species::Shiba, Sound::Play) => Note::new(0.09, [1.0, 1.3, 1.5, 1.5]).times(2, 0.05),
+        (_, Sound::Greet) => Note::new(0.24, [1.0, 1.25, 1.35, 1.0]),
+        (_, Sound::Play) => Note::new(0.17, [1.0, 1.3, 1.5, 1.55]),
+        (_, Sound::Happy) => Note::new(0.80, [1.0, 1.05, 1.05, 0.98]).trill(24.0).breath(0.10),
+        (_, Sound::Yawn) => Note::new(0.62, [1.0, 1.18, 1.0, 0.62]).breath(0.12),
+        (_, Sound::Call) => Note::new(0.30, [1.0, 1.35, 1.40, 1.05]).times(2, 0.12),
+    }
+}
+
+fn glide(pitch: [f32; 4], t: f32) -> f32 {
+    let at = t.clamp(0.0, 0.9999) * 3.0;
+    let i = at as usize;
+    let x = at - i as f32;
+    pitch[i] + (pitch[i + 1] - pitch[i]) * x * x * (3.0 - 2.0 * x)
+}
 
 pub fn speak(species: Species, sound: Sound) -> Vec<i16> {
     let base = species.blueprint().voice_hz;
-    let (length, rise, fall, trill, breath) = match sound {
-        Sound::Greet => (0.24, 0.35, 0.10, 0.0, 0.03),
-        Sound::Play => (0.17, 0.55, 0.0, 0.0, 0.04),
-        Sound::Happy => (0.70, 0.06, 0.05, 24.0, 0.10),
-        Sound::Yawn => (0.62, 0.18, 0.42, 0.0, 0.12),
-    };
-    let calls: usize = match (species, sound) {
-        (Species::Duck, Sound::Greet | Sound::Play) => 3,
-        (Species::Frog | Species::Shiba, Sound::Play) => 2,
-        _ => 1,
-    };
-    let rough = match species {
+    let n = note(species, sound);
+    let rough = n.rough.max(match species {
         Species::Duck => 0.75,
         Species::Frog => 0.6,
         Species::Shiba | Species::Panda => 0.35,
         _ => 0.12,
-    };
+    });
+    let rate = RATE as f32;
+    let samples = (n.long * rate) as usize;
     let mut out = Vec::new();
     let mut seed = 0x2545_F491u32;
-    for call in 0..calls {
-        let samples = (length / calls as f32 * RATE as f32) as usize;
-        let mut phase = 0.0f32;
-        let mut smooth = 0.0f32;
+    for call in 0..n.times {
+        let (mut phase, mut smooth) = (0.0f32, 0.0f32);
+        let key = base * n.slide.powi(i32::from(call));
         for i in 0..samples {
-            let t = i as f32 / samples as f32;
-            let bend = 1.0 + rise * (t * 2.6).min(1.0) - (rise + fall) * ((t - 0.38) / 0.62).max(0.0);
-            let wobble =
-                1.0 + if trill > 0.0 { 0.03 * (i as f32 / RATE as f32 * trill * TAU).sin() } else { 0.0 };
-            phase = (phase + base * bend * wobble * (1.0 - 0.06 * call as f32) / RATE as f32).fract();
-            let tone =
-                (phase * TAU).sin() + 0.42 * (phase * 2.0 * TAU).sin() + 0.18 * (phase * 3.0 * TAU).sin();
-            let buzz = phase * 2.0 - 1.0;
+            let (t, s) = (i as f32 / samples as f32, i as f32 / rate);
+            let vibrato = if n.long > 1.0 { 0.012 * (s * 5.5 * TAU).sin() * t } else { 0.0 };
+            let wobble = if n.trill > 0.0 { 0.03 * (s * n.trill * TAU).sin() } else { 0.0 };
+            phase = (phase + key * glide(n.pitch, t) * (1.0 + vibrato + wobble) / rate).fract();
+            let part = |k: f32| (phase * k * TAU).sin();
+            let tone = part(1.0) + 0.42 * part(2.0) + 0.18 * part(3.0);
             seed ^= seed << 13;
             seed ^= seed >> 17;
             seed ^= seed << 5;
             let hiss = seed as f32 / u32::MAX as f32 * 2.0 - 1.0;
-            let raw = tone * (1.0 - rough) * 0.6 + buzz * rough + hiss * breath;
+            let raw = tone * (1.0 - rough) * 0.6 + (phase * 2.0 - 1.0) * rough + hiss * n.breath;
             smooth += (raw - smooth) * 0.35;
-            let gate =
-                if trill > 0.0 { 0.55 + 0.45 * (i as f32 / RATE as f32 * trill * TAU).cos() } else { 1.0 };
-            let envelope = (t * 14.0).min(1.0) * ((1.0 - t) * 3.5).min(1.0);
+            let gate = if n.trill > 0.0 { 0.55 + 0.45 * (s * n.trill * TAU).cos() } else { 1.0 };
+            let rise = (14.0 / n.long.max(1.0) * t).min(1.0);
+            let envelope = rise * ((1.0 - t) * 3.5).min(1.0);
             out.push((smooth * envelope * gate * 9000.0).clamp(-32000.0, 32000.0) as i16);
         }
-        out.extend(std::iter::repeat_n(0i16, RATE as usize / 40));
+        out.extend(std::iter::repeat_n(0i16, (n.gap * rate) as usize));
     }
     out
 }
@@ -80,13 +145,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn calls_are_short_audible_and_never_clip() {
+    fn calls_are_audible_and_neither_clip_nor_drag_on() {
         for s in Species::ALL {
-            for sound in [Sound::Greet, Sound::Play, Sound::Happy, Sound::Yawn] {
+            for sound in [Sound::Greet, Sound::Play, Sound::Happy, Sound::Yawn, Sound::Call] {
                 let v = speak(s, sound);
                 let peak = v.iter().map(|x| x.unsigned_abs()).max().unwrap();
                 assert!((1500..32000).contains(&peak), "{} peak {peak}", s.id());
-                assert!(v.len() < RATE as usize);
+                assert!(v.len() as f32 <= RATE as f32 * LONGEST);
             }
         }
     }

@@ -1,3 +1,4 @@
+use crate::news::Version;
 use pitterpat_core::cursor::Cursor;
 use pitterpat_core::look::Look;
 use std::path::PathBuf;
@@ -12,6 +13,9 @@ pub struct Settings {
     pub max_fps: f32,
     pub sound: bool,
     pub paused: bool,
+    pub updates: bool,
+    pub asked_to_start: bool,
+    pub offered: Version,
 }
 
 impl Default for Settings {
@@ -24,6 +28,9 @@ impl Default for Settings {
             max_fps: 60.0,
             sound: false,
             paused: false,
+            updates: true,
+            asked_to_start: false,
+            offered: Version::default(),
         }
     }
 }
@@ -81,6 +88,9 @@ impl Settings {
                 "max_fps" => s.max_fps = number(10.0, 240.0, s.max_fps),
                 "sound" => s.sound = switch,
                 "paused" => s.paused = switch,
+                "updates" => s.updates = switch,
+                "asked_to_start" => s.asked_to_start = switch,
+                "offered" => s.offered = Version::parse(value).unwrap_or_default(),
                 _ => {}
             }
         }
@@ -96,14 +106,20 @@ impl Settings {
              nap_after = {}\n\
              max_fps = {}\n\
              sound = {}\n\
-             paused = {}\n",
+             paused = {}\n\
+             updates = {}\n\
+             asked_to_start = {}\n\
+             offered = {}\n",
             self.look.code(),
             self.cursor.map_or("off".into(), |c| c.code()),
             self.speed,
             self.nap_after,
             self.max_fps,
             self.sound,
-            self.paused
+            self.paused,
+            self.updates,
+            self.asked_to_start,
+            self.offered
         )
     }
 }
@@ -122,6 +138,9 @@ mod tests {
             max_fps: 30.0,
             sound: true,
             paused: true,
+            updates: false,
+            asked_to_start: true,
+            offered: Version([1, 20, 3]),
         };
         assert_eq!(Settings::parse(&s.render()), s);
     }

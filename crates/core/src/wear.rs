@@ -1,5 +1,5 @@
+use crate::anatomy::*;
 use crate::sdf::Shape;
-use crate::species::*;
 use glam::{EulerRot, Quat, Vec3, vec3};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
@@ -46,9 +46,9 @@ impl Accessory {
 
     pub fn parts(self, b: &Blueprint) -> Vec<Part> {
         let crown = b.head_centre + vec3(-0.02, 0.0, b.head_radius.z * 0.94);
-        let neck = b.joints[HEAD];
+        let neck = b.spine.neck.lerp(b.spine.atlas, 0.32);
         let lean = Quat::from_euler(EulerRot::ZYX, 0.0, 0.42, 0.0);
-        let collar = b.neck_ring * if b.biped { 0.86 } else { 0.80 };
+        let collar = b.neck_ring * 0.98;
         let part = |bone, shape, hex: u32| Part { bone, shape, paint: Paint::Fixed(rgb(hex)), k: 0.022 };
         let ball = |bone, c, r, hex| part(bone, Shape::Ball { c, r, q: Quat::IDENTITY }, hex);
         let cone = |bone, a, b, ra, rb, hex| {
@@ -60,9 +60,9 @@ impl Accessory {
             Accessory::Scarf => {
                 let knot = neck + lean * vec3(collar * 0.92, 0.09, -0.01);
                 vec![
-                    ring(CHEST, neck, lean, collar, 0.046, 0xE4572E),
-                    ball(CHEST, knot, Vec3::splat(0.052), 0xE4572E),
-                    cone(CHEST, knot, knot + vec3(0.03, 0.035, -0.17), 0.036, 0.046, 0xF2C14E),
+                    ring(NECK, neck, lean, collar, 0.046, 0xE4572E),
+                    ball(NECK, knot, Vec3::splat(0.052), 0xE4572E),
+                    cone(NECK, knot, knot + vec3(0.03, 0.035, -0.17), 0.036, 0.046, 0xF2C14E),
                 ]
             }
             Accessory::Bow => {
@@ -120,8 +120,8 @@ impl Accessory {
                 ball(HEAD, crown + Vec3::Z * 0.10, Vec3::splat(0.048), 0xF4E285),
             ],
             Accessory::Bell => vec![
-                ring(CHEST, neck, lean, collar, 0.026, 0xD7263D),
-                ball(CHEST, neck + lean * vec3(collar + 0.045, 0.0, -0.028), Vec3::splat(0.050), 0xF5C542),
+                ring(NECK, neck, lean, collar, 0.026, 0xD7263D),
+                ball(NECK, neck + lean * vec3(collar + 0.045, 0.0, -0.028), Vec3::splat(0.050), 0xF5C542),
             ],
         }
     }

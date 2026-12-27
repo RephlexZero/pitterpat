@@ -1,4 +1,4 @@
-use pitterpat_core::{model::Model, raster::*, rig::Pose, species::Species, wear::Accessory};
+use pitterpat_core::{animals::Species, model::Model, raster::*, rig::Pose, wear::Accessory};
 use std::time::Instant;
 
 fn main() {
@@ -8,7 +8,7 @@ fn main() {
         let built = t.elapsed();
         let pose = Pose::rest(&m.blueprint);
         let mut c = Canvas::default();
-        let shot = Shot { scale, outline: Outline::Sticker, shadow: true };
+        let shot = Shot { scale, outline: Outline::Sticker, shadow: true, fine: true };
         c.draw(&m, &pose, &shot);
         let t = Instant::now();
         for _ in 0..200 {

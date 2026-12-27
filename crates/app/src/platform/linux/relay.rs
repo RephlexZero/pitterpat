@@ -14,7 +14,13 @@ pub struct Report {
     pub stage: Option<(f64, f64)>,
 }
 
-pub type Shared = Arc<Mutex<Option<Report>>>;
+#[derive(Clone, Debug, Default)]
+pub struct Heard {
+    pub pointer: Option<Report>,
+    pub full: Vec<(f64, f64)>,
+}
+
+pub type Shared = Arc<Mutex<Heard>>;
 
 struct Sink(Shared);
 
@@ -24,7 +30,13 @@ impl Sink {
         if let Some(r) = parse(report)
             && let Ok(mut slot) = self.0.lock()
         {
-            *slot = Some(r);
+            slot.pointer = Some(r);
+        }
+    }
+
+    fn covered(&self, middles: &str) {
+        if let Ok(mut slot) = self.0.lock() {
+            slot.full = middles.split(';').filter_map(parse).map(|r| (r.x, r.y)).collect();
         }
     }
 }

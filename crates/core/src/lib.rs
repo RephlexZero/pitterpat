@@ -1,5 +1,9 @@
+pub mod anatomy;
+pub mod animals;
 mod contour;
 pub mod cursor;
+pub mod den;
+mod flesh;
 pub mod gaits;
 pub mod look;
 pub mod model;
@@ -10,7 +14,6 @@ pub mod raster;
 pub mod rig;
 pub mod sdf;
 pub mod sim;
-pub mod species;
 pub mod voice;
 pub mod wear;
 
