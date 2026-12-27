@@ -104,7 +104,7 @@ Naps, tricks and stretches are posed by hand and blended in with springs. Ears, 
 
 The models are not meshes in files. Each is a few dozen rounded shapes in [`animals/`](crates/core/src/animals), melted together, skinned to 33 bones laid out like the real skeleton, with elbows, hocks, a spine and a jaw where they belong, and painted with soft gradients and an ink outline by a small software renderer. The app and the website share all of it.
 
-It uses about 9 MB of memory on Linux and, on a Ryzen 5800X, about 5% of one core while running, 1% while napping and nothing while paused or hidden. It never reads your keyboard, and only goes online to ask GitHub for a newer version.
+It uses about 11 MB of memory on Linux and, on a Ryzen 5800X, up to 10% of one core while running or flying, 2% while napping and nothing while paused or hidden. It never reads your keyboard, and only goes online to ask GitHub for a newer version.
 
 ## Build
 
