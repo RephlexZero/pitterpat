@@ -16,6 +16,7 @@
   --white: #fff;
   --gap: clamp(1.5rem, 5vw, 5rem);
   --line: 3px;
+  --always-blended: .999;
 }
 
 * { box-sizing: border-box; }
@@ -67,6 +68,7 @@ h3 { font-size: 1.125rem; font-weight: 800; }
 .hero::before { width: 90%; height: 34rem; left: -30%; bottom: -21rem; background: linear-gradient(color-mix(in oklab, var(--ground) 48%, white), var(--soft) 40%); }
 .hero::after { width: 130%; height: 60rem; left: 12%; bottom: -44rem; background: linear-gradient(var(--mist), var(--paper) 14rem); }
 #stage { width: 150%; aspect-ratio: 2.5 / 2.35; margin: -20% -25% 0; justify-self: center; align-self: end; pointer-events: none; }
+#pet, #big, .lanes canvas { opacity: var(--always-blended); }
 #big { display: block; will-change: transform; }
 .intro { display: grid; gap: 1.5rem; }
 .ask { display: grid; gap: .6rem; max-width: 36rem; }

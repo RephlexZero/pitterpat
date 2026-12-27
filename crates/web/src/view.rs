@@ -1,20 +1,21 @@
 use js_sys::Array;
 use wasm_bindgen::{JsCast, JsValue, prelude::Closure};
 use web_sys::{
-    HtmlCanvasElement, HtmlElement, ImageBitmap, ImageBitmapRenderingContext, MessageEvent, Worker,
+    CanvasRenderingContext2d, HtmlCanvasElement, HtmlElement, ImageBitmap, MessageEvent, Worker,
     WorkerOptions, WorkerType,
 };
 
 pub struct View {
     pub element: HtmlCanvasElement,
-    context: ImageBitmapRenderingContext,
+    context: CanvasRenderingContext2d,
     size: (f64, f64),
     pub stale: bool,
 }
 
 impl View {
     pub fn new(element: HtmlCanvasElement) -> Option<View> {
-        let context = element.get_context("bitmaprenderer").ok()??.dyn_into().ok()?;
+        let context = element.get_context("2d").ok()??.dyn_into::<CanvasRenderingContext2d>().ok()?;
+        context.set_global_composite_operation("copy").ok()?;
         Some(View { element, context, size: (0.0, 0.0), stale: false })
     }
 
@@ -22,7 +23,14 @@ impl View {
         if self.stale {
             self.renew();
         }
-        self.context.transfer_from_image_bitmap(picture);
+        let (wide, tall) = (picture.width(), picture.height());
+        if (self.element.width(), self.element.height()) != (wide, tall) {
+            self.element.set_width(wide);
+            self.element.set_height(tall);
+            let _ = self.context.set_global_composite_operation("copy");
+        }
+        let _ = self.context.draw_image_with_image_bitmap(picture, 0.0, 0.0);
+        picture.close();
     }
 
     fn renew(&mut self) {

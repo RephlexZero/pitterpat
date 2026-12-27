@@ -61,6 +61,15 @@ fn the_built_page_draws_every_animal_in_its_true_shape() {
     });
 }
 
+#[test]
+fn live_animals_never_get_a_black_box_on_phones() {
+    let web = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let read = |file: &str| std::fs::read_to_string(web.join(file)).expect("a source file");
+    assert!(!read("src/view.rs").contains("bitmaprenderer"), "some phones show such a canvas as solid");
+    let blended = "#pet, #big, .lanes canvas { opacity: var(--always-blended); }";
+    assert!(read("style.css").contains(blended), "a canvas at full opacity can lose its transparency");
+}
+
 fn check(site: &Path, browser: &Path, screen: &Screen) {
     let name = screen.name;
     let mut visit = None;
