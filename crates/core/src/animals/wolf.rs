@@ -94,19 +94,12 @@ pub fn blueprint() -> Blueprint {
             },
             coats: COATS,
             gait: GaitStyle {
-                walk: AMBLE,
-                run: TROT,
-                slow_hz: 2.0,
-                fast_hz: 5.2,
-                duty: 0.52,
-                fore: 1.0,
+                strides: &[WALK, TROT, CANTER],
                 lift: 0.11,
-                bounce: 0.45,
-                spine: vec2(0.24, 0.0),
-                sway: 0.0,
                 max_speed: 4.2,
                 max_turn: 4.8,
                 thrust: 20.0,
+                ..GaitStyle::PLAIN
             },
             temperament: Temperament { sleepy: 0.4, wag: 0.5, floppy: 0.3 },
             voice_hz: 300.0,
@@ -130,6 +123,7 @@ const SHAKE: Mood = Mood::Trick(4);
 pub const HABITS: Habits = Habits {
     name: "Wolf",
     ground: "#a9b4e8",
+    grip: Grip::Scruff,
     den: Den { kind: Kind::Burrow, wide: 0.32 },
     moves: &[
         Move::new(AWOO, "Awoo", 3.4).heard(Sound::Call).seen(1.1),

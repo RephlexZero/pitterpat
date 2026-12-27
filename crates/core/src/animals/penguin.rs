@@ -84,7 +84,7 @@ pub fn blueprint() -> Blueprint {
                 cheek: vec2(52.0, -18.0),
             },
             coats: COATS,
-            gait: GaitStyle { max_speed: 1.9, slow_hz: 1.9, sway: 0.24, thrust: 7.0, ..WADDLER },
+            gait: GaitStyle { max_speed: 1.9, sway: 0.24, thrust: 7.0, ..WADDLER },
             temperament: Temperament { sleepy: 0.5, wag: 0.4, floppy: 0.0 },
             voice_hz: 540.0,
         },
@@ -105,6 +105,7 @@ const FLAP: Mood = Mood::Trick(3);
 pub const HABITS: Habits = Habits {
     name: "Penguin",
     ground: "#f7c566",
+    grip: Grip::Flap,
     den: Den { kind: Kind::Ice, wide: 0.32 },
     moves: &[
         Move::new(Mood::Play, "Belly slide", 2.0).heard(Sound::Play).seen(1.0),

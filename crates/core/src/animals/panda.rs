@@ -75,19 +75,13 @@ pub fn blueprint() -> Blueprint {
             },
             coats: COATS,
             gait: GaitStyle {
-                walk: AMBLE,
-                run: AMBLE,
-                slow_hz: 1.5,
-                fast_hz: 3.8,
-                duty: 0.6,
-                fore: 1.0,
+                strides: &[WALK, TROT],
                 lift: 0.075,
-                bounce: 0.2,
-                spine: vec2(0.04, 0.0),
                 sway: 0.10,
                 max_speed: 2.6,
                 max_turn: 3.8,
                 thrust: 8.0,
+                ..GaitStyle::PLAIN
             },
             temperament: Temperament { sleepy: 0.9, wag: 0.1, floppy: 0.2 },
             voice_hz: 260.0,
@@ -109,6 +103,7 @@ const PEEK: Mood = Mood::Trick(3);
 pub const HABITS: Habits = Habits {
     name: "Panda",
     ground: "#abd479",
+    grip: Grip::Cling,
     den: Den { kind: Kind::Burrow, wide: 0.32 },
     moves: &[
         Move::new(BAMBOO, "Eat bamboo", 5.0).seen(0.4),

@@ -15,7 +15,7 @@ fn main() {
     let shared = [(Mood::Idle, "Idle"), (Mood::Wake, "Wake"), (Mood::Hide, "Hide"), (Mood::Emerge, "Emerge")];
     let rows: Vec<_> =
         known.chain(shared).enumerate().filter(|(i, _)| only.is_none_or(|o| o == *i)).collect();
-    let near = Input { pointer: Some(vec2(0.55, -0.75)), clicked: false };
+    let near = Input { pointer: Some(vec2(0.55, -0.75)), clicked: false, ..Input::default() };
     let mut cells = vec![];
     for (i, (mood, label)) in &rows {
         let whole = seconds(who, *mood);

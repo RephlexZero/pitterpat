@@ -80,19 +80,19 @@ pub fn blueprint() -> Blueprint {
             },
             coats: COATS,
             gait: GaitStyle {
-                walk: TROT,
-                run: TROT,
-                slow_hz: 1.7,
-                fast_hz: 5.2,
-                duty: 0.58,
-                fore: 1.0,
+                strides: &[Stride {
+                    froude: 0.0,
+                    bounce: 0.0,
+                    tempo: [0.17, 0.32],
+                    stance: [0.58, 0.58],
+                    ..TROT
+                }],
                 lift: 0.055,
-                bounce: 0.05,
-                spine: vec2(0.0, 0.34),
-                sway: 0.0,
+                wriggle: 0.34,
                 max_speed: 2.4,
                 max_turn: 4.0,
                 thrust: 9.0,
+                ..GaitStyle::PLAIN
             },
             temperament: Temperament { sleepy: 0.7, wag: 0.8, floppy: 1.0 },
             voice_hz: 1100.0,
@@ -117,6 +117,7 @@ const STARFISH: Mood = Mood::Trick(4);
 pub const HABITS: Habits = Habits {
     name: "Axolotl",
     ground: "#8fb6f0",
+    grip: Grip::Belly,
     den: Den { kind: Kind::Pond, wide: 0.34 },
     moves: &[
         Move::new(Mood::Play, "Barrel roll", 1.3).heard(Sound::Play).seen(1.3),

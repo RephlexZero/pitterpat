@@ -20,6 +20,13 @@ pub fn trained(species: Species) -> Policy {
         Species::Duck => gait!("duck"),
         Species::Penguin => gait!("penguin"),
         Species::Wolf => gait!("wolf"),
+        Species::Stoat => gait!("stoat"),
+        Species::Ferret => gait!("ferret"),
+        Species::Mouse => gait!("mouse"),
+        Species::Rat => gait!("rat"),
+        Species::Hedgehog => gait!("hedgehog"),
+        Species::Birb => gait!("birb"),
+        Species::Parrot => gait!("parrot"),
     };
     Policy::decode(bytes).unwrap_or_else(Policy::zero)
 }

@@ -7,15 +7,22 @@ use glam::{Vec3, vec3};
 use std::f32::consts::{PI, TAU};
 
 mod axolotl;
+mod birb;
 mod bunny;
 mod capybara;
 mod cat;
 mod duck;
+mod ferret;
 mod fox;
 mod frog;
+mod hedgehog;
+mod mouse;
 mod panda;
+mod parrot;
 mod penguin;
+mod rat;
 mod shiba;
+mod stoat;
 mod wolf;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
@@ -32,10 +39,17 @@ pub enum Species {
     Duck,
     Penguin,
     Wolf,
+    Stoat,
+    Ferret,
+    Mouse,
+    Rat,
+    Hedgehog,
+    Birb,
+    Parrot,
 }
 
 impl Species {
-    pub const ALL: [Species; 11] = [
+    pub const ALL: [Species; 18] = [
         Species::Cat,
         Species::Shiba,
         Species::Fox,
@@ -47,6 +61,13 @@ impl Species {
         Species::Duck,
         Species::Penguin,
         Species::Wolf,
+        Species::Stoat,
+        Species::Ferret,
+        Species::Mouse,
+        Species::Rat,
+        Species::Hedgehog,
+        Species::Birb,
+        Species::Parrot,
     ];
 
     pub fn id(self) -> &'static str {
@@ -62,6 +83,13 @@ impl Species {
             Species::Duck => "duck",
             Species::Penguin => "penguin",
             Species::Wolf => "wolf",
+            Species::Stoat => "stoat",
+            Species::Ferret => "ferret",
+            Species::Mouse => "mouse",
+            Species::Rat => "rat",
+            Species::Hedgehog => "hedgehog",
+            Species::Birb => "birb",
+            Species::Parrot => "parrot",
         }
     }
 
@@ -86,11 +114,22 @@ impl Species {
             Species::Duck => duck::blueprint(),
             Species::Penguin => penguin::blueprint(),
             Species::Wolf => wolf::blueprint(),
+            Species::Stoat => stoat::blueprint(),
+            Species::Ferret => ferret::blueprint(),
+            Species::Mouse => mouse::blueprint(),
+            Species::Rat => rat::blueprint(),
+            Species::Hedgehog => hedgehog::blueprint(),
+            Species::Birb => birb::blueprint(),
+            Species::Parrot => parrot::blueprint(),
         }
     }
 }
 
 impl Species {
+    pub fn is_bird(self) -> bool {
+        matches!(self, Species::Duck | Species::Penguin | Species::Birb | Species::Parrot)
+    }
+
     pub fn habits(self) -> &'static Habits {
         match self {
             Species::Cat => &cat::HABITS,
@@ -104,6 +143,13 @@ impl Species {
             Species::Duck => &duck::HABITS,
             Species::Penguin => &penguin::HABITS,
             Species::Wolf => &wolf::HABITS,
+            Species::Stoat => &stoat::HABITS,
+            Species::Ferret => &ferret::HABITS,
+            Species::Mouse => &mouse::HABITS,
+            Species::Rat => &rat::HABITS,
+            Species::Hedgehog => &hedgehog::HABITS,
+            Species::Birb => &birb::HABITS,
+            Species::Parrot => &parrot::HABITS,
         }
     }
 }

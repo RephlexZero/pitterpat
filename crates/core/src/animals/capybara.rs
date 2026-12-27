@@ -73,19 +73,14 @@ pub fn blueprint() -> Blueprint {
             },
             coats: COATS,
             gait: GaitStyle {
-                walk: AMBLE,
-                run: TROT,
-                slow_hz: 1.6,
-                fast_hz: 4.3,
-                duty: 0.62,
-                fore: 1.0,
+                strides: &[WALK, TROT, CANTER],
                 lift: 0.065,
-                bounce: 0.1,
-                spine: vec2(0.03, 0.0),
-                sway: 0.06,
-                max_speed: 2.6,
+                supple: 0.4,
+                sway: 0.05,
+                max_speed: 2.8,
                 max_turn: 3.6,
                 thrust: 7.0,
+                ..GaitStyle::PLAIN
             },
             temperament: Temperament { sleepy: 0.95, wag: 0.05, floppy: 0.25 },
             voice_hz: 330.0,
@@ -108,6 +103,7 @@ const EARS: Mood = Mood::Trick(4);
 pub const HABITS: Habits = Habits {
     name: "Capybara",
     ground: "#86c9c0",
+    grip: Grip::Belly,
     den: Den { kind: Kind::Pond, wide: 0.42 },
     moves: &[
         Move::new(YUZU, "Wear a yuzu", 6.0).seen(0.9),

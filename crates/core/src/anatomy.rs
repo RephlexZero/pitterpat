@@ -104,20 +104,46 @@ pub struct Face {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub struct GaitStyle {
-    pub walk: [f32; 4],
-    pub run: [f32; 4],
-    pub slow_hz: f32,
-    pub fast_hz: f32,
-    pub duty: f32,
-    pub fore: f32,
+pub struct Stride {
+    pub froude: f32,
+    pub lands: [f32; 4],
+    pub tempo: [f32; 2],
+    pub stance: [f32; 2],
     pub lift: f32,
     pub bounce: f32,
-    pub spine: Vec2,
+    pub rock: f32,
+    pub arch: f32,
+    pub gather: f32,
+    pub rest: f32,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct GaitStyle {
+    pub strides: &'static [Stride],
+    pub brisk: f32,
+    pub lift: f32,
+    pub supple: f32,
+    pub wriggle: f32,
     pub sway: f32,
+    pub flutter: f32,
     pub max_speed: f32,
     pub max_turn: f32,
     pub thrust: f32,
+}
+
+impl GaitStyle {
+    pub const PLAIN: GaitStyle = GaitStyle {
+        strides: &[WALK, TROT],
+        brisk: 1.0,
+        lift: 0.09,
+        supple: 1.0,
+        wriggle: 0.0,
+        sway: 0.0,
+        flutter: 0.0,
+        max_speed: 3.0,
+        max_turn: 4.5,
+        thrust: 12.0,
+    };
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -315,12 +341,87 @@ impl Blueprint {
     }
 }
 
-pub const TROT: [f32; 4] = [0.0, 0.5, 0.5, 0.0];
-pub const AMBLE: [f32; 4] = [0.25, 0.75, 0.0, 0.5];
-pub const GALLOP: [f32; 4] = [0.48, 0.62, 0.0, 0.12];
-pub const HOP: [f32; 4] = [0.38, 0.27, 0.0, 0.0];
-pub const LEAP: [f32; 4] = [0.32, 0.32, 0.0, 0.0];
-pub const WADDLE: [f32; 4] = [0.0, 0.0, 0.0, 0.5];
+pub const WALK: Stride = Stride {
+    froude: 0.0,
+    lands: [0.25, 0.75, 0.0, 0.5],
+    tempo: [0.17, 0.25],
+    stance: [0.64, 0.64],
+    lift: 0.8,
+    bounce: 0.0,
+    rock: 0.0,
+    arch: 0.0,
+    gather: 0.0,
+    rest: 0.0,
+};
+pub const TROT: Stride = Stride {
+    froude: 0.5,
+    lands: [0.375, 0.875, 0.875, 0.375],
+    tempo: [0.28, 0.34],
+    stance: [0.46, 0.46],
+    lift: 1.0,
+    bounce: 0.35,
+    ..WALK
+};
+pub const CANTER: Stride = Stride {
+    froude: 1.6,
+    lands: [0.205, 0.875, 0.875, 0.545],
+    tempo: [0.29, 0.33],
+    stance: [0.36, 0.36],
+    lift: 1.0,
+    bounce: 0.55,
+    rock: 0.12,
+    arch: 0.14,
+    gather: 0.70,
+    rest: 0.0,
+};
+pub const GALLOP: Stride = Stride {
+    froude: 1.9,
+    lands: [0.21, 0.09, 0.72, 0.60],
+    tempo: [0.32, 0.39],
+    stance: [0.28, 0.28],
+    lift: 1.1,
+    bounce: 0.75,
+    rock: 0.14,
+    arch: 0.28,
+    gather: 0.66,
+    rest: 0.0,
+};
+pub const BOUND: Stride = Stride {
+    froude: 0.5,
+    lands: [0.15, 0.10, 0.625, 0.625],
+    tempo: [0.26, 0.36],
+    stance: [0.33, 0.33],
+    lift: 1.1,
+    bounce: 0.9,
+    rock: 0.20,
+    arch: 0.42,
+    gather: 0.625,
+    rest: 0.0,
+};
+pub const HOP: Stride = Stride {
+    froude: 0.0,
+    lands: [0.62, 0.73, 0.0, 0.0],
+    tempo: [0.23, 0.27],
+    stance: [0.46, 0.42],
+    lift: 1.2,
+    bounce: 1.0,
+    rock: 0.16,
+    arch: 0.36,
+    gather: 0.0,
+    rest: 0.55,
+};
+pub const LEAP: Stride =
+    Stride { lands: [0.68, 0.68, 0.0, 0.0], tempo: [0.21, 0.24], arch: 0.10, rest: 0.9, ..HOP };
+pub const WADDLE: Stride = Stride {
+    lands: [0.0, 0.0, 0.0, 0.5],
+    tempo: [0.24, 0.38],
+    stance: [0.6, 0.6],
+    lift: 1.0,
+    bounce: 0.1,
+    ..WALK
+};
+pub const PERCH_HOP: Stride =
+    Stride { lands: [0.0; 4], tempo: [0.34, 0.40], rock: 0.10, arch: 0.0, rest: 0.45, ..HOP };
 
 pub fn ball(bone: usize, c: Vec3, r: Vec3, paint: Paint, k: f32) -> Part {
     tilted(bone, c, r, Vec3::ZERO, paint, k)

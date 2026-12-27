@@ -2,19 +2,14 @@ use super::*;
 use glam::{vec2, vec3};
 
 pub const WADDLER: GaitStyle = GaitStyle {
-    walk: WADDLE,
-    run: WADDLE,
-    slow_hz: 2.0,
-    fast_hz: 5.2,
-    duty: 0.58,
-    fore: 1.0,
+    strides: &[WADDLE],
     lift: 0.06,
-    bounce: 0.3,
-    spine: vec2(0.0, 0.0),
     sway: 0.18,
+    flutter: 0.3,
     max_speed: 2.3,
     max_turn: 4.2,
     thrust: 8.0,
+    ..GaitStyle::PLAIN
 };
 
 pub fn blueprint() -> Blueprint {
@@ -136,6 +131,7 @@ const QUACK: Mood = Mood::Trick(3);
 pub const HABITS: Habits = Habits {
     name: "Duck",
     ground: "#79bdea",
+    grip: Grip::Flap,
     den: Den { kind: Kind::Pond, wide: 0.36 },
     moves: &[
         Move::new(WAGGLE, "Waggle its tail", 2.4).heard(Sound::Call).seen(1.9),

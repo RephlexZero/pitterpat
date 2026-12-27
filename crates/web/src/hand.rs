@@ -126,7 +126,7 @@ impl Hand {
         let began = clock.now();
         let actor = self.actors.iter_mut().find(|a| a.id == id)?;
         let pointer = m.get(3).as_f64().map(|_| vec2(number(m, 3), number(m, 4)));
-        let input = Input { pointer, clicked: number(m, 5) > 0.0 };
+        let input = Input { pointer, clicked: number(m, 5) > 0.0, ..Input::default() };
         let (scale, most) = (number(m, 6), number(m, 7));
         let outline = *Outline::ALL.get(number(m, 8) as usize)?;
         let travel = actor.pet.update(number(m, 2), input);

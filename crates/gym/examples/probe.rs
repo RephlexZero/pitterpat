@@ -17,7 +17,7 @@ fn main() {
         sim.steer(&body, goal);
         sim.step(&body, &policy);
         if i >= 120 {
-            let rhythm = body.rhythm(&sim.command);
+            let rhythm = sim.rhythm(&body);
             let feet: String = body
                 .legs()
                 .map(|leg| {
@@ -31,7 +31,9 @@ fn main() {
                 })
                 .collect();
             println!(
-                "{i:3} {feet} phase {:.2} rise {:+.2} speed {:.2} climb {:+.2} pitch {:+.2} arch {:+.2}",
+                "{i:3} {feet} gear {:.1} rest {:.2} phase {:.2} rise {:+.2} speed {:.2} climb {:+.2} pitch {:+.2} arch {:+.2}",
+                sim.gear,
+                sim.rest,
                 sim.phase,
                 sim.position.z - body.stand,
                 sim.velocity.x,

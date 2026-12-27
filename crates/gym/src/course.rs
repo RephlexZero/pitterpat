@@ -138,9 +138,9 @@ fn reward(body: &Body, sim: &Sim, last: &[f32]) -> Step {
     let heading = pitterpat_core::glam::Quat::from_rotation_z(-sim.heading());
     let v = heading * sim.velocity;
     let g = body.gait;
-    let off = ((v.x - sim.command.forward).powi(2) + v.y * v.y).sqrt();
-    let turn_off = sim.spin.z - sim.command.turn;
-    let rhythm = body.rhythm(&sim.command);
+    let off = ((v.x - sim.drive.forward).powi(2) + v.y * v.y).sqrt();
+    let turn_off = sim.spin.z - sim.drive.turn;
+    let rhythm = sim.rhythm(body);
     let legs = body.legs().len() as f32;
     let in_step = |leg: usize| {
         let beat = body.beat(leg, sim.phase, &rhythm);
@@ -158,27 +158,30 @@ fn reward(body: &Body, sim: &Sim, last: &[f32]) -> Step {
     let schedule = body.legs().map(in_step).sum::<f32>() / legs;
     let flying = body.legs().all(|leg| body.beat(leg, sim.phase, &rhythm) >= body.duty(leg, &rhythm));
     let airborne = body.legs().all(|leg| sim.contact[leg] == 0.0);
-    let leap = if flying && airborne { g.bounce * rhythm.moving } else { 0.0 };
+    let leap = if flying && airborne { rhythm.bounce * rhythm.moving } else { 0.0 };
     let lean = {
         let left = sim.rotation * Vec3::Y;
         left.z + g.sway * (sim.phase * std::f32::consts::TAU).sin() * rhythm.moving
     };
     let twitch: f32 = sim.action.iter().zip(last).map(|(a, b)| (a - b) * (a - b)).sum();
+    let strain: f32 = sim.action.iter().map(|a| a * a).sum();
     let wobble = sim.spin.truncate().length_squared();
+    let nose = (sim.rotation * Vec3::X).z - rhythm.nose(sim.phase);
     let height = (sim.position.z - body.stand) / body.stand;
-    let r = 1.0 * (-off * off * 1.6).exp()
-        + 0.25 * (-off * 0.9).exp()
-        + 0.4 * (-turn_off * turn_off * 0.5).exp()
-        + 0.5 * (-turn_off.abs() * 0.5).exp()
+    let r = 0.6 * (-off * off * 1.2).exp()
+        + 0.3 * (-off * 0.9).exp()
+        + 0.3 * (-turn_off * turn_off * 0.5).exp()
+        + 0.4 * (-turn_off.abs() * 0.5).exp()
         + 0.25 * sim.upright()
-        + 0.60 * schedule
+        + 1.40 * schedule * schedule
         + 1.20 * leap
+        + 0.40 * (-nose * nose * 40.0).exp()
         - 1.2 * (lean * lean).min(0.5)
-        - 0.30 * (1.0 - g.bounce) * height.abs().min(1.0)
-        - 0.05 * (1.0 - 0.95 * g.bounce) * sim.velocity.z.powi(2).min(4.0)
-        - 0.020 * wobble.min(20.0)
+        - 0.30 * (1.0 - rhythm.bounce) * height.abs().min(1.0)
+        - 0.05 * (1.0 - 0.95 * rhythm.bounce) * sim.velocity.z.powi(2).min(4.0)
+        - 0.010 * wobble.min(20.0)
         - 0.10 * sim.slip.min(4.0)
-        - 0.00012 * sim.effort.min(3000.0)
+        - 0.03 * strain
         - 0.35 * twitch.min(2.0);
     Step { reward: r, error: off, schedule }
 }

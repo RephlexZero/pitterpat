@@ -53,10 +53,20 @@ impl Move {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Grip {
+    Scruff,
+    Belly,
+    Cling,
+    Flap,
+    Ball,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Habits {
     pub name: &'static str,
     pub ground: &'static str,
+    pub grip: Grip,
     pub den: Den,
     pub moves: &'static [Move],
     pub perform: fn(Mood, Cue, &mut Act),
@@ -215,7 +225,7 @@ pub fn perform(species: Species, mood: Mood, cue: Cue) -> Act {
     let side = if cue.left { -1.0 } else { 1.0 };
     let cue = Cue { aim: mirror(cue.aim, side), ..cue };
     match mood {
-        Mood::Wake => wake(matches!(species, Species::Duck | Species::Penguin), cue.t, &mut act),
+        Mood::Wake => wake(species.is_bird(), cue.t, &mut act),
         _ => (species.habits().perform)(mood, cue, &mut act),
     }
     if cue.left {

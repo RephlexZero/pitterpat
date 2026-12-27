@@ -18,10 +18,14 @@ const ARRIVE: f32 = 0.78;
 const RISE: f32 = 4.0;
 const LEAVE: f32 = 1.25;
 
-#[derive(Clone, Copy, Debug)]
+pub const INSTANT: f32 = 2.0;
+
+#[derive(Clone, Copy, Debug, Default)]
 pub struct Input {
     pub pointer: Option<Vec2>,
     pub clicked: bool,
+    pub held: bool,
+    pub scroll: f32,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -712,7 +716,8 @@ impl Pet {
         pose.bend = s.spine + vec2(0.0, (s.spin.z * 0.07).clamp(-0.4, 0.4));
         let pace = s.velocity.truncate().length() / self.body.gait.max_speed;
         if b.biped() {
-            pose.wings = [vec2(0.10 * (s.phase * TAU * 2.0).sin() * pace, 0.10 + 0.30 * pace); 2];
+            let open = 0.10 + self.body.gait.flutter * pace;
+            pose.wings = [vec2(open * 0.35 * (s.phase * TAU * 2.0).sin() * pace, open); 2];
         }
         let beat = (s.phase * TAU).sin();
         let wag = beat * (0.10 + 0.30 * b.temperament.wag) * self.sim.velocity.length().min(1.0);
@@ -800,7 +805,8 @@ mod tests {
     fn chase_for(pet: &mut Pet, seconds: f32, fps: f32, target: Vec2) -> Vec2 {
         let mut at = Vec2::ZERO;
         for _ in 0..(seconds * fps) as usize {
-            at += pet.update(1.0 / fps, Input { pointer: Some(target - at), clicked: false });
+            at += pet
+                .update(1.0 / fps, Input { pointer: Some(target - at), clicked: false, ..Input::default() });
         }
         at
     }
@@ -831,7 +837,8 @@ mod tests {
     fn a_long_stall_does_not_teleport_the_pet() {
         let mut pet = Pet::new(Species::Fox, 0, Accessory::None, 7);
         chase_for(&mut pet, 4.0, 60.0, vec2(50.0, 0.0));
-        let jump = pet.update(30.0, Input { pointer: Some(vec2(50.0, 0.0)), clicked: false });
+        let jump =
+            pet.update(30.0, Input { pointer: Some(vec2(50.0, 0.0)), clicked: false, ..Input::default() });
         assert!(jump.length() < 2.0);
     }
 
@@ -847,7 +854,7 @@ mod tests {
     #[test]
     fn clicking_nearby_starts_play() {
         let mut pet = Pet::new(Species::Frog, 0, Accessory::None, 7);
-        pet.update(0.05, Input { pointer: Some(vec2(0.5, 0.0)), clicked: true });
+        pet.update(0.05, Input { pointer: Some(vec2(0.5, 0.0)), clicked: true, ..Input::default() });
         assert_eq!(pet.mood(), Some(Mood::Play));
     }
 
@@ -865,11 +872,15 @@ mod tests {
                     let mut worst = 0.0f32;
                     pet.begin(mood);
                     for _ in 0..wait {
-                        pet.update(TICK, Input { pointer: Some(vec2(0.3, -0.3)), clicked: false });
+                        pet.update(
+                            TICK,
+                            Input { pointer: Some(vec2(0.3, -0.3)), clicked: false, ..Input::default() },
+                        );
                     }
                     let mut left = vec2(2.5, 1.5);
                     for i in 0..54 {
-                        left -= pet.update(TICK, Input { pointer: Some(left), clicked: i == 0 });
+                        left -= pet
+                            .update(TICK, Input { pointer: Some(left), clicked: i == 0, ..Input::default() });
                         worst = worst.max(jolt(&pet));
                     }
                     let name = format!("{} {mood:?} {wait}", s.id());
@@ -889,7 +900,10 @@ mod tests {
                 let mut pet = Pet::new(s, 0, Accessory::None, 7);
                 pet.begin(m);
                 for _ in 0..240 {
-                    pet.update(TICK, Input { pointer: Some(vec2(0.6, 0.1)), clicked: false });
+                    pet.update(
+                        TICK,
+                        Input { pointer: Some(vec2(0.6, 0.1)), clicked: false, ..Input::default() },
+                    );
                     assert!(pet.after.is_finite());
                     let low = pet.lowest(&pet.after) + pet.after.sink;
                     assert!(low > -0.12, "{} {m:?} {low}", s.id());
