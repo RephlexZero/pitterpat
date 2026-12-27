@@ -104,3 +104,76 @@ impl Pet {
         pose
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::animals::Species;
+    use crate::pet::{Input, Outline};
+    use crate::raster::Canvas;
+    use crate::wear::Accessory;
+
+    fn gliders() -> impl Iterator<Item = (Species, Glide)> {
+        Species::ALL.into_iter().filter_map(|s| Some((s, s.glide()?)))
+    }
+
+    fn travel(s: Species, to: Vec2, fps: f32, mut see: impl FnMut(&Pet)) -> (Vec2, f32) {
+        let mut pet = Pet::with_grain(s, 0, Accessory::None, 7, 0.06);
+        let (mut at, mut came) = (Vec2::ZERO, 0.0);
+        for i in 0..(8.0 * fps) as usize {
+            at += pet.update(1.0 / fps, Input { pointer: Some(to - at), ..Input::default() });
+            if pet.state == State::Travel {
+                came = i as f32 / fps;
+            }
+            see(&pet);
+        }
+        (at, came)
+    }
+
+    #[test]
+    fn birds_fly_to_far_places_and_walk_to_near_ones() {
+        for (s, g) in gliders() {
+            let (mut up, mut walked) = (0, 0);
+            let (at, came) = travel(s, vec2(7.0, 2.0), 60.0, |p| {
+                up += usize::from(p.glider.up);
+                walked += usize::from(!p.glider.up && p.state == State::Travel);
+            });
+            assert!(up > 60, "{} is only up for {up} frames", s.id());
+            assert!(walked > 8, "{} never walks", s.id());
+            assert!(came < 5.5, "{} takes {came} s", s.id());
+            assert!(at.distance(vec2(7.0, 2.0)) < 1.2, "{} stops at {at}", s.id());
+            travel(s, vec2(g.from * 0.8, 0.0), 60.0, |p| assert!(!p.glider.up, "{} is lazy", s.id()));
+        }
+    }
+
+    #[test]
+    fn it_flies_the_same_way_at_any_frame_rate() {
+        for (s, _) in gliders() {
+            let to = vec2(-6.0, 3.0);
+            let (at, came) = travel(s, to, 60.0, |_| {});
+            for fps in [30.0, 144.0] {
+                let (other, then) = travel(s, to, fps, |_| {});
+                assert!(at.distance(other) < 0.25, "{} {fps} {at} {other}", s.id());
+                assert!((came - then).abs() < 0.3, "{} {fps} {came} {then}", s.id());
+            }
+        }
+    }
+
+    #[test]
+    fn a_wing_at_full_stretch_stays_in_the_picture() {
+        let mut canvas = Canvas::default();
+        for (s, _) in gliders() {
+            let mut n = 0;
+            travel(s, vec2(-6.0, 5.0), 60.0, |p| {
+                n += 1;
+                if p.glider.aloft > 0.0 && n % 3 == 0 {
+                    p.draw(&mut canvas, 32.0, Outline::Sticker, true);
+                    let (w, h) = (canvas.width, canvas.height);
+                    let edge = (0..w).flat_map(|x| [x, (h - 1) * w + x]);
+                    let edge = edge.chain((0..h).flat_map(|y| [y * w, y * w + w - 1]));
+                    assert!(edge.into_iter().all(|i| canvas.pixels[i] >> 24 == 0), "{} is cut off", s.id());
+                }
+            });
+        }
+    }
+}

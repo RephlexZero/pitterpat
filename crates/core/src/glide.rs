@@ -8,6 +8,7 @@ const FLARE: f32 = 1.5;
 const GRAVITY: f32 = 9.0;
 const STEEPEST: f32 = 0.75;
 const COAST: f32 = 0.62;
+const HARD: f32 = 20.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Medium {
@@ -187,7 +188,7 @@ impl Glider {
         self.climb += (climb - self.climb) * (1.0 - (-dt * 9.0).exp());
         self.height = (self.height + self.climb * dt).max(0.0);
 
-        let gained = (self.velocity.length() - was.length()) / dt;
+        let gained = ((self.velocity.length() - was.length()) / dt).clamp(-HARD, HARD);
         let slow = 1.0 - (self.velocity.length() / (g.speed * 0.7)).clamp(0.0, 1.0);
         let works = self.climb.max(0.0) * 0.55 + gained.max(0.0) * 0.05 + slow * 0.8;
         let wanted = if self.working || landing { (0.35 + works).min(1.0) } else { 0.0 };
@@ -211,7 +212,7 @@ impl Glider {
         self.climb = 0.0;
         let wanted = if self.working && left > 0.6 { 1.0 } else { 0.0 };
         self.effort += (wanted - self.effort) * (1.0 - (-dt * 8.0).exp());
-        let gained = (speed - was.length()) / dt;
+        let gained = ((speed - was.length()) / dt).clamp(-HARD, HARD);
         self.nose.pull((gained * 0.02).clamp(-0.2, 0.2), 10.0, 0.7, dt);
         if left <= 0.02 || (left < 0.5 && speed < 0.35) {
             self.give_up();
@@ -298,6 +299,19 @@ mod tests {
             most = most.max(glider.bank.at);
         }
         assert!((0.25..=0.95).contains(&most), "it banks by {most}");
+    }
+
+    #[test]
+    fn a_leash_yanked_about_never_flips_it() {
+        for g in [AIR, ICE] {
+            let mut glider = Glider::DOWN;
+            glider.set_off(Vec2::ZERO, 0.0);
+            for i in 0..600 {
+                let tied = Vec2::from_angle(i as f32 * 0.7) * if i % 9 == 0 { 2000.0 } else { 3.0 };
+                glider.tick(&g, Wish { gap: Vec2::ZERO, zest: 1.0, tied: Some(tied), stay: false }, DT);
+                assert!(glider.nose.at.abs() < 1.1 && glider.bank.at.abs() < 1.2, "{:?}", g.medium);
+            }
+        }
     }
 
     #[test]

@@ -150,7 +150,7 @@ mod tests {
 
     #[test]
     fn broken_lines_fall_back_to_defaults() {
-        let s = Settings::parse("look = dragon\nspeed = NaN\n???\nmax_fps = 9999\n");
+        let s = Settings::parse("look = unicorn\nspeed = NaN\n???\nmax_fps = 9999\n");
         assert_eq!(s.look, Look::default());
         assert_eq!(s.speed, 1.0);
         assert_eq!(s.max_fps, 240.0);
@@ -166,7 +166,7 @@ mod tests {
         };
         let after = before.with("speed = 1.5");
         assert_eq!(after, Settings { speed: 1.5, ..before.clone() });
-        assert_eq!(before.with("look = dragon.blue&cursor = laser&magic = on"), before);
+        assert_eq!(before.with("look = unicorn.blue&cursor = laser&magic = on"), before);
         assert_eq!(before.with("cursor = off").cursor, None);
     }
 
