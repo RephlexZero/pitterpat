@@ -3,6 +3,7 @@ use crate::animals::Species;
 use crate::daze::Daze;
 use crate::flesh::{Rope, Spring};
 use crate::gaits::trained;
+use crate::glide::Glider;
 use crate::leash::Leash;
 use crate::loft::{Bob, Loft};
 use crate::model::{CELL, Model};
@@ -18,6 +19,8 @@ use crate::swat::Swat;
 use crate::wear::Accessory;
 use glam::{Quat, Vec2, Vec3, vec2, vec3};
 use std::f32::consts::{PI, TAU};
+
+mod soar;
 use std::sync::Arc;
 
 const TICK: f32 = 1.0 / POLICY_HZ;
@@ -187,6 +190,7 @@ pub struct Pet {
     rush: f32,
     airy: f32,
     bound: f32,
+    glider: Glider,
     lean: [Spring; 2],
     smear: Spring,
     pace: Vec2,
@@ -282,6 +286,7 @@ impl Pet {
             rush: 0.0,
             airy: 0.0,
             bound: 0.0,
+            glider: Glider::DOWN,
             lean: Default::default(),
             smear: Spring::default(),
             pace: Vec2::ZERO,
@@ -337,6 +342,7 @@ impl Pet {
         self.puffs.clear();
         self.stand_still();
         self.loft = Loft::GROUNDED;
+        self.glider = Glider::DOWN;
         self.stars = 0.0;
         self.after = self.compose();
         self.before = self.after;
@@ -372,7 +378,11 @@ impl Pet {
 
     fn is_stirred(&self) -> bool {
         let jelly = self.lean.iter().chain([&self.smear]).any(|s| s.at.abs() > 0.004 || s.speed.abs() > 0.05);
-        jelly || self.floor.abs() > 0.05 || self.stars > 0.01 || !self.loft.is_grounded()
+        jelly
+            || self.glider.aloft > 0.0
+            || self.floor.abs() > 0.05
+            || self.stars > 0.01
+            || !self.loft.is_grounded()
     }
 
     pub fn nudge(&mut self, by: Vec2) {
@@ -1117,7 +1127,11 @@ impl Pet {
 
         let g = self.body.gait;
         let over = if taut { self.leash.velocity.length() - g.max_speed * 0.95 } else { self.rush };
-        let flying = if self.state == State::Travel { smooth(over / (g.max_speed * 0.6)) } else { 0.0 };
+        let flying = if self.state == State::Travel && !self.glider.up {
+            smooth(over / (g.max_speed * 0.6))
+        } else {
+            0.0
+        };
         let rate = if flying > self.airy { 7.0 } else { 6.0 };
         self.airy = (self.airy + (flying - self.airy).clamp(-rate * TICK, rate * TICK)).clamp(0.0, 1.0);
         self.bound = if self.airy > 0.0 { (self.bound + TICK * 1.9).fract() } else { 0.0 };
@@ -1306,6 +1320,10 @@ impl Pet {
         let rise = if self.leash.taut { RISE * 2.0 } else { RISE };
         self.posing = (self.posing + if posing { TICK * 7.0 } else { -TICK * rise }).clamp(0.0, 1.0);
         let from = self.sim.position.truncate();
+        if self.glides() {
+            self.carry_along(from);
+            return;
+        }
         if posing {
             let heading = self.sim.heading();
             let step = Quat::from_rotation_z(heading) * Vec3::X * act.drift * TICK;
@@ -1469,6 +1487,11 @@ impl Pet {
             self.running_pose().lerp(&self.resting_pose(), w)
         };
         let along = matches!(self.grip, Grip::Scruff | Grip::Cling);
+        if self.glider.aloft > 0.0
+            && let Some(g) = self.species.glide()
+        {
+            pose = pose.lerp(&self.soaring_pose(&g), smooth(self.glider.aloft));
+        }
         pose.smear = self.smear.at.clamp(-0.22, 0.45) + if along { self.taut } else { 0.0 };
         pose.stretch *= 1.0 + if along { 0.0 } else { self.taut };
         let lean = vec2(self.lean[0].at, self.lean[1].at).clamp_length_max(0.16);

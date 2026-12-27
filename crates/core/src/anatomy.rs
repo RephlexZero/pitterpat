@@ -265,11 +265,12 @@ impl Wing {
     pub fn bend(&self, spread: f32, raise: f32) -> ([Vec3; 4], Vec3) {
         let lift = Quat::from_rotation_x(raise);
         let mut at = [self.root; 4];
+        let (open, reach) = (spread.min(1.0), spread.max(1.0));
         for i in 0..3 {
-            let dir = self.folded[i].lerp(Wing::SPREAD[i], spread).normalize_or(Vec3::Y);
-            at[i + 1] = at[i] + lift * dir * self.bones[i];
+            let dir = self.folded[i].lerp(Wing::SPREAD[i], open).normalize_or(Vec3::Y);
+            at[i + 1] = at[i] + lift * dir * self.bones[i] * reach;
         }
-        (at, lift * Vec3::Y.lerp(Vec3::Z, spread).normalize_or(Vec3::Z))
+        (at, lift * Vec3::Y.lerp(Vec3::Z, open).normalize_or(Vec3::Z))
     }
 }
 

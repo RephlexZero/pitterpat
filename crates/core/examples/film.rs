@@ -34,7 +34,23 @@ fn scroll(t: f32, turns: f32) -> (Vec2, Input) {
     (vec2(0.6, -0.2), Input { scroll, ..Input::default() })
 }
 
-const SCENES: [Scene; 12] = [
+const SCENES: [Scene; 14] = [
+    Scene {
+        name: "trip",
+        warm: 4.0,
+        speed: 1.0,
+        cells: 40,
+        every: 0.07,
+        play: |t| at(if t < 0.0 { 0.0 } else { 9.0 }, 0.0),
+    },
+    Scene {
+        name: "circle",
+        warm: 3.0,
+        speed: 1.0,
+        cells: 40,
+        every: 0.09,
+        play: |t| at(5.0 * (t * 1.1).sin(), 3.0 * (1.0 - (t * 1.1).cos())),
+    },
     Scene {
         name: "drag",
         warm: 3.0,

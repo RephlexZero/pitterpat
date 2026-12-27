@@ -1,5 +1,6 @@
 use crate::anatomy::*;
 use crate::den::{Den, Kind};
+use crate::glide::{Glide, Medium};
 use crate::moves::*;
 use crate::raster::Glyph;
 use crate::rig::Eyes;
@@ -143,6 +144,45 @@ impl Species {
 impl Species {
     pub fn is_bird(self) -> bool {
         matches!(self, Species::Duck | Species::Penguin | Species::Birb | Species::Parrot)
+    }
+
+    pub fn glide(self) -> Option<Glide> {
+        let robin = Glide {
+            medium: Medium::Air,
+            speed: 4.4,
+            push: 10.5,
+            turn: 6.5,
+            height: 0.55,
+            beat: 7.5,
+            prone: 0.22,
+            from: 1.9,
+            stop: 1.15,
+        };
+        match self {
+            Species::Birb => Some(robin),
+            Species::Parrot => Some(Glide { speed: 4.8, beat: 5.5, prone: 0.80, height: 0.62, ..robin }),
+            Species::Duck => Some(Glide {
+                speed: 4.2,
+                push: 8.5,
+                beat: 6.5,
+                prone: 0.12,
+                height: 0.45,
+                from: 2.6,
+                ..robin
+            }),
+            Species::Penguin => Some(Glide {
+                medium: Medium::Belly,
+                speed: 4.0,
+                push: 7.5,
+                turn: 4.5,
+                height: 0.16,
+                beat: 2.4,
+                prone: 1.52,
+                from: 2.0,
+                stop: 1.2,
+            }),
+            _ => None,
+        }
     }
 
     pub fn habits(self) -> &'static Habits {
