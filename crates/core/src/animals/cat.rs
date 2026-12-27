@@ -90,7 +90,8 @@ pub fn blueprint() -> Blueprint {
 
 const COATS: &[Coat] = &[
     coat("ginger", [0xFBC58F, 0xFFF6E8, 0xEFA063, 0xFFF6E8], Pattern::Tabby),
-    coat("tuxedo", [0x77779A, 0xFFFBF6, 0x5C5C7E, 0xFFFBF6], Pattern::Tuxedo),
+    coat("tuxedo", [0x34303E, 0xFFFDFA, 0x24212D, 0xFFFDFA], Pattern::Tuxedo),
+    coat("black", [0x34303E, 0x4A4557, 0x24212D, 0x4A4557], Pattern::Plain),
     coat("calico", [0xFFF8EF, 0xFFFFFF, 0x8E7C88, 0xF8BD8A], Pattern::Patches),
     coat("siamese", [0xFAEEDD, 0xFFF9EF, 0xA58579, 0xA58579], Pattern::Points),
     coat("smoke", [0xC2CADF, 0xF4F6FB, 0x98A3C2, 0xF4F6FB], Pattern::Tabby),

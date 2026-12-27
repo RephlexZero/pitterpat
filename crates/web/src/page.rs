@@ -1,10 +1,12 @@
 use crate::hand::straight;
+use crate::panel::{self, Panel};
 use crate::view::{Helper, View, move_to};
 use crate::words::{SIZES, STAGES, SYSTEMS, hiding, label, short_code, wear_command};
 use pitterpat_core::anatomy::rgb;
 use pitterpat_core::animals::Species;
 use pitterpat_core::cursor::{Colour, Cursor, Shape};
 use pitterpat_core::glam::{Vec2, Vec3, vec2};
+use pitterpat_core::link::{HIDE, slug};
 use pitterpat_core::look::Look;
 use pitterpat_core::raster::{Outline, ground_to_screen, screen_to_ground};
 use pitterpat_core::wear::Accessory;
@@ -133,9 +135,10 @@ struct Runner {
     ground: f64,
 }
 
-struct Page {
-    look: Look,
-    cursor: Option<Cursor>,
+pub struct Page {
+    pub look: Look,
+    pub cursor: Option<Cursor>,
+    pub panel: Option<Panel>,
     helpers: Vec<Helper>,
     small: Actor,
     big: Actor,
@@ -151,25 +154,25 @@ struct Page {
     still: bool,
 }
 
-type Shared = Rc<RefCell<Page>>;
+pub type Shared = Rc<RefCell<Page>>;
 type Frame = Closure<dyn FnMut(f64)>;
 
-fn window() -> Window {
+pub fn window() -> Window {
     web_sys::window().expect("runs in a browser")
 }
 
-fn document() -> Document {
+pub fn document() -> Document {
     window().document().expect("has a document")
 }
 
-fn find<T: JsCast>(id: &str) -> T {
+pub fn find<T: JsCast>(id: &str) -> T {
     document()
         .get_element_by_id(id)
         .and_then(|e| e.dyn_into().ok())
         .unwrap_or_else(|| panic!("#{id} is on the page"))
 }
 
-fn make<T: JsCast>(tag: &str) -> T {
+pub fn make<T: JsCast>(tag: &str) -> T {
     document()
         .create_element(tag)
         .ok()
@@ -177,7 +180,7 @@ fn make<T: JsCast>(tag: &str) -> T {
         .unwrap_or_else(|| panic!("can make a {tag}"))
 }
 
-fn on<E: wasm_bindgen::convert::FromWasmAbi + 'static>(
+pub fn on<E: wasm_bindgen::convert::FromWasmAbi + 'static>(
     target: &web_sys::EventTarget,
     name: &str,
     run: impl FnMut(E) + 'static,
@@ -198,7 +201,9 @@ fn density() -> f64 {
 
 pub fn open() {
     let hash = window().location().hash().unwrap_or_default();
-    let look = Look::parse(hash.trim_start_matches('#')).unwrap_or_default();
+    let panel = Panel::arrive(&hash);
+    let chosen = || (Look::parse(hash.trim_start_matches('#')).unwrap_or_default(), None);
+    let (look, cursor) = panel.as_ref().map_or_else(chosen, Panel::wears);
     let (Some(small), Some(big)) = (Actor::new(0, 0, find("pet")), Actor::new(1, 1, find("big"))) else {
         return;
     };
@@ -207,7 +212,8 @@ pub fn open() {
     let (w, h) = size_of_view();
     let page = Rc::new(RefCell::new(Page {
         look,
-        cursor: None,
+        cursor,
+        panel,
         helpers: Vec::new(),
         small,
         big,
@@ -231,6 +237,7 @@ pub fn open() {
     return_to_life(&page);
     refresh(&page);
     race(&page);
+    panel::open(&page);
     animate(page);
 }
 
@@ -449,7 +456,7 @@ fn choice(page: &Shared, text: &str, change: impl Fn(&mut Look) + 'static) -> Ht
     button
 }
 
-fn refresh(page: &Shared) {
+pub fn refresh(page: &Shared) {
     let look = page.borrow().look;
     let habits = look.species.habits();
     if let Some(body) = document().body() {
@@ -564,9 +571,14 @@ fn refresh(page: &Shared) {
         let _ = button.set_attribute("type", "button");
         button.set_text_content(Some(name));
         let page = page.clone();
-        on(&button, "click", move |_: web_sys::Event| ask(&page, wish));
+        let trick = wish.map_or(HIDE.into(), |_| slug(name));
+        on(&button, "click", move |_: web_sys::Event| {
+            ask(&page, wish);
+            panel::perform(&page, &trick);
+        });
         let _ = row.append_child(&button);
     }
+    panel::dress(page);
 }
 
 fn swatch(colour: Vec3) -> HtmlElement {
@@ -614,7 +626,7 @@ fn ask(page: &Shared, wish: Option<u32>) {
     }
 }
 
-fn press(button: &Element, on: bool) {
+pub fn press(button: &Element, on: bool) {
     let _ = button.set_attribute("aria-pressed", if on { "true" } else { "false" });
 }
 
@@ -685,6 +697,9 @@ async fn stage(species: Species, index: usize) -> Option<js_sys::Uint8Array> {
 }
 
 fn race(page: &Shared) {
+    if page.borrow().panel.is_some() {
+        return;
+    }
     let page = page.clone();
     spawn_local(async move {
         let species = page.borrow().look.species;
@@ -751,7 +766,9 @@ fn tick(p: &mut Page, now: f64) {
         .pointer
         .filter(|_| !p.still)
         .map(|q| screen_to_ground(vec2((q.0 - p.at.0) as f32, (q.1 - p.at.1) as f32) / scale));
-    if p.small.step(&p.helpers, look, now, Step { pointer, clicked: p.clicked, scale, density }) {
+    if p.panel.is_none()
+        && p.small.step(&p.helpers, look, now, Step { pointer, clicked: p.clicked, scale, density })
+    {
         p.clicked = false;
     }
 

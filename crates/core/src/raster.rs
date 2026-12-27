@@ -11,6 +11,9 @@ pub const PITCH: f32 = 0.52;
 const FAR: f32 = f32::MIN;
 const SLACK: f32 = 1e-3;
 const TINY: i32 = 8;
+const SOLID: u32 = 0xFF00_0000;
+const WORN: u32 = 0xFE00_0000;
+const APART: f32 = 4.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Outline {
@@ -83,13 +86,13 @@ pub struct Canvas {
     verts: Vec<Projected>,
     drawn: [usize; 4],
     snout: f32,
+    tag: u32,
 }
 
 #[derive(Clone, Copy, Debug)]
 struct Projected {
     at: Vec3,
     colour: Vec3,
-    slot: u8,
 }
 
 pub fn ground_to_screen(p: Vec3) -> Vec2 {
@@ -171,6 +174,7 @@ impl Canvas {
         let bones = pose.bones(&model.blueprint);
         let view = View { scale: shot.scale * ss as f32, anchor: (self.anchor + self.nudge) * ss as f32 };
         self.snout = project(bones[HEAD].transform_point3(model.snout), view.scale, view.anchor).z;
+        self.tag = SOLID;
         self.mesh(&model.body, &bones, view, 0.0, true, |p| p);
         if pose.den > 0.01
             && let Some(walls) = &model.walls
@@ -197,6 +201,7 @@ impl Canvas {
             let solid = layer.lit || layer.kind == LayerKind::Tongue;
             if show && (solid || facing > -0.25) {
                 let (c, up) = (layer.centre, layer.up);
+                self.tag = if layer.kind == LayerKind::Prop { WORN } else { SOLID };
                 self.mesh(&layer.mesh, &bones, view, 0.008, layer.lit, |p| {
                     if layer.lit {
                         c + (p - c) * stretch.min(1.15)
@@ -206,8 +211,13 @@ impl Canvas {
                 });
             }
         }
+        self.tag = WORN;
+        self.mesh(&model.worn, &bones, view, 0.0, true, |p| p);
         if pose.den > 0.01 || pose.is_sunk() {
             self.open_ground(model, pose.den, view);
+        }
+        if !model.worn.triangles.is_empty() || pose.prop > 0.05 {
+            self.set_apart();
         }
         self.resolve(shot, &bones, model);
     }
@@ -239,11 +249,11 @@ impl Canvas {
                 let floor = model.den.paint(at, open);
                 if buried && floor.is_some() && !model.den.swallows(at, open) {
                     let deep = ((ground - here) * 1.7).clamp(0.0, 1.0);
-                    self.colour[spot] = blend(self.colour[spot], pack(DEPTHS * 254.0), deep);
+                    self.colour[spot] = blend(self.colour[spot], SOLID | pack(DEPTHS * 254.0), deep);
                     continue;
                 }
                 (self.colour[spot], self.depth[spot]) =
-                    floor.map_or((0, FAR), |c| (pack(c * 254.0 + 0.5), ground - 0.012));
+                    floor.map_or((0, FAR), |c| (SOLID | pack(c * 254.0 + 0.5), ground - 0.012));
             }
         }
     }
@@ -301,6 +311,19 @@ impl Canvas {
         }
     }
 
+    fn set_apart(&mut self) {
+        let [x0, y0, x1, y1] = self.drawn.map(|v| v * self.ss);
+        for y in y0..y1 {
+            let row = self.spot(x0, y)..self.spot(x0, y) + x1 - x0;
+            for (c, d) in self.colour[row.clone()].iter_mut().zip(&mut self.depth[row]) {
+                if *c & SOLID == WORN {
+                    *c |= SOLID;
+                    *d += APART;
+                }
+            }
+        }
+    }
+
     fn mesh(
         &mut self,
         mesh: &Mesh,
@@ -310,6 +333,9 @@ impl Canvas {
         lit: bool,
         shape: impl Fn(Vec3) -> Vec3,
     ) {
+        if mesh.vertices.is_empty() {
+            return;
+        }
         let mut verts = std::mem::take(&mut self.verts);
         verts.clear();
         verts.extend(mesh.vertices.iter().map(|v| {
@@ -328,7 +354,7 @@ impl Canvas {
             at.z += (self.snout - at.z) * v.flat + bias;
             let colour =
                 if lit { glow(v.colour, Vec3::from(n).normalize_or(Vec3::Z), v.ao) } else { v.colour };
-            Projected { at, colour: colour.clamp(Vec3::ZERO, Vec3::ONE) * 254.0 + 0.5, slot: v.slot }
+            Projected { at, colour: colour.clamp(Vec3::ZERO, Vec3::ONE) * 254.0 + 0.5 }
         }));
         let (mut lo, mut hi) = (Vec3::MAX, Vec3::MIN);
         for v in &verts {
@@ -364,19 +390,8 @@ impl Canvas {
         if x0 > x1 || y0 > y1 {
             return;
         }
-        let blended = a.slot == b.slot && b.slot == c.slot;
-        let ink = |wa: f32, wb: f32| {
-            let wc = 1.0 - wa - wb;
-            let all = [(a, wa), (b, wb), (c, wc)];
-            if blended {
-                return pack(a.colour * wa + b.colour * wb + c.colour * wc);
-            }
-            let share = |slot: u8| all.iter().filter(|(v, _)| v.slot == slot).map(|(_, w)| w).sum::<f32>();
-            let best = all.iter().fold(a.slot, |s, (v, _)| if share(v.slot) > share(s) { v.slot } else { s });
-            let own =
-                |(v, w): &(Projected, f32)| if v.slot == best { v.colour * w.max(1e-4) } else { Vec3::ZERO };
-            pack(all.iter().map(own).sum::<Vec3>() / share(best).max(1e-4))
-        };
+        let tag = self.tag;
+        let ink = |wa: f32, wb: f32| tag | pack(a.colour * wa + b.colour * wb + c.colour * (1.0 - wa - wb));
         let inv = area.recip();
         let grad = |p: Vec3, q: Vec3| (-(q.y - p.y) * inv, (q.x - p.x) * inv);
         let (ax, ay) = grad(b.at, c.at);
@@ -426,38 +441,27 @@ impl Canvas {
             let colour = &mut self.colour[span];
             let from = from as f32;
             let z = z + dz * from;
-            if blended {
-                let first = fixed_point(
-                    a.colour * (wa + ax * from)
-                        + b.colour * (wb + bx * from)
-                        + c.colour * (1.0 - wa - wb - (ax + bx) * from),
-                );
-                let slope = fixed_point(a.colour * ax + b.colour * bx - c.colour * (ax + bx));
-                for (k, (d, c)) in depth.iter_mut().zip(colour).enumerate() {
-                    let k = k as i32;
-                    let z = z + dz * k as f32;
-                    let nearer = z > *d;
-                    let tone = |i: usize| ((first[i] + slope[i] * k) >> 16 & 255) as u32;
-                    let mixed = tone(0) | tone(1) << 8 | tone(2) << 16 | 0xFF00_0000;
-                    *c = if nearer { mixed } else { *c };
-                    *d = if nearer { z } else { *d };
-                }
-            } else {
-                for (k, (d, c)) in depth.iter_mut().zip(colour).enumerate() {
-                    let k = k as i32 as f32;
-                    let z = z + dz * k;
-                    if z > *d {
-                        *d = z;
-                        *c = ink(wa + ax * (from + k), wb + bx * (from + k));
-                    }
-                }
+            let first = fixed_point(
+                a.colour * (wa + ax * from)
+                    + b.colour * (wb + bx * from)
+                    + c.colour * (1.0 - wa - wb - (ax + bx) * from),
+            );
+            let slope = fixed_point(a.colour * ax + b.colour * bx - c.colour * (ax + bx));
+            for (k, (d, c)) in depth.iter_mut().zip(colour).enumerate() {
+                let k = k as i32;
+                let z = z + dz * k as f32;
+                let nearer = z > *d;
+                let tone = |i: usize| ((first[i] + slope[i] * k) >> 16 & 255) as u32;
+                let mixed = tone(0) | tone(1) << 8 | tone(2) << 16 | tag;
+                *c = if nearer { mixed } else { *c };
+                *d = if nearer { z } else { *d };
             }
         }
     }
 
     fn resolve(&mut self, shot: &Shot, bones: &[Affine3A; BONES], model: &Model) {
         let ss = self.ss;
-        let rim = pack(model.ink * 254.0 + 0.5);
+        let rim = SOLID | pack(model.ink * 254.0 + 0.5);
         let ink = ink_reach(shot.scale, ss);
         let outer = if shot.outline == Outline::Sticker { halo_reach(ink, ss) } else { ink };
         let pad = outer / ss + 2;
@@ -706,7 +710,7 @@ fn glyph_distance(g: Glyph, p: Vec2) -> f32 {
 
 fn pack(c: Vec3) -> u32 {
     let c = c.as_uvec3();
-    c.x | (c.y << 8) | (c.z << 16) | 0xFF00_0000
+    c.x | (c.y << 8) | (c.z << 16)
 }
 
 fn fixed_point(c: Vec3) -> [i32; 3] {
@@ -735,12 +739,7 @@ fn ramp(from: f32, to: f32, x: f32) -> f32 {
 fn glow(c: Vec3, n: Vec3, ao: f32) -> Vec3 {
     let sun = n.dot(LIGHT);
     let cool = c * vec3(0.77, 0.70, 0.88) + vec3(0.020, 0.005, 0.045);
-    let warm = c + (Vec3::ONE - c) * vec3(0.42, 0.38, 0.32);
-    let dim = ramp(-0.55, 0.50, sun) * (0.40 + 0.60 * ao);
-    let bright = ramp(0.62, 1.02, sun) * 0.62;
-    let edge = 1.0 - n.dot(VIEW).clamp(0.0, 1.0);
-    let rim = edge * edge * edge * ramp(-0.1, 0.8, n.z) * 0.30;
-    cool.lerp(c, dim).lerp(warm, bright.max(rim))
+    cool.lerp(c, ramp(-0.60, 0.45, sun) * (0.40 + 0.60 * ao))
 }
 
 #[cfg(test)]
@@ -756,6 +755,42 @@ mod tests {
         let (s, c) = PITCH.sin_cos();
         assert!(VIEW.distance(vec3(0.0, -c, s)) < 1e-3);
         assert!((LIGHT.length() - 1.0).abs() < 1e-2);
+    }
+
+    #[test]
+    fn fur_is_matte() {
+        for s in Species::ALL {
+            for coat in s.blueprint().coats {
+                for c in [coat.fur, coat.light, coat.dark, coat.accent].map(crate::anatomy::rgb) {
+                    for n in [LIGHT, VIEW, Vec3::Z, Vec3::X, (LIGHT + VIEW).normalize()] {
+                        let lit = glow(c, n, 1.0) - c;
+                        assert!(lit.max_element() < 0.05, "a {} {} shines by {lit}", coat.name, s.id());
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn accessories_are_worn_and_not_grown() {
+        for s in [Species::Cat, Species::Duck] {
+            let bare = Model::build_at(s, 0, Accessory::None, 0.03);
+            for a in Accessory::ALL.into_iter().skip(1) {
+                let model = Model::build_at(s, 0, a, 0.03);
+                assert!(!model.worn.triangles.is_empty(), "{} is missing", a.id());
+                assert_eq!(model.body.triangles, bare.body.triangles, "{} changes {}", a.id(), s.id());
+                let mut c = Canvas::default();
+                let mut pose = Pose::rest(&model.blueprint);
+                c.draw(&model, &pose, &Shot { shadow: false, ..SHOT });
+                assert!(c.depth.iter().any(|d| *d > APART * 0.5), "{} has no line around it", a.id());
+                pose.sink = 2.4;
+                pose.position.z -= pose.sink;
+                pose.feet.iter_mut().for_each(|f| f.z -= pose.sink);
+                pose.rope = pose.hang(&model.blueprint);
+                c.draw(&model, &pose, &Shot { shadow: false, ..SHOT });
+                assert!(c.pixels.iter().all(|p| *p == 0), "{} stays behind when {} hides", a.id(), s.id());
+            }
+        }
     }
 
     #[test]

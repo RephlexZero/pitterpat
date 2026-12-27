@@ -2,7 +2,7 @@ use super::*;
 use crate::moves::DIZZY;
 
 const NEAR: Vec2 = Vec2::new(0.1, 0.5);
-const GRIPS: [Grip; 5] = [Grip::Scruff, Grip::Belly, Grip::Cling, Grip::Flap, Grip::Ball];
+const GRIPS: [Grip; 6] = [Grip::Scruff, Grip::Belly, Grip::Cling, Grip::Flap, Grip::Ball, Grip::Shell];
 
 type Scene = (&'static str, fn(&mut Stage));
 

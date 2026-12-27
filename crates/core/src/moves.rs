@@ -1,5 +1,5 @@
 use crate::anatomy::mirror;
-use crate::animals::Species;
+use crate::animals::{Species, hedgehog::balled};
 use crate::den::Den;
 use crate::raster::Glyph;
 use crate::rig::Eyes;
@@ -66,6 +66,7 @@ pub enum Grip {
     Cling,
     Flap,
     Ball,
+    Shell,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -194,6 +195,7 @@ posture!(
         bend_yaw = 0.0,
         twist = 0.0,
         neck = 0.0,
+        reach = 0.0,
         look = 1.0,
         tail_drop = 0.0,
         tail_pitch = 0.0,
@@ -270,7 +272,7 @@ pub fn perform(species: Species, mood: Mood, cue: Cue) -> Act {
         Mood::Tap => tap(Tap::of(species), cue, &mut act),
         Mood::Held => hang(cue, &mut act),
         Mood::Fall => brace(species.is_bird(), cue.t, &mut act),
-        Mood::Tumble => roll_up(&mut act),
+        Mood::Tumble => roll_up(species.habits().grip, &mut act),
         Mood::Dizzy => {
             (species.habits().perform)(Mood::Idle, Cue { variant: 0, ..cue }, &mut act);
             reel(cue.t, &mut act);
@@ -394,6 +396,18 @@ pub(crate) fn on_side() -> Posture {
         feet: [vec3(0.10, 0.0, 0.05), vec3(0.06, 0.0, 0.05), vec3(-0.10, 0.0, 0.03), vec3(-0.06, 0.0, 0.03)],
         ..Posture::STAND
     }
+}
+
+pub(crate) fn withdraw(p: &mut Posture, much: f32) {
+    p.reach = -2.35 * much;
+    p.throat = ramp(much, 0.45, 0.85);
+    p.tuck = much;
+    p.settle = much;
+    p.look *= 1.0 - much;
+    p.feet =
+        [vec3(-0.08, -0.07, 0.08), vec3(-0.08, 0.07, 0.08), vec3(0.08, -0.07, 0.08), vec3(0.08, 0.07, 0.08)]
+            .map(|f| f * much);
+    p.tail_yaw = 2.8 * much;
 }
 
 pub(crate) fn paddle(p: &mut Posture, t: f32, hz: f32, far: f32) {
@@ -592,20 +606,12 @@ fn hang(c: Cue, a: &mut Act) {
             p.head_pitch = -0.1;
         }
         Grip::Ball => {
-            p.bend_pitch = 1.05;
-            p.head_pitch = 1.25;
-            p.neck = 0.4;
-            p.look = 0.0;
-            p.tail_drop = 1.0;
-            p.tail_pitch = -0.8;
-            p.ear_pitch = [-0.5; 2];
-            p.feet = [
-                vec3(0.0, -0.02, 0.14),
-                vec3(0.0, 0.02, 0.14),
-                vec3(0.06, -0.02, 0.14),
-                vec3(0.06, 0.02, 0.14),
-            ];
+            *p = Posture { lift: 0.0, ..balled(1.0, 0.0) };
             a.eyes = Eyes::Asleep;
+        }
+        Grip::Shell => {
+            withdraw(p, 1.0 - 0.45 * sometimes(t, 0.35, 0.4));
+            p.settle = 0.0;
         }
     }
     a.snap = 1.6;
@@ -625,8 +631,21 @@ fn brace(bird: bool, t: f32, a: &mut Act) {
     a.snap = 2.4;
 }
 
-fn roll_up(a: &mut Act) {
+fn roll_up(grip: Grip, a: &mut Act) {
+    a.snap = 2.2;
+    a.eyes = Eyes::Asleep;
     let p = &mut a.posture;
+    match grip {
+        Grip::Ball => {
+            *p = Posture { lift: 0.0, settle: 1.0, ..balled(1.0, 0.0) };
+            return;
+        }
+        Grip::Shell => {
+            withdraw(p, 1.0);
+            return;
+        }
+        _ => {}
+    }
     p.tuck = 1.0;
     p.settle = 1.0;
     p.bend_pitch = 0.75;
@@ -636,8 +655,6 @@ fn roll_up(a: &mut Act) {
     p.tail_drop = 0.8;
     p.ear_pitch = [-0.5; 2];
     p.feet = [vec3(0.05, 0.0, 0.13), vec3(0.05, 0.0, 0.13), vec3(0.06, 0.0, 0.12), vec3(0.06, 0.0, 0.12)];
-    a.eyes = Eyes::Asleep;
-    a.snap = 2.2;
 }
 
 fn reel(t: f32, a: &mut Act) {

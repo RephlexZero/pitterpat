@@ -1,6 +1,7 @@
 use crate::menu::Order;
 use crate::platform;
 use crate::settings::folder;
+use pitterpat_core::link::Version;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -13,28 +14,6 @@ const SETTLE_IN: Duration = Duration::from_secs(6);
 const INSTALLER: &str = include_str!("../../../install.ps1");
 #[cfg(not(windows))]
 const INSTALLER: &str = include_str!("../../../install.sh");
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Version(pub [u32; 3]);
-
-impl Version {
-    pub fn parse(text: &str) -> Option<Version> {
-        let mut parts = text.trim().trim_start_matches('v').split('.').map(|n| n.parse().ok());
-        let version = [parts.next()??, parts.next()??, parts.next()??];
-        parts.next().is_none().then_some(Version(version))
-    }
-
-    pub fn running() -> Version {
-        Version::parse(env!("CARGO_PKG_VERSION")).unwrap_or_default()
-    }
-}
-
-impl std::fmt::Display for Version {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let [a, b, c] = self.0;
-        write!(f, "{a}.{b}.{c}")
-    }
-}
 
 #[derive(Clone, Debug)]
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -63,8 +42,27 @@ impl Update {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Looked {
+    #[default]
+    NotYet,
+    Looking,
+    Newest,
+    Unreachable,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Wanted {
+    #[default]
+    Offer,
+    Show,
+    Install,
+}
+
 pub struct News {
     pub update: Update,
+    pub looked: Looked,
+    wanted: Wanted,
     send: Sender<Order>,
     heard: Receiver<Order>,
     next_look: Instant,
@@ -73,7 +71,14 @@ pub struct News {
 impl News {
     pub fn new() -> News {
         let (send, heard) = channel();
-        News { update: Update::None, send, heard, next_look: Instant::now() + SETTLE_IN }
+        News {
+            update: Update::None,
+            looked: Looked::NotYet,
+            wanted: Wanted::Offer,
+            send,
+            heard,
+            next_look: Instant::now() + SETTLE_IN,
+        }
     }
 
     pub fn orders(&self) -> impl Iterator<Item = Order> + '_ {
@@ -81,14 +86,44 @@ impl News {
     }
 
     pub fn look(&mut self, now: Instant) {
-        if now < self.next_look {
+        if now >= self.next_look {
+            self.look_for(Wanted::Offer, now);
+        }
+    }
+
+    pub fn look_for(&mut self, wanted: Wanted, now: Instant) {
+        self.next_look = now + HOUR;
+        self.wanted = wanted;
+        if self.looked == Looked::Looking {
             return;
         }
-        self.next_look = now + HOUR;
-        self.aside(|| newest().filter(|v| *v > Version::running()).map(Order::Found));
+        self.looked = Looked::Looking;
+        self.aside(|| {
+            Some(match newest() {
+                Some(v) if v > Version::running() => Order::Found(v),
+                newest => Order::NothingNewer { reached: newest.is_some() },
+            })
+        });
+    }
+
+    pub fn nothing_newer(&mut self, reached: bool) {
+        self.looked = if reached { Looked::Newest } else { Looked::Unreachable };
+        self.wanted = Wanted::Offer;
+    }
+
+    pub fn install_newest(&mut self, now: Instant) {
+        match self.update {
+            Update::None => self.look_for(Wanted::Install, now),
+            _ => self.install(),
+        }
+    }
+
+    pub fn wanted(&mut self) -> Wanted {
+        std::mem::take(&mut self.wanted)
     }
 
     pub fn found(&mut self, version: Version) -> bool {
+        self.looked = Looked::NotYet;
         let new = self.update.version().is_none_or(|v| v < version);
         if new && !matches!(self.update, Update::Working(_)) {
             self.update = Update::Ready(version);
@@ -121,7 +156,7 @@ impl News {
             return;
         };
         if !installed_here() {
-            open_page(RELEASES);
+            open_page(RELEASES.into());
             return;
         }
         self.update = Update::Working(version);
@@ -150,7 +185,7 @@ impl News {
     }
 }
 
-fn quiet(program: impl AsRef<std::ffi::OsStr>) -> Command {
+pub fn quiet(program: impl AsRef<std::ffi::OsStr>) -> Command {
     let mut command = Command::new(program);
     command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     #[cfg(windows)]
@@ -183,7 +218,7 @@ fn home() -> PathBuf {
         .unwrap_or_default()
 }
 
-fn installed_here() -> bool {
+pub fn installed_here() -> bool {
     let real = |p: &Path| p.canonicalize().ok();
     let place = if cfg!(windows) {
         r"Programs\Pitterpat\pitterpat.exe"
@@ -196,15 +231,18 @@ fn installed_here() -> bool {
     here.is_some() && here == real(&home().join(place))
 }
 
-fn open_page(page: &str) {
-    let opener = if cfg!(windows) {
-        "explorer"
-    } else if cfg!(target_os = "macos") {
-        "open"
-    } else {
-        "xdg-open"
-    };
-    let _ = quiet(opener).arg(page).status();
+pub fn open_page(page: String) {
+    std::thread::spawn(move || {
+        if let Err(e) = platform::browse(&page) {
+            eprintln!("pitterpat: could not open your browser: {e}");
+        }
+    });
+}
+
+pub fn finish(command: &mut Command) -> std::io::Result<()> {
+    let status = command.status()?;
+    let name = command.get_program().to_string_lossy();
+    if status.success() { Ok(()) } else { Err(std::io::Error::other(format!("{name} said {status}"))) }
 }
 
 fn run_installer() -> std::io::Result<()> {
@@ -217,24 +255,12 @@ fn run_installer() -> std::io::Result<()> {
     } else {
         quiet("sh")
     };
-    let status = command.arg(&script).status()?;
-    if status.success() { Ok(()) } else { Err(std::io::Error::other(format!("the installer said {status}"))) }
+    finish(command.arg(&script))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn newer_versions_are_recognised() {
-        let v = |t: &str| Version::parse(t).unwrap();
-        assert!(v("v0.10.0") > v("0.9.9"));
-        assert!(v("1.0.0") > v("0.99.99"));
-        assert_eq!(v("v0.2.0").to_string(), "0.2.0");
-        for junk in ["", "v1", "1.2", "1.2.3.4", "1.2.x", "nightly"] {
-            assert_eq!(Version::parse(junk), None, "{junk}");
-        }
-    }
 
     #[test]
     fn the_newest_version_is_read_from_where_github_sends_us() {
@@ -252,6 +278,18 @@ mod tests {
         assert!(!news.found(v));
         assert_eq!(news.update, Update::Ready(v));
         assert!(news.found(Version([9, 0, 1])));
+    }
+
+    #[test]
+    fn a_visitor_who_asks_to_update_is_not_asked_again() {
+        let mut news = News::new();
+        news.looked = Looked::Looking;
+        news.install_newest(Instant::now());
+        assert_eq!(news.wanted(), Wanted::Install);
+        assert_eq!(news.wanted(), Wanted::Offer);
+        news.look_for(Wanted::Show, Instant::now());
+        news.nothing_newer(true);
+        assert_eq!((news.looked, news.wanted()), (Looked::Newest, Wanted::Offer));
     }
 
     #[test]

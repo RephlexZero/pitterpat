@@ -2,16 +2,23 @@ use crate::desk::{Desk, Screen};
 use crate::menu::{Item, Order};
 use crate::news::Question;
 use crate::stage::{Failure, Frame, Stage};
+use block2::RcBlock;
 use objc2::rc::{Retained, autoreleasepool};
-use objc2::runtime::{NSObjectProtocol, ProtocolObject};
+use objc2::runtime::{AnyObject, NSObjectProtocol, ProtocolObject};
 use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::*;
 use objc2_core_graphics::{CGWindowListCopyWindowInfo, CGWindowListOption};
 use objc2_foundation::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::ptr::NonNull;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 pub fn prepare_console() {}
+
+pub fn browse(page: &str) -> std::io::Result<()> {
+    crate::news::finish(crate::news::quiet("open").arg(page))
+}
 
 pub fn ask(question: &Question) -> Option<bool> {
     let script = format!(
@@ -73,6 +80,8 @@ pub struct Mac {
     shown: bool,
     held: bool,
     pressed: bool,
+    wheel: Option<Retained<AnyObject>>,
+    scroll: Rc<Cell<f32>>,
 }
 
 impl Mac {
@@ -124,8 +133,27 @@ impl Mac {
                 shown: false,
                 held: false,
                 pressed: false,
+                wheel: None,
+                scroll: Rc::default(),
             }
         })
+    }
+
+    fn listen_to_wheel(&mut self, on: bool) {
+        if let Some(old) = self.wheel.take() {
+            unsafe { NSEvent::removeMonitor(&old) };
+        }
+        self.scroll.set(0.0);
+        if on {
+            let scroll = self.scroll.clone();
+            let turned = RcBlock::new(move |event: NonNull<NSEvent>| {
+                let event = unsafe { event.as_ref() };
+                let turn = notches(event.scrollingDeltaY(), event.hasPreciseScrollingDeltas());
+                scroll.set(scroll.get() + turn);
+            });
+            self.wheel =
+                NSEvent::addGlobalMonitorForEventsMatchingMask_handler(NSEventMask::ScrollWheel, &turned);
+        }
     }
 
     fn menu(&self, items: &[Item], offered: &mut Vec<Order>) -> Retained<NSMenu> {
@@ -186,6 +214,17 @@ fn image(pixels: &[u32], width: usize, height: usize, size: NSSize) -> Option<Re
     let image = NSImage::initWithSize(NSImage::alloc(), size);
     image.addRepresentation(&rep);
     Some(image)
+}
+
+fn notches(content_down: f64, precise: bool) -> f32 {
+    const POINTS_PER_NOTCH: f64 = 40.0;
+    if precise {
+        (-content_down / POINTS_PER_NOTCH) as f32
+    } else if content_down == 0.0 {
+        0.0
+    } else {
+        -content_down.signum() as f32
+    }
 }
 
 const MENU_BAR_LAYER: f64 = 24.0;
@@ -273,6 +312,14 @@ impl Stage for Mac {
         std::mem::take(&mut self.pressed)
     }
 
+    fn held(&self) -> bool {
+        self.held
+    }
+
+    fn scrolled(&mut self) -> f32 {
+        self.scroll.take()
+    }
+
     fn show(&mut self, f: &Frame) -> Result<(), Failure> {
         autoreleasepool(|_| {
             let (w, h) = (f.canvas.width, f.canvas.height);
@@ -284,6 +331,7 @@ impl Stage for Mac {
             if !self.shown {
                 self.window.orderFrontRegardless();
                 self.shown = true;
+                self.listen_to_wheel(true);
             }
             Ok(())
         })
@@ -292,6 +340,7 @@ impl Stage for Mac {
     fn hide(&mut self) {
         self.window.orderOut(None);
         self.shown = false;
+        self.listen_to_wheel(false);
     }
 
     fn tray(&mut self, items: Vec<Item>, icon: Vec<u32>, side: usize) {
@@ -346,6 +395,12 @@ impl Stage for Mac {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_click_of_the_wheel_is_one_notch_however_fast_and_touchpads_scroll_in_parts() {
+        assert_eq!([0.1, -0.1, -12.0, 0.0].map(|d| notches(d, false)), [-1.0, 1.0, 1.0, 0.0]);
+        assert_eq!([-20.0, 40.0, 0.0].map(|d| notches(d, true)), [0.5, -1.0, 0.0]);
+    }
 
     #[test]
     fn a_full_screen_window_has_no_menu_bar_above_it() {

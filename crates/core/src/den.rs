@@ -88,16 +88,7 @@ fn slab(mesh: &mut Mesh, turn: Quat, [lo, hi]: [Vec3; 2], lean: f32, colour: Vec
                 t[(axis + 2) % 3] = corner.y;
                 let pos = tip(lo + (hi - lo) * t);
                 let (bones, weights) = ([0; 3], [1.0, 0.0, 0.0]);
-                mesh.vertices.push(Vertex {
-                    pos,
-                    normal,
-                    colour,
-                    ao: 1.0,
-                    flat: 0.0,
-                    slot: 0,
-                    bones,
-                    weights,
-                });
+                mesh.vertices.push(Vertex { pos, normal, colour, ao: 1.0, flat: 0.0, bones, weights });
             }
             let [a, b, c, d] = [base, base + 1, base + 2, base + 3];
             let sides = if end > 0.5 { [[a, b, c], [a, c, d]] } else { [[a, c, b], [a, d, c]] };

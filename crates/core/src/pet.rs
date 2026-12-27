@@ -1184,7 +1184,7 @@ impl Pet {
                 let nape = b.spine.neck + vec3(-0.03, 0.0, b.neck_ring * 0.85);
                 bones[THORAX].transform_point3(nape)
             }
-            Grip::Belly | Grip::Ball => {
+            Grip::Belly | Grip::Ball | Grip::Shell => {
                 let bulk = b.bulk.iter().find(|l| l.bone == LUMBAR);
                 let top = bulk.map_or(b.centre, |l| l.centre + Vec3::Z * l.radius.z * 0.85);
                 bones[LUMBAR].transform_point3(top)
@@ -1556,6 +1556,7 @@ impl Pet {
         pose.bend = vec2(p.bend_pitch, p.bend_yaw);
         pose.twist = p.twist;
         pose.neck = p.neck;
+        pose.reach = p.reach;
         pose.flat = p.flat.map(|f| f.clamp(0.0, 1.0));
         pose.stretch = p.stretch;
         pose.head = heading

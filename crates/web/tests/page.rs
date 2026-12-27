@@ -1,9 +1,12 @@
+use pitterpat_core::link::{Address, PROTOCOL, pairs};
+use pitterpat_core::look::Look;
 use pitterpat_core::raster::Canvas;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{Duration, SystemTime};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime};
 
 const BROWSERS: [&str; 7] = [
     "google-chrome",
@@ -24,6 +27,14 @@ setInterval(() => {
   document.body.dataset.returned = !document.getElementById('big').from_before;
 }, 1100);
 </script>";
+const CHOOSING: &str = "<script>
+const press = (which, after) => setTimeout(() => document.querySelector(which).click(), after);
+press('#paces [data-value=\"1.5\"]', 1500);
+press('#moods button', 2000);
+press('#animals [data-id=fox]', 2500);
+setInterval(() => { document.body.dataset.at = location.href; }, 100);
+</script>";
+const CHOOSING_TAKES: u64 = 5;
 const RETURNED: &str = "data-returned=\"true\"";
 const PATIENCE: [u64; 3] = [2, 8, 25];
 
@@ -38,6 +49,11 @@ const SCREENS: [Screen; 2] = [
     Screen { name: "phone", size: "412,915", density: "2.625", race_in_view: false },
     Screen { name: "desktop", size: "1440,5000", density: "1", race_in_view: true },
 ];
+
+struct FakeApp {
+    address: Address,
+    heard: Arc<Mutex<Vec<String>>>,
+}
 
 struct Visit {
     page: String,
@@ -62,6 +78,98 @@ fn the_built_page_draws_every_animal_in_its_true_shape() {
 }
 
 #[test]
+fn settings_reach_the_app_and_an_older_app_is_offered_an_update() {
+    let (Ok(site), Ok(browser)) = (built_site(), browser()) else {
+        return println!("skipped, see the other test");
+    };
+    let fox = Look::parse("fox").unwrap().code();
+    let app = FakeApp::start(true);
+    let visit = open(&site, &browser, &SCREENS[1], CHOOSING_TAKES, &app.hash(), CHOOSING);
+    let broken: Vec<&str> = visit.log.lines().filter(|l| is_failure(l)).collect();
+    assert!(broken.is_empty(), "the page failed:\n{}", broken.join("\n"));
+    assert!(!tag_with(&visit.page, "id=\"panel\"").contains("hidden"), "the settings are not shown");
+    assert!(!visit.page.contains(&app.address.token), "the token is still in the page or its address");
+    assert!(visit.page.contains("doesn’t know that one yet") && visit.page.contains("Update Pitterpat"));
+    let look = format!("POST set look={fox}");
+    app.expect(&["GET state ", "POST set speed=1.5", "POST do perform=", &look]);
+}
+
+#[test]
+fn settings_reach_the_app_even_when_the_browser_hides_its_answers() {
+    let (Ok(site), Ok(browser)) = (built_site(), browser()) else {
+        return println!("skipped, see the other test");
+    };
+    let fox = Look::parse("fox").unwrap().code();
+    let app = FakeApp::start(false);
+    let (mut command, profile) = visit(&site, &browser, &SCREENS[1], 0, &app.hash(), CHOOSING);
+    let mut running =
+        command.arg("--remote-debugging-port=0").stderr(Stdio::null()).spawn().expect("it starts");
+    let look = format!("GET set?speed=1.5&look={fox} ");
+    let begun = Instant::now();
+    while !app.has(&look) && begun.elapsed() < Duration::from_secs(PATIENCE[2]) {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let _ = running.kill();
+    let _ = running.wait();
+    let _ = std::fs::remove_dir_all(profile);
+    app.expect(&["GET set?speed=1.5 ", "GET do?perform=", &look]);
+}
+
+impl FakeApp {
+    const STATE: &str = "version = 0.0.1\nlook = cat.ginger\ncursor = off\ncursors = true\nspeed = 1\n";
+
+    fn hash(&self) -> String {
+        format!("#app={}&{}", self.address, FakeApp::STATE.trim().replace('\n', "&"))
+    }
+
+    fn has(&self, request: &str) -> bool {
+        self.heard.lock().unwrap().iter().any(|h| h.contains(request))
+    }
+
+    fn expect(&self, requests: &[&str]) {
+        for request in requests {
+            assert!(self.has(request), "never heard {request:?}, only {:#?}", self.heard.lock().unwrap());
+        }
+    }
+
+    fn start(answers: bool) -> FakeApp {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
+        let address = Address::new(listener.local_addr().expect("an address").port(), [0x5A; 16]);
+        assert_eq!(address.protocol, PROTOCOL);
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let app = FakeApp { address: address.clone(), heard: heard.clone() };
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let (heard, start) = (heard.clone(), format!("/{}/", address.token));
+                std::thread::spawn(move || FakeApp::answer(stream, &start, &heard, answers));
+            }
+        });
+        app
+    }
+
+    fn answer(mut stream: TcpStream, start: &str, heard: &Mutex<Vec<String>>, answers: bool) -> Option<()> {
+        let mut reader = BufReader::new(stream.try_clone().ok()?);
+        let head: Vec<String> =
+            reader.by_ref().lines().map_while(Result::ok).take_while(|l| !l.is_empty()).collect();
+        let mut words = head.first()?.split(' ');
+        let (method, what) = (words.next()?, words.next()?.strip_prefix(start)?);
+        let length =
+            head.iter().find_map(|l| l.to_lowercase().strip_prefix("content-length: ")?.parse().ok());
+        let mut body = vec![0; length.unwrap_or(0)];
+        reader.read_exact(&mut body).ok()?;
+        let body = String::from_utf8(body).ok()?;
+        heard.lock().ok()?.push(format!("{method} {what} {body}"));
+        let leaves_it_there = method == "GET" && what != "state";
+        let status = if leaves_it_there { "204 No Content" } else { "200 OK" };
+        let welcome = if answers { "Access-Control-Allow-Origin: *\r\n" } else { "" };
+        let speed = pairs(&body).find(|(key, _)| *key == "speed").map_or("1", |(_, value)| value);
+        let state = format!("{}speed = {speed}\n", FakeApp::STATE);
+        let state = if leaves_it_there { "" } else { &state };
+        write!(stream, "HTTP/1.1 {status}\r\n{welcome}Connection: close\r\n\r\n{state}").ok()
+    }
+}
+
+#[test]
 fn live_animals_never_get_a_black_box_on_phones() {
     let web = Path::new(env!("CARGO_MANIFEST_DIR"));
     let read = |file: &str| std::fs::read_to_string(web.join(file)).expect("a source file");
@@ -74,7 +182,7 @@ fn check(site: &Path, browser: &Path, screen: &Screen) {
     let name = screen.name;
     let mut visit = None;
     for seconds in PATIENCE {
-        let latest = visit.insert(open(site, browser, screen, seconds));
+        let latest = visit.insert(open(site, browser, screen, seconds, "", COMING_BACK));
         let broken: Vec<&str> = latest.log.lines().filter(|l| is_failure(l)).collect();
         assert!(broken.is_empty(), "{name}: the page or a worker failed:\n{}", broken.join("\n"));
         let drawn = canvases(&latest.page, screen).iter().all(|(_, tag)| drawn_size(tag).is_some());
@@ -83,6 +191,8 @@ fn check(site: &Path, browser: &Path, screen: &Screen) {
         }
     }
     let visit = visit.expect("the page was opened");
+    let ordinary = tag_with(&visit.page, "id=\"panel\"").contains("hidden");
+    assert!(ordinary && !visit.page.contains("connected"), "{name}: a visitor without the app sees settings");
     assert!(visit.page.contains(RETURNED), "{name}: the animals never came back after leaving the page");
     let truth = picture_ratio();
     for (which, tag) in canvases(&visit.page, screen) {
@@ -169,28 +279,46 @@ fn browser() -> Result<PathBuf, String> {
         .ok_or_else(|| "there is no Chrome or Chromium on PATH or in CHROME".into())
 }
 
-fn open(site: &Path, browser: &Path, screen: &Screen, seconds: u64) -> Visit {
+fn visit(
+    site: &Path,
+    browser: &Path,
+    screen: &Screen,
+    seconds: u64,
+    hash: &str,
+    script: &'static str,
+) -> (Command, PathBuf) {
     let server = TcpListener::bind("127.0.0.1:0").expect("a free port");
     let address = server.local_addr().expect("an address");
     let site = site.to_path_buf();
     std::thread::spawn(move || {
         for stream in server.incoming().flatten() {
             let site = site.clone();
-            std::thread::spawn(move || serve(stream, &site, Duration::from_secs(seconds)));
+            std::thread::spawn(move || serve(stream, &site, Duration::from_secs(seconds), script));
         }
     });
     let profile = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{}-{}", screen.name, address.port()));
-    let out = Command::new(browser)
+    let mut command = Command::new(browser);
+    command
         .args(["--headless=new", "--no-sandbox", "--disable-gpu", "--no-first-run", "--mute-audio"])
-        .args(["--enable-logging=stderr", "--dump-dom"])
         .arg(format!("--user-data-dir={}", profile.display()))
         .arg(format!("--window-size={}", screen.size))
         .arg(format!("--force-device-scale-factor={}", screen.density))
-        .arg(format!("http://{address}/"))
+        .arg(format!("http://{address}/{hash}"))
         .env("DBUS_SESSION_BUS_ADDRESS", "disabled:")
-        .stdin(Stdio::null())
-        .output()
-        .expect("the browser starts");
+        .stdin(Stdio::null());
+    (command, profile)
+}
+
+fn open(
+    site: &Path,
+    browser: &Path,
+    screen: &Screen,
+    seconds: u64,
+    hash: &str,
+    script: &'static str,
+) -> Visit {
+    let (mut command, profile) = visit(site, browser, screen, seconds, hash, script);
+    let out = command.args(["--enable-logging=stderr", "--dump-dom"]).output().expect("the browser starts");
     let _ = std::fs::remove_dir_all(profile);
     let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
     let visit = Visit { page: text(&out.stdout), log: text(&out.stderr) };
@@ -198,7 +326,7 @@ fn open(site: &Path, browser: &Path, screen: &Screen, seconds: u64) -> Visit {
     visit
 }
 
-fn serve(mut stream: TcpStream, site: &Path, hold: Duration) -> Option<()> {
+fn serve(mut stream: TcpStream, site: &Path, hold: Duration, script: &str) -> Option<()> {
     let mut lines = BufReader::new(stream.try_clone().ok()?).lines();
     let request = lines.next()?.ok()?;
     lines.map_while(Result::ok).find(String::is_empty);
@@ -211,7 +339,7 @@ fn serve(mut stream: TcpStream, site: &Path, hold: Duration) -> Option<()> {
     let (status, body) = body.map_or(("404 Not Found", Vec::new()), |b| ("200 OK", b));
     let body = match name {
         "index.html" => {
-            let hold_load_open = format!("<img src=\"{HELD_OPEN}\" alt=\"\" hidden>{COMING_BACK}</body>");
+            let hold_load_open = format!("<img src=\"{HELD_OPEN}\" alt=\"\" hidden>{script}</body>");
             String::from_utf8(body).ok()?.replacen("</body>", &hold_load_open, 1).into_bytes()
         }
         _ => body,

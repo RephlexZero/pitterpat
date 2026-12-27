@@ -73,7 +73,7 @@ pub fn blueprint() -> Blueprint {
             },
             coats: COATS,
             gait: GaitStyle {
-                strides: &[WALK, TROT, CANTER],
+                strides: &[WALK, TROT],
                 lift: 0.065,
                 supple: 0.4,
                 sway: 0.05,

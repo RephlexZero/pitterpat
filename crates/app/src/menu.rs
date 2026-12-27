@@ -1,8 +1,9 @@
-use crate::news::{Update, Version};
+use crate::news::Update;
 use crate::settings::Settings;
 use crate::{autostart, pointer};
 use pitterpat_core::animals::Species;
 use pitterpat_core::cursor::{Colour, Cursor, Shape};
+use pitterpat_core::link::{PACES, Version};
 use pitterpat_core::look::Look;
 use pitterpat_core::moves::Mood;
 use pitterpat_core::pet::Pet;
@@ -13,14 +14,19 @@ use pitterpat_core::wear::Accessory;
 pub enum Order {
     Wear(Look),
     Point(Option<Cursor>),
+    Follow(f32),
     Sound(bool),
     Pause(bool),
     StartWithComputer(bool),
     Perform(Mood),
     CheckForUpdates(bool),
     Found(Version),
+    NothingNewer { reached: bool },
+    LookForUpdate,
     Update,
+    UpdateNow,
     UpdateFailed,
+    Settings,
     Quit,
 }
 
@@ -62,10 +68,15 @@ pub fn build(s: &Settings, update: Update) -> Vec<Item> {
         .into_iter()
         .map(|o| Item::Pick(title(o.id()), o == look.outline, Order::Wear(Look { outline: o, ..look })))
         .collect();
+    let paces = PACES
+        .into_iter()
+        .map(|(n, speed)| Item::Pick(n.into(), speed == s.speed, Order::Follow(speed)))
+        .collect();
     let habits = look.species.habits();
     let tricks = habits.moves.iter().map(|m| Item::Act(m.label.into(), Order::Perform(m.mood))).collect();
     let starts = autostart::enabled();
     let mut menu = vec![
+        Item::Act("Settings…".into(), Order::Settings),
         Item::Group(format!("Ask the {} to", habits.name.to_lowercase()), tricks),
         Item::Line,
         Item::Group("Animal".into(), animals),
@@ -73,6 +84,7 @@ pub fn build(s: &Settings, update: Update) -> Vec<Item> {
         Item::Group("Accessory".into(), wear),
         Item::Group("Size".into(), size),
         Item::Group("Outline".into(), outline),
+        Item::Group("Follow speed".into(), paces),
         Item::Line,
         Item::Tick("Sounds".into(), s.sound, Order::Sound(!s.sound)),
         Item::Tick("Start with computer".into(), starts, Order::StartWithComputer(!starts)),
@@ -82,7 +94,7 @@ pub fn build(s: &Settings, update: Update) -> Vec<Item> {
         Item::Act("Quit".into(), Order::Quit),
     ];
     if pointer::SUPPORTED {
-        menu.insert(7, Item::Group("Cursor".into(), cursors(s.cursor)));
+        menu.insert(8, Item::Group("Cursor".into(), cursors(s.cursor)));
     }
     let news = match update {
         Update::None => return menu,
@@ -166,6 +178,12 @@ mod tests {
         };
         assert_eq!(first(Update::Ready(v)), "Update to 0.9.0");
         assert_eq!(first(Update::Failed(v)), "Updating to 0.9.0 failed, try again");
+    }
+
+    #[test]
+    fn settings_come_first_when_there_is_no_news() {
+        let first = build(&Settings::default(), Update::None).swap_remove(0);
+        assert!(matches!(first, Item::Act(name, Order::Settings) if name == "Settings…"));
     }
 
     #[test]

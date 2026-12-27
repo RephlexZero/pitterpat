@@ -15,6 +15,10 @@ pub use ask::ask;
 
 pub fn prepare_console() {}
 
+pub fn browse(page: &str) -> std::io::Result<()> {
+    crate::news::finish(crate::news::quiet("xdg-open").arg(page))
+}
+
 pub fn open() -> Result<Box<dyn Stage>, Failure> {
     let has = |name: &str| std::env::var_os(name).is_some_and(|v| !v.is_empty());
     let forced = std::env::var("PITTERPAT_BACKEND").unwrap_or_default();

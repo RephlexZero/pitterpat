@@ -1,6 +1,7 @@
 use crate::desk::Desk;
+use crate::link::{self, Link, Status, Wish};
 use crate::menu::{self, Order};
-use crate::news::News;
+use crate::news::{self, News, Update, Wanted};
 use crate::settings::{Settings, folder};
 use crate::stage::{Failure, Frame, Stage};
 use crate::{autostart, pointer};
@@ -22,6 +23,14 @@ pub fn quit_file() -> std::path::PathBuf {
     folder().join("quit")
 }
 
+pub fn settings_file() -> std::path::PathBuf {
+    folder().join("open-settings")
+}
+
+fn asked_with(file: std::path::PathBuf) -> bool {
+    file.exists() && std::fs::remove_file(file).is_ok()
+}
+
 pub fn run(stage: &mut dyn Stage) -> Result<(), Failure> {
     let mut settings = Settings::load();
     let _guard = Borrowed;
@@ -29,7 +38,8 @@ pub fn run(stage: &mut dyn Stage) -> Result<(), Failure> {
         point(settings.cursor);
     }
     let mut seen = Settings::changed_at();
-    let _ = std::fs::remove_file(quit_file());
+    let _ = asked_with(quit_file());
+    let _ = asked_with(settings_file());
     let seed = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(1, |d| d.subsec_nanos() | 1);
@@ -38,6 +48,7 @@ pub fn run(stage: &mut dyn Stage) -> Result<(), Failure> {
     let mut canvas = Canvas::default();
     let mut desk = stage.desk();
     let mut at = start(&desk, stage.pointer());
+    let mut link = Link::resume(status(&settings, &news));
     refresh_tray(stage, &settings, &news);
     let mut last = Instant::now();
     let mut next = last;
@@ -55,10 +66,19 @@ pub fn run(stage: &mut dyn Stage) -> Result<(), Failure> {
 
         let mut fresh = settings.clone();
         let mut changed = false;
-        for order in stage.orders().into_iter().chain(news.orders().collect::<Vec<_>>()) {
+        let mut orders = stage.orders();
+        orders.extend(news.orders());
+        for wish in link.iter().flat_map(Link::wishes) {
+            match wish {
+                Wish::Change(text) => fresh = fresh.with(&text),
+                Wish::Do(order) => orders.push(order),
+            }
+        }
+        for order in orders {
             match order {
                 Order::Wear(look) => fresh.look = look,
                 Order::Point(cursor) => fresh.cursor = cursor,
+                Order::Follow(speed) => fresh.speed = speed,
                 Order::Sound(on) => fresh.sound = on,
                 Order::Pause(on) => fresh.paused = on,
                 Order::StartWithComputer(on) => {
@@ -72,19 +92,38 @@ pub fn run(stage: &mut dyn Stage) -> Result<(), Failure> {
                 Order::CheckForUpdates(on) => fresh.updates = on,
                 Order::Found(version) => {
                     changed |= news.found(version);
-                    if fresh.offered < version {
-                        fresh.offered = version;
+                    let wanted = news.wanted();
+                    if wanted == Wanted::Offer && fresh.offered < version {
                         news.offer(version);
                     }
+                    fresh.offered = fresh.offered.max(version);
+                    if wanted == Wanted::Install {
+                        install(&mut news, link.as_ref());
+                    }
+                }
+                Order::NothingNewer { reached } => {
+                    news.nothing_newer(reached);
+                    changed |= link.is_some();
+                }
+                Order::LookForUpdate => {
+                    news.look_for(Wanted::Show, now);
+                    changed = true;
                 }
                 Order::Update => {
-                    news.install();
+                    install(&mut news, link.as_ref());
+                    changed = true;
+                }
+                Order::UpdateNow => {
+                    news.install_newest(now);
+                    keep_link(&news, link.as_ref());
                     changed = true;
                 }
                 Order::UpdateFailed => {
                     news.failed();
+                    link::forget_the_update();
                     changed = true;
                 }
+                Order::Settings => link = open_settings(status(&fresh, &news)),
                 Order::Quit => return Ok(()),
             }
         }
@@ -98,9 +137,14 @@ pub fn run(stage: &mut dyn Stage) -> Result<(), Failure> {
         let now = Instant::now();
         if now >= chores {
             chores = now + Duration::from_secs(1);
-            if quit_file().exists() {
-                let _ = std::fs::remove_file(quit_file());
+            if asked_with(quit_file()) {
                 return Ok(());
+            }
+            if asked_with(settings_file()) {
+                link = open_settings(status(&fresh, &news));
+            }
+            if link.as_ref().is_some_and(Link::idle) {
+                link = None;
             }
             let stamp = Settings::changed_at();
             if stamp != seen {
@@ -134,6 +178,9 @@ pub fn run(stage: &mut dyn Stage) -> Result<(), Failure> {
         }
         if changed {
             refresh_tray(stage, &settings, &news);
+            if let Some(l) = &link {
+                l.tell(status(&settings, &news));
+            }
         }
 
         let elapsed = (now - last).as_secs_f32();
@@ -159,8 +206,9 @@ pub fn run(stage: &mut dyn Stage) -> Result<(), Failure> {
         }
         let toward = goal
             .map(|p| screen_to_ground(vec2(((p.0 - at.0) / reach) as f32, ((p.1 - at.1) / reach) as f32)));
-        let travel =
-            pet.update(elapsed, Input { pointer: toward, clicked: stage.clicked(), ..Input::default() });
+        let felt =
+            Input { pointer: toward, clicked: stage.clicked(), held: stage.held(), scroll: stage.scrolled() };
+        let travel = pet.update(elapsed, felt);
         let step: Vec2 = ground_to_screen(travel.extend(0.0));
         if travel != Vec2::ZERO {
             let wanted = (at.0 + step.x as f64 * reach, at.1 + step.y as f64 * reach);
@@ -281,6 +329,43 @@ fn start(desk: &Desk, pointer: Option<(f64, f64)>) -> (f64, f64) {
     match pointer {
         Some(p) => beside(desk, p),
         None => home,
+    }
+}
+
+fn status(s: &Settings, news: &News) -> Status {
+    Status {
+        settings: s.clone(),
+        starts: autostart::enabled(),
+        installed: news::installed_here(),
+        cursors: pointer::SUPPORTED,
+        update: news.update,
+        looked: news.looked,
+    }
+}
+
+fn open_settings(status: Status) -> Option<Link> {
+    match Link::open(status) {
+        Ok(link) => {
+            news::open_page(link.page());
+            Some(link)
+        }
+        Err(e) => {
+            eprintln!("pitterpat: could not open the settings page: {e}");
+            None
+        }
+    }
+}
+
+fn install(news: &mut News, link: Option<&Link>) {
+    news.install();
+    keep_link(news, link);
+}
+
+fn keep_link(news: &News, link: Option<&Link>) {
+    if let (Update::Working(_), Some(link)) = (news.update, link)
+        && let Err(e) = link.keep_for_after_the_update()
+    {
+        eprintln!("pitterpat: the settings page will not reconnect by itself: {e}");
     }
 }
 

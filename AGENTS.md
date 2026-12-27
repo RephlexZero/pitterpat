@@ -17,6 +17,10 @@ Each file in `animals/` holds one animal: rounded shapes on the 33 bones of `ana
 
 On the website, `page.rs` only handles taps and positions. Three workers (`hand.rs`) build, move and draw the animals, and `pace.rs` gives up smoothing first and then sharpness on slow phones. Nothing heavy belongs on the page's own thread.
 
+## The settings page
+
+Settings… in the tray opens the website with the app's address in the `#` part. `crates/app/src/link.rs` answers on this computer only, `crates/web/src/panel.rs` is the page's side, and what both must agree on is in `crates/core/src/link.rs`. Unknown keys are ignored on both sides, so a new setting needs no new `PROTOCOL`; raise it only when an old app would misunderstand the page. The page is always the newest one, so it has to keep working with every released app.
+
 ## Ethos
 
 - No comments in the code. If something needs explaining, rename it or split it.
@@ -48,7 +52,7 @@ cargo clippy -p pitterpat-web --target wasm32-unknown-unknown
 cargo clippy -p pitterpat --target x86_64-pc-windows-gnu --target aarch64-apple-darwin
 ```
 
-CI runs the same list with the Rust version in `rust-toolchain.toml`. If the `site` workflow fails on `main`, fix that before anything else. The page test needs Chrome or Chromium on `PATH`, or its path in `CHROME`, and skips itself without one.
+CI runs the same list with the Rust version in `rust-toolchain.toml`. `scan.yml` runs CodeQL and `cargo deny check` beside it, on every push to `main` and once a week, and never holds back the site. If the `site` workflow fails on `main`, fix that before anything else. The page test needs Chrome or Chromium on `PATH`, or its path in `CHROME`, and skips itself without one.
 
 Running the app with a cursor style changes your real cursor. `pitterpat cursor off` puts it back.
 
@@ -60,4 +64,4 @@ Running the app with a cursor style changes your real cursor. `pitterpat cursor 
 
 ## Release
 
-Pushing to `main` tests everything and publishes the site. Pushing a tag such as `v0.2.0` builds the downloads; the version in `Cargo.toml` should match it.
+Pushing to `main` tests everything and publishes the site. Pushing a tag such as `v0.2.0` builds the downloads; the version in `Cargo.toml` should match it. If the app starts to write, read or fetch something new, `SECURITY.md` has to say so.

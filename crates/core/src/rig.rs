@@ -9,6 +9,8 @@ pub enum Eyes {
     Asleep,
 }
 
+const SHORTEST_NECK: f32 = 0.12;
+
 #[derive(Clone, Copy, Debug)]
 pub struct Pose {
     pub position: Vec3,
@@ -16,6 +18,7 @@ pub struct Pose {
     pub bend: Vec2,
     pub twist: f32,
     pub neck: f32,
+    pub reach: f32,
     pub head: Quat,
     pub ears: [Vec2; 2],
     pub tail: [Vec2; TAIL_LINKS],
@@ -50,6 +53,7 @@ impl Pose {
             bend: Vec2::ZERO,
             twist: 0.0,
             neck: 0.0,
+            reach: 0.0,
             head: Quat::IDENTITY,
             ears: [Vec2::ZERO; 2],
             tail: tail_at_rest(b),
@@ -99,6 +103,7 @@ impl Pose {
             bend: self.bend.lerp(to.bend, t),
             twist: f(self.twist, to.twist),
             neck: f(self.neck, to.neck),
+            reach: f(self.reach, to.reach),
             head: self.head.slerp(to.head, t),
             ears: v(self.ears, to.ears),
             tail: std::array::from_fn(|i| self.tail[i].lerp(to.tail[i], t)),
@@ -133,6 +138,7 @@ impl Pose {
             bend(self.bend, from.bend),
             slide(self.twist, from.twist),
             slide(self.neck, from.neck),
+            slide(self.reach, from.reach),
             bend(self.ears[0], from.ears[0]),
             bend(self.ears[1], from.ears[1]),
             bend(self.wings[0], from.wings[0]),
@@ -213,9 +219,11 @@ impl Pose {
         let s = &b.spine;
         let nape = m[THORAX].transform_point3(s.neck);
         let neck = fore.slerp(self.head, 0.5) * Quat::from_rotation_y(self.neck);
-        m[NECK] = Affine3A::from_scale_rotation_translation(self.squash(0.6), neck, nape)
+        let upright = Affine3A::from_scale_rotation_translation(self.squash(0.6), neck, nape)
             * Affine3A::from_translation(-s.neck);
-        let atlas = m[NECK].transform_point3(s.atlas);
+        let long = (1.0 + self.reach).max(SHORTEST_NECK);
+        m[NECK] = upright * lengthen(s.neck, s.atlas - s.neck, long);
+        let atlas = upright.transform_point3(s.neck + (s.atlas - s.neck) * (1.0 + self.reach));
         m[HEAD] = Affine3A::from_scale_rotation_translation(self.squash(0.35), self.head, atlas)
             * Affine3A::from_translation(-s.atlas);
         m[JAW] = m[HEAD] * about(s.jaw, Quat::from_rotation_y(self.mouth * 0.62));
@@ -277,6 +285,14 @@ impl Pose {
 
 pub fn tail_at_rest(b: &Blueprint) -> [Vec2; TAIL_LINKS] {
     std::array::from_fn(|i| Vec2::new(if i == 0 { b.tail_rest.x } else { b.tail_rest.y }, 0.0))
+}
+
+fn lengthen(from: Vec3, along: Vec3, by: f32) -> Affine3A {
+    let along = along.normalize_or(Vec3::X);
+    let extra = Mat3::from_cols(along * along.x, along * along.y, along * along.z) * (by - 1.0);
+    Affine3A::from_translation(from)
+        * Affine3A::from_mat3(Mat3::IDENTITY + extra)
+        * Affine3A::from_translation(-from)
 }
 
 fn about(joint: Vec3, q: Quat) -> Affine3A {

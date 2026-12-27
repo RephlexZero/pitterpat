@@ -1,9 +1,13 @@
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+mod app;
 #[cfg(target_arch = "wasm32")]
 mod hand;
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 mod pace;
 #[cfg(target_arch = "wasm32")]
 mod page;
+#[cfg(target_arch = "wasm32")]
+mod panel;
 #[cfg(target_arch = "wasm32")]
 mod view;
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
