@@ -649,6 +649,34 @@ impl Painter {
                     (warm * 0.45).max(if wing { 0.9 } else { 0.0 }).max(if tail { 0.6 } else { 0.0 }),
                 )
             }
+            Pattern::Bib => {
+                let heart = self.head + self.head_r * vec3(0.78, 0.0, -0.80);
+                let bib = if head || torso { 1.0 - step(0.215, 0.030, heart.distance(p)) } else { 0.0 };
+                fur.lerp(light, belly).lerp(dark, if wing { 0.7 } else { 0.0 }).lerp(rgb(0xF9A98A), bib)
+            }
+            Pattern::Cap => {
+                let face = if head { step(-0.42, 0.10, local.z) } else { 0.0 };
+                let crown = if head { step(0.42, 0.10, local.z) } else { 0.0 };
+                let line = self.eyes[0].z - 0.10 * (local.x - 0.6).min(0.0);
+                let stripe = if head { 1.0 - step(0.018, 0.018, (p.z - line).abs()) } else { 0.0 };
+                fur.lerp(light, face)
+                    .lerp(rgb(0x9CC8F2), crown.max(if wing { 1.0 } else { 0.0 }))
+                    .lerp(dark, stripe * 0.85)
+            }
+            Pattern::Brow => {
+                let across = (local.y.abs() - 0.52).abs();
+                let brow =
+                    if head { (1.0 - step(0.19, 0.08, across)) * step(0.24, 0.10, local.z) } else { 0.0 };
+                let flank = if torso { step(0.62, 0.30, n.y.abs()) * step(0.2, 0.3, 0.5 - n.x) } else { 0.0 };
+                fur.lerp(rgb(0xF5BECB), flank * 0.8).lerp(dark, brow.max(if wing { 0.85 } else { 0.0 }) * 0.9)
+            }
+            Pattern::Hood => {
+                let hood = if head { 1.0 } else { 0.0 };
+                let spot = self.cheeks.iter().map(|k| k.distance(p)).fold(f32::MAX, f32::min);
+                let spot = if head { 1.0 - step(0.040, 0.012, spot) } else { 0.0 };
+                let tips = if wing { step(0.225, 0.035, p.y.abs()) } else { 0.0 };
+                fur.lerp(light, hood).lerp(accent, spot * 0.75).lerp(dark, tips)
+            }
             Pattern::Mask if self.biped => {
                 let face = if head {
                     let round = 1.0 - step(0.098, 0.028, near_eye);
@@ -951,6 +979,12 @@ fn prop_layers(species: Species, b: &Blueprint, coat: &Coat) -> Vec<Layer> {
             let c = vec3(0.315, 0.0, 0.565);
             let stone = blob(c, [Vec3::X * 0.036, Vec3::Y * 0.044, Vec3::Z * 0.032], rgb(0xB9B4D6));
             vec![prop(LayerKind::Prop, HEAD, c, Vec3::X, stone)]
+        }
+        Species::Parrot => {
+            let c = b.foot(2).with_y(0.0) - Vec3::Z * 0.020;
+            let mut perch = tube(&[c - Vec3::Y * 0.24, c, c + Vec3::Y * 0.24], 0.024, rgb(0xDDB892));
+            perch.vertices.iter_mut().for_each(|v| v.bones = [PELVIS as u8; 3]);
+            vec![prop(LayerKind::Prop, PELVIS, c, Vec3::X, perch)]
         }
         Species::Frog => {
             let c = b.spine.jaw + vec3(0.115, 0.0, -0.055);

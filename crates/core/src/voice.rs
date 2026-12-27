@@ -64,6 +64,16 @@ fn note(species: Species, sound: Sound) -> Note {
         (Species::Panda, Sound::Call) => Note::new(0.20, [1.5, 1.9, 1.1, 0.7]).breath(0.7),
         (Species::Bunny, Sound::Call) => Note::new(0.09, [0.30, 0.26, 0.22, 0.20]).times(3, 0.26).breath(0.2),
         (Species::Axolotl, Sound::Call) => Note::new(0.22, [0.55, 0.80, 1.30, 1.90]).times(2, 0.10),
+        (Species::Birb, Sound::Call) => {
+            Note::new(0.11, [1.0, 1.45, 1.15, 1.6]).times(12, 0.05).trill(46.0).slide(1.02)
+        }
+        (Species::Birb, Sound::Greet | Sound::Play) => Note::new(0.07, [1.1, 1.6, 1.35, 1.2]).times(3, 0.05),
+        (Species::Birb, Sound::Happy) => Note::new(0.05, [1.0, 1.35, 1.5, 1.3]).times(8, 0.04).slide(1.01),
+        (Species::Parrot, Sound::Call) => {
+            Note::new(0.42, [0.85, 1.70, 1.05, 1.55]).times(3, 0.16).breath(0.10).slide(1.06)
+        }
+        (Species::Parrot, Sound::Greet) => Note::new(0.26, [0.9, 1.7, 1.75, 1.2]).times(2, 0.08).breath(0.10),
+        (Species::Parrot, Sound::Play) => Note::new(0.15, [1.3, 1.5, 1.2, 0.9]).times(2, 0.07).rough(0.5),
         (Species::Frog | Species::Shiba, Sound::Play) => Note::new(0.09, [1.0, 1.3, 1.5, 1.5]).times(2, 0.05),
         (_, Sound::Greet) => Note::new(0.24, [1.0, 1.25, 1.35, 1.0]),
         (_, Sound::Play) => Note::new(0.17, [1.0, 1.3, 1.5, 1.55]),
@@ -87,6 +97,7 @@ pub fn speak(species: Species, sound: Sound) -> Vec<i16> {
         Species::Duck => 0.75,
         Species::Frog => 0.6,
         Species::Shiba | Species::Panda => 0.35,
+        Species::Birb | Species::Parrot => 0.02,
         _ => 0.12,
     });
     let rate = RATE as f32;

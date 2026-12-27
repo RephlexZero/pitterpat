@@ -72,6 +72,10 @@ pub enum Pattern {
     Mask,
     Wolf,
     Chick,
+    Bib,
+    Cap,
+    Brow,
+    Hood,
 }
 
 #[derive(Clone, Copy, Debug)]
