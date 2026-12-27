@@ -5,6 +5,7 @@ pub mod cursor;
 pub mod den;
 mod flesh;
 pub mod gaits;
+pub mod glide;
 pub mod look;
 pub mod model;
 pub mod moves;
