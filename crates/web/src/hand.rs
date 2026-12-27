@@ -126,7 +126,8 @@ impl Hand {
         let began = clock.now();
         let actor = self.actors.iter_mut().find(|a| a.id == id)?;
         let pointer = m.get(3).as_f64().map(|_| vec2(number(m, 3), number(m, 4)));
-        let input = Input { pointer, clicked: number(m, 5) > 0.0, ..Input::default() };
+        let input =
+            Input { pointer, clicked: number(m, 5) > 0.0, held: number(m, 9) > 0.0, scroll: number(m, 10) };
         let (scale, most) = (number(m, 6), number(m, 7));
         let outline = *Outline::ALL.get(number(m, 8) as usize)?;
         let travel = actor.pet.update(number(m, 2), input);
@@ -143,7 +144,8 @@ impl Hand {
         let picture = self.easel.picture(&actor.canvas)?;
         let size = vec2(actor.canvas.width as f32, actor.canvas.height as f32) / density;
         let anchor = actor.canvas.anchor / density;
-        let fps = if actor.pet.mood() == Some(Mood::Nap) { actor.pet.wanted_fps() } else { 60.0 };
+        let wanted = actor.pet.wanted_fps();
+        let fps = if actor.pet.mood() == Some(Mood::Nap) { wanted } else { wanted.max(60.0) };
         let ended = clock.now();
         self.pace.took(id, ended, ended - began);
         let numbers = [size, anchor, travel].map(|v| v.to_array()).concat();

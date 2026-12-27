@@ -1,9 +1,9 @@
 use crate::anatomy::mirror;
-use crate::animals::Species;
+use crate::animals::{Species, hedgehog::balled};
 use crate::den::Den;
 use crate::raster::Glyph;
 use crate::rig::Eyes;
-use glam::{Vec3, vec3};
+use glam::{Vec2, Vec3, vec3};
 use std::f32::consts::{PI, TAU};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -16,6 +16,12 @@ pub enum Mood {
     Wake,
     Hide,
     Emerge,
+    Tap,
+    Held,
+    Fall,
+    Tumble,
+    Dizzy,
+    Shake,
     Trick(u8),
 }
 
@@ -60,6 +66,35 @@ pub enum Grip {
     Cling,
     Flap,
     Ball,
+    Shell,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tap {
+    Bat,
+    Drum,
+    Peck,
+    Nudge,
+}
+
+impl Tap {
+    pub fn of(species: Species) -> Tap {
+        match species {
+            Species::Bunny => Tap::Drum,
+            Species::Capybara | Species::Hedgehog => Tap::Nudge,
+            s if s.is_bird() => Tap::Peck,
+            _ => Tap::Bat,
+        }
+    }
+
+    pub fn seconds(self) -> f32 {
+        match self {
+            Tap::Bat => 0.14,
+            Tap::Peck => 0.17,
+            Tap::Drum => 0.62,
+            Tap::Nudge => 0.42,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -85,10 +120,15 @@ impl Habits {
 pub const FACING: f32 = 0.62;
 pub const HIDING: f32 = 2.2;
 pub const EMERGING: f32 = 2.0;
+pub const DIZZY: f32 = 2.9;
+pub const WINDUP: f32 = 0.12;
 
 pub fn seconds(species: Species, mood: Mood) -> f32 {
     match mood {
-        Mood::Idle | Mood::Nap => f32::INFINITY,
+        Mood::Idle | Mood::Nap | Mood::Held | Mood::Fall => f32::INFINITY,
+        Mood::Tap | Mood::Tumble => 1.0,
+        Mood::Dizzy => DIZZY,
+        Mood::Shake => 0.95,
         Mood::Wake => 1.1,
         Mood::Hide => HIDING,
         Mood::Emerge => EMERGING,
@@ -167,7 +207,7 @@ posture!(
         throat = 0.0,
         prop = 0.0,
     ],
-    [ear_pitch, ear_spread, wings, spread, flat]
+    [ear_pitch, ear_spread, wings, spread, flat, limp]
 );
 
 impl Posture {
@@ -219,6 +259,8 @@ pub struct Cue {
     pub tall: f32,
     pub turn: f32,
     pub left: bool,
+    pub grip: Grip,
+    pub strike: f32,
 }
 
 pub fn perform(species: Species, mood: Mood, cue: Cue) -> Act {
@@ -227,6 +269,15 @@ pub fn perform(species: Species, mood: Mood, cue: Cue) -> Act {
     let cue = Cue { aim: mirror(cue.aim, side), ..cue };
     match mood {
         Mood::Wake => wake(species.is_bird(), cue.t, &mut act),
+        Mood::Tap => tap(Tap::of(species), cue, &mut act),
+        Mood::Held => hang(cue, &mut act),
+        Mood::Fall => brace(species.is_bird(), cue.t, &mut act),
+        Mood::Tumble => roll_up(species.habits().grip, &mut act),
+        Mood::Dizzy => {
+            (species.habits().perform)(Mood::Idle, Cue { variant: 0, ..cue }, &mut act);
+            reel(cue.t, &mut act);
+        }
+        Mood::Shake => shake_off(species.is_bird(), cue.t, &mut act),
         _ => (species.habits().perform)(mood, cue, &mut act),
     }
     if cue.left {
@@ -450,6 +501,258 @@ fn wake(bird: bool, t: f32, a: &mut Act) {
     }
 }
 
+fn tap(kind: Tap, c: Cue, a: &mut Act) {
+    let p = &mut a.posture;
+    let ready = c.strike - WINDUP;
+    let over = c.strike + kind.seconds() + 0.08;
+    let crouch = hold(c.t, [ready * 0.4, ready + 0.04, over, over + 0.2]);
+    let hit = hold(c.t, [c.strike - 0.04, c.strike + 0.05, over - 0.06, over + 0.14]);
+    let cocked = hold(c.t, [ready - 0.02, ready + 0.06, c.strike, c.strike + 0.08]);
+    p.look = 1.0 - 0.7 * crouch;
+    p.lift = -0.03 * crouch;
+    p.head_pitch = 0.16 * crouch;
+    p.ear_pitch = [0.22 * crouch; 2];
+    p.tail_yaw = 0.4 * wave(c.t, 3.0) * crouch;
+    p.pitch = -0.12 * cocked;
+    match kind {
+        Tap::Bat => {
+            p.pitch += 0.14 * hit;
+            p.feet[0] = vec3(0.05, 0.01, 0.15) * cocked;
+            p.roll = 0.10 * cocked - 0.12 * hit;
+            p.twist = 0.10 * cocked - 0.14 * hit;
+            p.head_roll = -0.14 * hit;
+        }
+        Tap::Drum => {
+            p.pitch = -0.30 * cocked - 0.02 * hit;
+            p.feet[0] = vec3(0.04, 0.0, 0.16) * cocked;
+            p.feet[1] = p.feet[0];
+        }
+        Tap::Peck => {
+            p.pitch += 0.12 * hit;
+            p.head_pitch = -0.25 * cocked + 0.55 * hit;
+            p.look = 1.0 - crouch;
+            flap(p, 0.35 * hit, 0.3 * hit);
+            p.tail_pitch = -0.2 * hit;
+        }
+        Tap::Nudge => {
+            p.pitch += 0.06 * hit;
+            p.head_pitch = -0.10 * cocked + 0.40 * hit;
+            p.look = 1.0 - crouch;
+        }
+    }
+    a.snap = 3.2;
+}
+
+fn hang(c: Cue, a: &mut Act) {
+    let t = c.t;
+    let p = &mut a.posture;
+    p.tuck = 1.0;
+    p.look = 0.35;
+    match c.grip {
+        Grip::Scruff => {
+            p.bend_pitch = 0.34;
+            p.head_pitch = 0.05;
+            p.limp = [0.45, 0.35];
+            p.tail_drop = 1.0;
+            p.tail_pitch = -0.9;
+            p.tail_curl = -0.25;
+            p.ear_pitch = [-0.35; 2];
+            let sway = 0.01 * wave(t, 0.7);
+            p.feet = [
+                vec3(0.02, -0.02, 0.10 + sway),
+                vec3(0.02, 0.02, 0.10 - sway),
+                vec3(0.12, -0.02, 0.10 - sway),
+                vec3(0.12, 0.02, 0.10 + sway),
+            ];
+            a.eyes = match c.variant % 3 {
+                0 => Eyes::Asleep,
+                1 => Eyes::Happy,
+                _ => Eyes::Open,
+            };
+        }
+        Grip::Belly => {
+            p.bend_pitch = 0.30;
+            p.limp = [0.9, 0.9];
+            p.tail_drop = 0.5;
+            p.ear_pitch = [-0.2; 2];
+            paddle(p, t, 1.5, 0.07);
+            if t > 0.5 {
+                p.tongue = 0.5;
+                p.mouth = 0.3;
+            }
+        }
+        Grip::Cling => {
+            p.pitch = -1.15;
+            p.bend_pitch = -0.10;
+            p.limp = [0.0, 0.85];
+            p.head_pitch = -0.30;
+            p.look = 0.6;
+            p.tail_drop = 0.6;
+            p.feet[0] = vec3(0.27, -0.055, 0.42);
+            p.feet[1] = vec3(0.27, 0.055, 0.42);
+            p.feet[2].x = 0.06 * wave(t, 1.7);
+            p.feet[3].x = -0.06 * wave(t, 1.7);
+            p.ear_pitch = [-0.25; 2];
+        }
+        Grip::Flap => {
+            let busy = 0.55 + 0.45 * sometimes(t, 0.45, -0.3);
+            flap(p, busy, (0.15 + 0.85 * wave(t, 5.0)) * busy);
+            p.pitch = -0.45;
+            p.limp = [0.9, 0.9];
+            p.lift = 0.02 * wave(t, 5.0);
+            paddle(p, t, 2.4, 0.07);
+            p.head_pitch = -0.1;
+        }
+        Grip::Ball => {
+            *p = Posture { lift: 0.0, ..balled(1.0, 0.0) };
+            a.eyes = Eyes::Asleep;
+        }
+        Grip::Shell => {
+            withdraw(p, 1.0 - 0.45 * sometimes(t, 0.35, 0.4));
+            p.settle = 0.0;
+        }
+    }
+    a.snap = 1.6;
+}
+
+fn brace(bird: bool, t: f32, a: &mut Act) {
+    let p = &mut a.posture;
+    p.tuck = 1.0;
+    p.bend_pitch = -0.10;
+    p.head_pitch = -0.12;
+    p.tail_pitch = 0.4;
+    p.ear_pitch = [-0.5; 2];
+    p.feet = [vec3(0.07, 0.03, 0.0), vec3(0.07, -0.03, 0.0), vec3(-0.06, 0.03, 0.0), vec3(-0.06, -0.03, 0.0)];
+    if bird {
+        flap(p, 1.0, wave(t, 6.0));
+    }
+    a.snap = 2.4;
+}
+
+fn roll_up(grip: Grip, a: &mut Act) {
+    a.snap = 2.2;
+    a.eyes = Eyes::Asleep;
+    let p = &mut a.posture;
+    match grip {
+        Grip::Ball => {
+            *p = Posture { lift: 0.0, settle: 1.0, ..balled(1.0, 0.0) };
+            return;
+        }
+        Grip::Shell => {
+            withdraw(p, 1.0);
+            return;
+        }
+        _ => {}
+    }
+    p.tuck = 1.0;
+    p.settle = 1.0;
+    p.bend_pitch = 0.75;
+    p.head_pitch = 0.75;
+    p.neck = 0.25;
+    p.look = 0.0;
+    p.tail_drop = 0.8;
+    p.ear_pitch = [-0.5; 2];
+    p.feet = [vec3(0.05, 0.0, 0.13), vec3(0.05, 0.0, 0.13), vec3(0.06, 0.0, 0.12), vec3(0.06, 0.0, 0.12)];
+}
+
+fn reel(t: f32, a: &mut Act) {
+    let clearing = hold(t, [DIZZY - 0.95, DIZZY - 0.85, DIZZY - 0.15, DIZZY]);
+    let woozy = 1.0 - ramp(t, DIZZY - 1.1, DIZZY - 0.8);
+    let p = &mut a.posture;
+    p.look = 0.0;
+    p.roll += 0.13 * wave(t, 0.8) * woozy;
+    p.pitch += 0.09 * wave(t + 0.31, 0.8) * woozy;
+    p.head_roll = 0.34 * wave(t - 0.12, 0.8) * woozy + 0.18 * wave(t, 5.0) * clearing;
+    p.head_pitch = 0.10 + 0.14 * wave(t + 0.2, 0.8) * woozy;
+    p.head_yaw = 0.62 * wave(t, 4.5) * clearing;
+    p.ear_pitch = [-0.30 * woozy; 2];
+    p.ear_spread = [0.4 * wave(t - 0.05, 4.5) * clearing; 2];
+    a.eyes = if t < DIZZY - 1.0 { Eyes::Asleep } else { Eyes::Open };
+    a.snap = 2.6;
+}
+
+fn shake_off(bird: bool, t: f32, a: &mut Act) {
+    let much = hold(t, [0.10, 0.22, 0.55, 0.85]);
+    let p = &mut a.posture;
+    p.look = 1.0 - much;
+    p.roll = 0.16 * wave(t, 6.0) * much;
+    p.twist = 0.26 * wave(t - 0.02, 6.0) * much;
+    p.head_roll = 0.34 * wave(t - 0.05, 6.0) * much;
+    p.ear_spread = [0.55 * wave(t - 0.09, 6.0) * much; 2];
+    p.ear_pitch = [-0.2 * much; 2];
+    p.tail_yaw = 0.6 * wave(t - 0.12, 6.0) * much;
+    p.lift = -0.02 * much;
+    if bird {
+        flap(p, 0.7 * much, 0.4 * wave(t, 6.0) * much);
+    }
+    a.eyes = if much > 0.3 { Eyes::Happy } else { Eyes::Open };
+    a.snap = 3.2;
+}
+
+pub fn leap(bird: bool, phase: f32, far: f32) -> Act {
+    let mut a = Act::STAND;
+    let p = &mut a.posture;
+    let up = bump(phase, 0.0, 0.86);
+    let open = bump(phase, 0.08, 0.80);
+    let gather = 1.0 - open;
+    p.tuck = 1.0;
+    p.lift = (0.10 + 0.16 * far) * up;
+    p.pitch = -0.30 * (phase / 0.86 * PI).cos() * up.sqrt() + 0.08;
+    p.bend_pitch = 0.34 * gather - 0.22 * open;
+    p.head_pitch = 0.02 - 0.10 * open;
+    p.look = 0.35;
+    p.ear_pitch = [-0.55 - 0.2 * far; 2];
+    p.tail_pitch = 0.15;
+    let (fore, hind) = (0.22 * open - 0.06 * gather, -0.25 * open + 0.13 * gather);
+    p.feet = [
+        vec3(fore + 0.03, 0.0, 0.10 * open + 0.03),
+        vec3(fore - 0.03, 0.0, 0.09 * open + 0.02),
+        vec3(hind + 0.03, 0.0, 0.09 * open + 0.02),
+        vec3(hind - 0.03, 0.0, 0.10 * open + 0.03),
+    ];
+    if bird {
+        flap(p, 0.95, 0.9 * wave(phase, 3.0));
+        p.pitch = 0.25 * far;
+    }
+    a.snap = 3.4;
+    a
+}
+
+pub fn scrabble(act: &mut Act, much: f32, slide: Vec2, step: Vec2, t: f32) {
+    let still = act.posture.channels();
+    let mut p = Posture { yaw: act.posture.yaw, look: 0.7, ..Posture::STAND };
+    let (along, across) = ((slide.x * 0.6).tanh(), (slide.y * 0.6).tanh());
+    p.pitch = -0.24 * along;
+    p.roll = 0.24 * across;
+    p.bend_yaw = 0.10 * wave(t, 4.0);
+    p.lift = -0.035;
+    p.ear_pitch = [-0.4; 2];
+    p.tail_pitch = 0.35;
+    p.tail_yaw = 0.35 * wave(t, 2.0);
+    p.wings = [0.5 * wave(t, 5.0); 2];
+    p.spread = [0.6; 2];
+    let stroke = (step * 0.07).clamp_length_max(0.10);
+    for (leg, f) in p.feet.iter_mut().enumerate() {
+        let beat = t * 4.0 + if leg == 0 || leg == 3 { 0.0 } else { 0.5 };
+        let reach = -(beat * TAU).cos();
+        let up = (beat * TAU).sin().max(0.0);
+        *f = (stroke * reach).extend(0.07 * up) + vec3(0.0, 0.025 * crate::anatomy::side(leg), 0.0);
+    }
+    let run = p.channels();
+    act.posture = Posture::from_channels(&std::array::from_fn(|i| still[i] + (run[i] - still[i]) * much));
+    if much > 0.5 {
+        act.eyes = Eyes::Open;
+    }
+    act.snap = act.snap.max(1.0 + 1.6 * much);
+}
+
+pub fn stir(act: &mut Act, much: f32, t: f32) {
+    act.posture.ear_spread = [0.35 * wave(t, 5.0) * much, 0.2 * wave(t, 4.0) * much];
+    act.posture.head_roll += 0.14 * wave(t, 2.0) * much;
+    act.posture.roll += 0.06 * wave(t, 2.0) * much;
+    act.posture.stretch *= 1.0 + 0.05 * much;
+}
+
 pub(crate) fn stretch_out(p: &mut Posture, s: f32) {
     p.pitch = 0.36 * s;
     p.lift = -0.03 * s;
@@ -467,7 +770,16 @@ mod tests {
     use super::*;
 
     fn cue(t: f32) -> Cue {
-        Cue { t, aim: Vec3::X * 0.24, variant: 0, tall: 0.6, turn: 0.0, left: false }
+        Cue {
+            t,
+            aim: Vec3::X * 0.24,
+            variant: 0,
+            tall: 0.6,
+            turn: 0.0,
+            left: false,
+            grip: Grip::Scruff,
+            strike: 0.3,
+        }
     }
 
     #[test]

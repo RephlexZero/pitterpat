@@ -51,6 +51,9 @@ h3 { font-size: 1.125rem; font-weight: 800; }
   z-index: 10;
   will-change: transform;
 }
+#handle { display: none; position: fixed; inset: 0 auto auto 0; z-index: 11; width: var(--wide); height: var(--wide); border-radius: 50%; touch-action: none; }
+.holding { -webkit-user-select: none; user-select: none; }
+@media (pointer: coarse) { #handle { display: block; } }
 
 .hero, .race, footer { background: linear-gradient(var(--mist), var(--soft)); }
 .hero {

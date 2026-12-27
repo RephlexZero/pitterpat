@@ -13,7 +13,7 @@ Read `hot.md` first: it says what is in progress. Then grep `index.md` and open 
 
 ## How a frame is made
 
-Each file in `animals/` holds one animal: rounded shapes on the 33 bones of `anatomy.rs`, its coats, its gait, and its habits with the hand-made poses for each move. `sdf.rs` and `model.rs` melt the shapes into one skinned mesh. `pet.rs` decides what the animal does; `sim.rs` and `policy.rs` walk it, `flesh.rs` swings its ears, tail and belly, `den.rs` is where it hides. `raster.rs` paints the mesh with soft light and `contour.rs` draws the smooth outline.
+Each file in `animals/` holds one animal: rounded shapes on the 33 bones of `anatomy.rs`, its coats, its gait, and its habits with the hand-made poses for each move. `sdf.rs` and `model.rs` melt the shapes into one skinned mesh. `pet.rs` decides what the animal does; `sim.rs` and `policy.rs` walk it, `flesh.rs` swings its ears, tail and belly, `den.rs` is where it hides. `swat.rs` puts a paw or beak on a click, `loft.rs` swings and drops it when it is picked up, `daze.rs` makes it dizzy, and `leash.rs` keeps it at the pointer in the instant mode. `--example film` draws any of these as a strip. `raster.rs` paints the mesh with soft light and `contour.rs` draws the smooth outline.
 
 On the website, `page.rs` only handles taps and positions. Three workers (`hand.rs`) build, move and draw the animals, and `pace.rs` gives up smoothing first and then sharpness on slow phones. Nothing heavy belongs on the page's own thread.
 

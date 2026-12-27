@@ -17,7 +17,7 @@ mod ferret;
 mod fox;
 mod frog;
 mod gecko;
-mod hedgehog;
+pub(crate) mod hedgehog;
 mod mouse;
 mod panda;
 mod parrot;

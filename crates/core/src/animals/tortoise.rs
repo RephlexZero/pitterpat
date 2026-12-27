@@ -112,7 +112,7 @@ const SCRATCH: Mood = Mood::Trick(3);
 pub const HABITS: Habits = Habits {
     name: "Tortoise",
     ground: "#b9d58a",
-    grip: Grip::Ball,
+    grip: Grip::Shell,
     den: Den { kind: Kind::Burrow, wide: 0.38 },
     moves: &[
         Move::new(PEEK, "Pop in and out of its shell", 4.6).seen(0.45),

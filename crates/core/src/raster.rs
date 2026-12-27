@@ -4,6 +4,7 @@ use crate::den::BONES_AT_HOME;
 use crate::model::{LayerKind, Mesh, Model};
 use crate::rig::{Eyes, Pose};
 use glam::{Affine3A, Vec2, Vec3, Vec3A, vec2, vec3};
+use std::f32::consts::TAU;
 use std::ops::Range;
 
 pub const PITCH: f32 = 0.52;
@@ -47,6 +48,7 @@ pub enum Glyph {
     Spark,
     Bubble,
     Dust,
+    Star,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -278,10 +280,12 @@ impl Canvas {
             Glyph::Spark => [rgb(0xFFF3B8), rgb(0xFFD976)],
             Glyph::Bubble => [rgb(0xF2FCFF), rgb(0xA9DDF2)],
             Glyph::Dust => [rgb(0xF3E6DA), rgb(0xD9C2B4)],
+            Glyph::Star => [rgb(0xFFF6C4), rgb(0xFFDF94)],
         };
         let ink = match s.glyph {
             Glyph::Bubble => rgb(0x6C9FC4),
             Glyph::Dust => rgb(0xA8876F),
+            Glyph::Star => rgb(0xB98F5E),
             _ => rgb(0x4A3452),
         };
         let edge = edge / r;
@@ -694,6 +698,13 @@ fn glyph_distance(g: Glyph, p: Vec2) -> f32 {
         Glyph::Dust => (p.distance(v(-0.30, 0.10)) - 0.42)
             .min(p.distance(v(0.32, 0.12)) - 0.38)
             .min(p.distance(v(0.02, -0.18)) - 0.44),
+        Glyph::Star => {
+            let slice = TAU / 5.0;
+            let turn = (p.x.atan2(-p.y) + slice * 0.5).rem_euclid(slice) - slice * 0.5;
+            let q = Vec2::from_angle(turn.abs()) * p.length();
+            let (tip, notch) = (v(0.72, 0.0), Vec2::from_angle(slice * 0.5) * 0.40);
+            (q - tip).dot(v(notch.y, tip.x - notch.x).normalize()) - 0.16
+        }
     }
 }
 
@@ -812,9 +823,16 @@ mod tests {
 
     #[test]
     fn puffs_are_never_cut_off() {
-        for glyph in
-            [Glyph::Heart, Glyph::Zed, Glyph::Note, Glyph::Bang, Glyph::Spark, Glyph::Bubble, Glyph::Dust]
-        {
+        for glyph in [
+            Glyph::Heart,
+            Glyph::Zed,
+            Glyph::Note,
+            Glyph::Bang,
+            Glyph::Spark,
+            Glyph::Bubble,
+            Glyph::Dust,
+            Glyph::Star,
+        ] {
             for size in [0.01, 0.04, 0.15] {
                 let mut c = Canvas::for_scale(120.0);
                 c.drawn = [c.width, c.height, 0, 0];
