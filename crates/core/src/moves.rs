@@ -559,7 +559,9 @@ fn hang(c: Cue, a: &mut Act) {
         Grip::Belly => {
             p.bend_pitch = 0.30;
             p.limp = [0.9, 0.9];
-            p.tail_drop = 0.5;
+            p.tail_drop = 1.0;
+            p.tail_pitch = -0.7;
+            p.tail_curl = -0.12;
             p.ear_pitch = [-0.2; 2];
             paddle(p, t, 1.5, 0.07);
             if t > 0.5 {

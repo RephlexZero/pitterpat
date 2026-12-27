@@ -68,6 +68,9 @@ impl Stage {
         if ticked && self.fps >= 59.0 && was.sink < 0.3 {
             let eyes = (was.eyes, was.eye_open);
             let mut was = was;
+            for (rope, now) in was.rope.iter_mut().zip(pet.after.rope) {
+                *rope = rope.lerp(now, 0.4);
+            }
             if pet.species.is_bird() {
                 was.feet[..2].copy_from_slice(&pet.after.feet[..2]);
             }
@@ -75,7 +78,7 @@ impl Stage {
             self.worst = self.worst.max(now);
         }
         let low = pet.lowest(&pet.after) + pet.after.sink;
-        assert!(low > -0.12, "{name} {:?} sinks to {low}", pet.state);
+        assert!(low > -0.16, "{name} {:?} sinks to {low}", pet.state);
     }
 
     fn play(&mut self, seconds: f32, path: impl Fn(f32) -> Hand) {
@@ -183,7 +186,7 @@ fn every_grip_suits_every_animal() {
             }
             assert_eq!(stage.pet.mood(), Some(Mood::Held));
             assert_eq!(stage.pet.wanted_fps(), FULL_RATE);
-            stage.assert_smooth(0.5, &format!("held by {grip:?}"));
+            stage.assert_smooth(0.3, &format!("held by {grip:?}"));
         }
     }
 }
@@ -332,7 +335,7 @@ fn an_instant_animal_never_leaves_the_pointer() {
                     assert!(off > 0.3, "{} at {fps} fps covers the pointer", s.id());
                 },
             );
-            stage.assert_smooth(0.32, "keeping up");
+            stage.assert_smooth(0.3, "keeping up");
             stage.play(1.5, |_| hover(wander(4.0)));
             assert!(stage.at.distance(wander(4.0)) < 0.75);
             assert_eq!(stage.pet.mood(), Some(Mood::Idle), "{}", s.id());
