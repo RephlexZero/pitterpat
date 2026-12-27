@@ -13,6 +13,7 @@ use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
+use windows_sys::Win32::Security::Cryptography::{BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom};
 use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Registry::*;
@@ -128,6 +129,21 @@ pub fn ask(question: &Question) -> Option<bool> {
         IDYES => Some(true),
         IDNO => Some(false),
         _ => None,
+    }
+}
+
+pub fn browse(page: &str) -> io::Result<()> {
+    let (open, page) = (wide("open"), wide(page));
+    let done =
+        unsafe { ShellExecuteW(null_mut(), open.as_ptr(), page.as_ptr(), null(), null(), SW_SHOWNORMAL) };
+    if done as isize > 32 { Ok(()) } else { Err(io::Error::last_os_error()) }
+}
+
+pub fn random(secret: &mut [u8]) -> io::Result<()> {
+    let flags = BCRYPT_USE_SYSTEM_PREFERRED_RNG;
+    match unsafe { BCryptGenRandom(null_mut(), secret.as_mut_ptr(), secret.len() as u32, flags) } {
+        0 => Ok(()),
+        code => Err(io::Error::from_raw_os_error(code)),
     }
 }
 
