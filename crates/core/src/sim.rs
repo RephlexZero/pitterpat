@@ -201,7 +201,7 @@ impl Sim {
             feet: std::array::from_fn(|i| position + rotation * body.feet[i]),
             feet_velocity: [Vec3::ZERO; 4],
             contact: [0.0; 4],
-            phase: 0.0,
+            phase: if body.hops() { GATHERED } else { 0.0 },
             action: [0.0; ACT],
             command: Command::default(),
             drive: Command::default(),
