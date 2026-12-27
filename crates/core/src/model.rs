@@ -854,13 +854,18 @@ fn join(a: &mut Mesh, b: Mesh) {
     a.triangles.extend(b.triangles.into_iter().map(|t| t.map(|i| i + base)));
 }
 
+fn luminance(c: Vec3) -> f32 {
+    c.dot(vec3(0.3, 0.6, 0.1))
+}
+
 fn face_layers(b: &Blueprint, coat: &Coat) -> Vec<Layer> {
     let f = b.face;
     let mut layers = Vec::new();
     let around_eye = rgb(if coat.pattern == Pattern::Panda { coat.dark } else { coat.fur });
-    let bright = |c: Vec3| c.dot(vec3(0.3, 0.6, 0.1)) > 0.42;
+    let bright = |c: Vec3| luminance(c) > 0.42;
     let ink = outline_colour(coat) * 0.85;
     let lid = if bright(around_eye) { ink } else { rgb(0xFFF3EC) };
+    let iris = if luminance(around_eye) < 0.25 { rgb(0xF3D36B) } else { lid };
     let layer = |kind, centre, up, out, mesh| Layer { kind, bone: HEAD, lit: false, centre, up, out, mesh };
 
     let head: Vec<Part> = b.parts.iter().filter(|p| p.bone == HEAD).copied().collect();
@@ -870,7 +875,7 @@ fn face_layers(b: &Blueprint, coat: &Coat) -> Vec<Layer> {
         let u = n.cross(t);
         let skin = Skin { parts: &head, at: p, out: n };
         let (wide, tall) = (f.eye_size.x, f.eye_size.y);
-        let eye = skin.sticker([t * wide, u * tall], 0.006, lid);
+        let eye = skin.sticker([t * wide, u * tall], 0.006, iris);
         layers.push(layer(LayerKind::Eye, p, u, n, eye));
         for (kind, sign) in [(LayerKind::EyeHappy, 1.0), (LayerKind::EyeAsleep, -1.0)] {
             let points: Vec<Vec3> = (0..=12)
@@ -1062,6 +1067,19 @@ mod tests {
                 let size = m.blueprint.face.eye_size / m.blueprint.head_radius.y;
                 assert!(size.max_element() < 0.2, "{} has big eyes: {size}", s.id());
             }
+        }
+    }
+
+    #[test]
+    fn black_and_tuxedo_cats_are_black_with_amber_eyes() {
+        let coats = Species::Cat.blueprint().coats;
+        for name in ["tuxedo", "black"] {
+            let i = coats.iter().position(|c| c.name == name).unwrap();
+            assert!(luminance(rgb(coats[i].fur)) < 0.25, "the {name} cat is grey");
+            let m = Model::build_at(Species::Cat, i, Accessory::None, 0.04);
+            let eye = m.layers.iter().find(|l| l.kind == LayerKind::Eye).unwrap();
+            let c = eye.mesh.vertices[0].colour;
+            assert!(c.x > c.z * 1.5, "the {name} cat's eyes are not amber: {c}");
         }
     }
 
