@@ -446,8 +446,17 @@ impl Painter {
             Paint::Light => self.tones[LIGHT].lerp(self.tones[FUR], 0.10),
             Paint::Dark => self.tones[DARK],
             Paint::Accent => self.tones[ACCENT],
+            Paint::Quill => self.quill(&part.shape, p),
             _ => self.fur_at(part.bone, p, n),
         }
+    }
+
+    fn quill(&self, shape: &Shape, p: Vec3) -> Vec3 {
+        let Shape::Cone { a, b, .. } = *shape else {
+            return self.tones[DARK];
+        };
+        let t = (p - a).dot(b - a) / a.distance_squared(b);
+        self.tones[DARK].lerp(self.tones[ACCENT], step(0.75, 0.55, t))
     }
 
     fn finish(&self, bone: usize, colour: Vec3, p: Vec3, n: Vec3) -> Vec3 {
@@ -648,6 +657,17 @@ impl Painter {
                     dark,
                     (warm * 0.45).max(if wing { 0.9 } else { 0.0 }).max(if tail { 0.6 } else { 0.0 }),
                 )
+            }
+            Pattern::Hooded => {
+                let stripe = step(0.0, 0.030, 0.050 - p.y.abs()) * step(0.35, 0.3, n.z);
+                let hood = step(self.neck.x - 0.045, 0.045, p.x - (0.10 - n.z * 0.05).max(0.0));
+                let worn = match bone {
+                    _ if head || ear => 1.0,
+                    NECK => 0.35 + 0.65 * hood,
+                    _ if torso => hood.max(stripe),
+                    _ => 0.0,
+                };
+                light.lerp(fur, worn)
             }
             Pattern::Mask if self.biped => {
                 let face = if head {
@@ -915,6 +935,36 @@ fn face_layers(b: &Blueprint, coat: &Coat) -> Vec<Layer> {
     layers
 }
 
+pub const BALLED_AT: Vec3 = vec3(0.005, 0.0, -0.045);
+pub const BALLED_UP: f32 = 0.285;
+
+fn spiny_ball(b: &Blueprint, coat: &Coat, c: Vec3) -> Mesh {
+    const QUILLS: usize = 38;
+    const GOLDEN: f32 = 2.399_963;
+    let mut parts = vec![ball(LUMBAR, c, Vec3::splat(BALLED_UP), Paint::Dark, 0.0)];
+    for i in 0..QUILLS {
+        let y = 1.0 - (i as f32 + 0.5) * 2.0 / QUILLS as f32;
+        let (s, k) = (i as f32 * GOLDEN).sin_cos();
+        let out = vec3(k * (1.0 - y * y).sqrt(), y, s * (1.0 - y * y).sqrt());
+        let lean = out.cross(Vec3::Y) * 0.55;
+        let root = c + out * (BALLED_UP - 0.02);
+        parts.push(cone(LUMBAR, [root, root + (out + lean) * 0.095], [0.066, 0.022], Paint::Quill, 0.018));
+    }
+    let painter = Painter::new(b, *coat);
+    let mut mesh = surface(&parts, CELL);
+    for v in &mut mesh.vertices {
+        v.normal = gradient(&parts, v.pos);
+        v.pos -= v.normal * field(&parts, v.pos).clamp(-0.01, 0.01);
+        let far = |p: &Part| p.shape.distance(v.pos);
+        if let Some(on) = parts.iter().min_by(|a, b| far(a).total_cmp(&far(b))) {
+            v.colour = painter.colour(on, v.pos, v.normal);
+        }
+        v.ao = 0.55 + 0.45 * ((v.pos.distance(c) - BALLED_UP) / 0.05).clamp(0.0, 1.0);
+        v.bones = [LUMBAR as u8; 3];
+    }
+    mesh
+}
+
 fn prop_layers(species: Species, b: &Blueprint, coat: &Coat) -> Vec<Layer> {
     let prop = |kind, bone, centre: Vec3, out: Vec3, mesh: Mesh| Layer {
         kind,
@@ -946,6 +996,31 @@ fn prop_layers(species: Species, b: &Blueprint, coat: &Coat) -> Vec<Layer> {
             let leaf = [vec3(0.034, -0.026, 0.010), vec3(0.010, 0.016, 0.0), Vec3::Z * 0.008];
             join(&mut yuzu, blob(c + vec3(0.018, -0.018, 0.074), leaf, rgb(0x8ACB82)));
             vec![prop(LayerKind::Prop, HEAD, c, Vec3::Z, yuzu)]
+        }
+        Species::Mouse => {
+            let (p, n) = on_head(b, 0.0, b.face.mouth_el - 4.0);
+            let c = p + n * 0.030 - Vec3::Z * 0.012;
+            let mut cheese = blob(c, [Vec3::X * 0.046, Vec3::Y * 0.076, Vec3::Z * 0.056], rgb(0xFFE08A));
+            for (y, z) in [(0.026f32, 0.014f32), (-0.030, 0.006), (0.002, -0.022)] {
+                let hole = c + vec3(0.038, y, z);
+                join(
+                    &mut cheese,
+                    blob(hole, [Vec3::X * 0.008, Vec3::Y * 0.012, Vec3::Z * 0.011], rgb(0xEDB95E)),
+                );
+            }
+            vec![prop(LayerKind::Prop, HEAD, c, n, cheese)]
+        }
+        Species::Rat => {
+            let (p, n) = on_head(b, 0.0, b.face.mouth_el - 5.0);
+            let c = p + n * 0.030 - Vec3::Z * 0.014;
+            let mut berry = blob(c, [Vec3::X * 0.056, Vec3::Y * 0.058, Vec3::Z * 0.054], rgb(0x8C9BE0));
+            let star = [Vec3::X * 0.010, Vec3::Y * 0.022, Vec3::Z * 0.022];
+            join(&mut berry, blob(c + vec3(0.048, 0.0, 0.016), star, rgb(0x6474BE)));
+            vec![prop(LayerKind::Prop, HEAD, c, n, berry)]
+        }
+        Species::Hedgehog => {
+            let c = b.centre + BALLED_AT;
+            vec![prop(LayerKind::Prop, LUMBAR, c, Vec3::Z, spiny_ball(b, coat, c))]
         }
         Species::Penguin => {
             let c = vec3(0.315, 0.0, 0.565);

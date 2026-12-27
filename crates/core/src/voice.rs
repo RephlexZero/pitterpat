@@ -65,6 +65,24 @@ fn note(species: Species, sound: Sound) -> Note {
         (Species::Bunny, Sound::Call) => Note::new(0.09, [0.30, 0.26, 0.22, 0.20]).times(3, 0.26).breath(0.2),
         (Species::Axolotl, Sound::Call) => Note::new(0.22, [0.55, 0.80, 1.30, 1.90]).times(2, 0.10),
         (Species::Frog | Species::Shiba, Sound::Play) => Note::new(0.09, [1.0, 1.3, 1.5, 1.5]).times(2, 0.05),
+        (Species::Mouse, Sound::Call) => Note::new(0.07, [1.10, 1.55, 1.50, 1.20]).times(4, 0.07).slide(1.02),
+        (Species::Mouse, Sound::Greet) => Note::new(0.08, [1.0, 1.35, 1.40, 1.15]).times(2, 0.06),
+        (Species::Mouse, Sound::Play) => Note::new(0.06, [1.0, 1.45, 1.60, 1.55]).times(3, 0.05).slide(1.05),
+        (Species::Mouse, Sound::Happy) => {
+            Note::new(0.10, [1.05, 1.30, 1.35, 1.15]).times(5, 0.09).slide(1.01)
+        }
+        (Species::Rat, Sound::Call) => Note::new(0.16, [0.90, 1.30, 1.25, 0.95]).times(2, 0.10),
+        (Species::Rat, Sound::Play) => Note::new(0.06, [1.05, 1.35, 1.50, 1.60]).times(5, 0.045).slide(1.03),
+        (Species::Rat, Sound::Happy) => Note::new(1.10, [0.42, 0.46, 0.44, 0.40]).trill(13.0).breath(0.45),
+        (Species::Hedgehog, Sound::Call) => {
+            Note::new(0.16, [0.40, 0.46, 0.38, 0.30]).times(4, 0.30).breath(1.1)
+        }
+        (Species::Hedgehog, Sound::Play) => {
+            Note::new(0.10, [0.70, 0.95, 1.15, 1.05]).times(3, 0.07).breath(0.4)
+        }
+        (Species::Hedgehog, Sound::Happy) => {
+            Note::new(1.20, [0.50, 0.54, 0.54, 0.48]).trill(19.0).breath(0.30)
+        }
         (_, Sound::Greet) => Note::new(0.24, [1.0, 1.25, 1.35, 1.0]),
         (_, Sound::Play) => Note::new(0.17, [1.0, 1.3, 1.5, 1.55]),
         (_, Sound::Happy) => Note::new(0.80, [1.0, 1.05, 1.05, 0.98]).trill(24.0).breath(0.10),
