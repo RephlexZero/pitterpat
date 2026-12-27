@@ -36,9 +36,12 @@ $env:PITTERPAT_ACTION = 'uninstall'; irm https://rephlexzero.github.io/pitterpat
 
 ## Use
 
-Everything is in the tray menu: animal, coat, accessory, size, outline, cursor, tricks, sounds, starting with the computer, updates, pause. The same from a terminal:
+**Settings…** in the tray menu opens the website connected to your Pitterpat, and what you change there shows on your desktop at once: animal, coat, accessory, size, outline, cursor, follow speed, nap delay, frame limit, sounds, updates and starting with the computer. The page talks straight to the app on your own computer and sends nothing to a server. Your browser may ask whether the page can reach apps on this device; choose Allow.
+
+Most of it is in the tray menu too, along with tricks and pause. The same from a terminal:
 
 ```sh
+pitterpat settings                    # open the settings page
 pitterpat wear fox.arctic.scarf.120   # animal, coat, accessory, size
 pitterpat cursor chevron.sky          # or dot.coral, or off
 pitterpat list                        # everything it can wear
@@ -52,7 +55,7 @@ There are eleven animals: cat, shiba, fox, bunny, panda, capybara, axolotl, frog
 
 When a window goes full screen the animal gets out of the way: foxes dig a burrow, ducks dive into a pond, penguins slip under the ice and cats, of course, find a box. It comes back when the window does.
 
-Speed, nap delay and frame rate are in `settings.conf`, which is reloaded as soon as you save it: `~/.config/pitterpat` on Linux, `~/Library/Application Support/pitterpat` on Mac, `%APPDATA%\pitterpat` on Windows.
+Everything is kept in `settings.conf`, which is reloaded as soon as you save it: `~/.config/pitterpat` on Linux, `~/Library/Application Support/pitterpat` on Mac, `%APPDATA%\pitterpat` on Windows.
 
 ## Where it works
 

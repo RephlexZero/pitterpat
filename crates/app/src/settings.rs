@@ -1,6 +1,7 @@
-use crate::news::Version;
 use pitterpat_core::cursor::Cursor;
+use pitterpat_core::link::{Version, pairs};
 use pitterpat_core::look::Look;
+use pitterpat_core::pet::INSTANT;
 use std::path::PathBuf;
 use std::time::SystemTime;
 
@@ -69,21 +70,22 @@ impl Settings {
     }
 
     pub fn parse(text: &str) -> Settings {
-        let mut s = Settings::default();
-        for line in text.lines() {
-            let line = line.split('#').next().unwrap_or("").trim();
-            let Some((key, value)) = line.split_once('=') else {
-                continue;
-            };
-            let value = value.trim();
+        Settings::default().with(text)
+    }
+
+    pub fn with(&self, text: &str) -> Settings {
+        let mut s = self.clone();
+        for (key, value) in pairs(text) {
             let number = |lo: f32, hi: f32, old: f32| {
                 value.parse::<f32>().ok().filter(|v| v.is_finite()).map_or(old, |v| v.clamp(lo, hi))
             };
             let switch = matches!(value, "true" | "yes" | "on" | "1");
-            match key.trim() {
+            match key {
                 "look" => s.look = Look::parse(value).unwrap_or(s.look),
-                "cursor" => s.cursor = Cursor::parse(value).ok().filter(|_| value != "off"),
-                "speed" => s.speed = number(0.3, 1.0, s.speed),
+                "cursor" => {
+                    s.cursor = if value == "off" { None } else { Cursor::parse(value).ok().or(s.cursor) }
+                }
+                "speed" => s.speed = number(0.3, INSTANT, s.speed),
                 "nap_after" => s.nap_after = number(3.0, 3600.0, s.nap_after),
                 "max_fps" => s.max_fps = number(10.0, 240.0, s.max_fps),
                 "sound" => s.sound = switch,
@@ -127,6 +129,7 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pitterpat_core::link::PACES;
 
     #[test]
     fn settings_round_trip() {
@@ -151,5 +154,27 @@ mod tests {
         assert_eq!(s.look, Look::default());
         assert_eq!(s.speed, 1.0);
         assert_eq!(s.max_fps, 240.0);
+    }
+
+    #[test]
+    fn a_change_leaves_everything_else_alone() {
+        let before = Settings {
+            look: Look::parse("fox.arctic.scarf.80").unwrap(),
+            cursor: Cursor::parse("dot.grape").ok(),
+            sound: true,
+            ..Settings::default()
+        };
+        let after = before.with("speed = 1.5");
+        assert_eq!(after, Settings { speed: 1.5, ..before.clone() });
+        assert_eq!(before.with("look = dragon.blue&cursor = laser&magic = on"), before);
+        assert_eq!(before.with("cursor = off").cursor, None);
+    }
+
+    #[test]
+    fn every_follow_speed_on_offer_is_kept_and_none_goes_past_instant() {
+        for (name, speed) in PACES {
+            assert_eq!(Settings::parse(&format!("speed = {speed}")).speed, speed, "{name}");
+        }
+        assert_eq!(Settings::parse("speed = 50").speed, INSTANT);
     }
 }

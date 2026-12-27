@@ -21,7 +21,7 @@ web-sys = { version = "0.3", features = [
     "HtmlCanvasElement", "HtmlElement", "ImageData", "Location", "MediaQueryList", "Navigator",
     "Node", "NodeList", "PageTransitionEvent", "PointerEvent", "Response", "Window", "Blob", "Url", "Worker", "WorkerOptions", "WorkerType",
     "MessageEvent", "DedicatedWorkerGlobalScope", "OffscreenCanvas", "OffscreenCanvasRenderingContext2d",
-    "ImageBitmap", "Performance",
+    "ImageBitmap", "Performance", "RequestInit", "RequestCache", "RequestCredentials", "Storage",
 ] }
 
 [lints]

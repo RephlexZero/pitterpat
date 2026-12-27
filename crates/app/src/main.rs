@@ -2,6 +2,7 @@
 
 mod autostart;
 mod desk;
+mod link;
 mod menu;
 mod news;
 mod platform;
@@ -23,6 +24,7 @@ const HELP: &str = "\
 Pitterpat, a tiny animal that follows your cursor
 
   pitterpat                     start (it lives in your tray)
+  pitterpat settings            open the settings page in your browser
   pitterpat wear fox.arctic     change animal, coat, accessory, size and outline
   pitterpat list                show every animal, coat and accessory
   pitterpat cursor dot.sky      a dot or chevron in coral, sun, leaf, sky, grape or pink
@@ -57,6 +59,7 @@ fn command(words: &[&str]) -> Result<(), Failure> {
     };
     match words {
         [] | ["run"] => start(),
+        ["settings"] => ask_for_settings(),
         ["wear", code] => {
             let look = Look::parse(code)?;
             edit(&|s| s.look = look)?;
@@ -118,10 +121,22 @@ fn command(words: &[&str]) -> Result<(), Failure> {
     }
 }
 
-fn start() -> Result<(), Failure> {
+fn claim() -> std::io::Result<Option<std::fs::File>> {
     std::fs::create_dir_all(settings::folder())?;
     let lock = std::fs::File::create(settings::folder().join("lock"))?;
-    if let Err(std::fs::TryLockError::WouldBlock) = lock.try_lock() {
+    let taken = matches!(lock.try_lock(), Err(std::fs::TryLockError::WouldBlock));
+    Ok((!taken).then_some(lock))
+}
+
+fn ask_for_settings() -> Result<(), Failure> {
+    if claim()?.is_some() {
+        return Err("Pitterpat isn't running, start it first".into());
+    }
+    Ok(std::fs::write(run::settings_file(), "")?)
+}
+
+fn start() -> Result<(), Failure> {
+    let Some(_lock) = claim()? else {
         let mut s = Settings::load();
         if s.paused {
             s.paused = false;
@@ -131,7 +146,7 @@ fn start() -> Result<(), Failure> {
             println!("already running, look in your tray");
         }
         return Ok(());
-    }
+    };
     let mut s = Settings::load();
     if s.paused {
         s.paused = false;

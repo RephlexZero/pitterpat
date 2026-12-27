@@ -13,6 +13,10 @@ use std::time::{Duration, Instant};
 
 pub fn prepare_console() {}
 
+pub fn browse(page: &str) -> std::io::Result<()> {
+    crate::news::finish(crate::news::quiet("open").arg(page))
+}
+
 pub fn ask(question: &Question) -> Option<bool> {
     let script = format!(
         "display dialog \"{}\" with title \"Pitterpat\" buttons {{\"{}\", \"{}\"}} default button 2",
