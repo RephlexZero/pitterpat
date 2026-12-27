@@ -1,5 +1,7 @@
 # Pitterpat
 
+[![Tests](https://github.com/RephlexZero/pitterpat/actions/workflows/site.yml/badge.svg?branch=main)](https://github.com/RephlexZero/pitterpat/actions/workflows/site.yml) [![Code and dependency scan](https://github.com/RephlexZero/pitterpat/actions/workflows/scan.yml/badge.svg?branch=main)](https://github.com/RephlexZero/pitterpat/actions/workflows/scan.yml)
+
 ![Eleven small pastel animals on a hill under the word Pitterpat](assets/card.png)
 
 A small animal that trots after your cursor. It naps when you stop, plays when you wander off, hides when you watch something full screen, and lives in your tray. Free and open source, for Windows, Mac and Linux.
@@ -20,7 +22,7 @@ Mac and Linux, in a terminal:
 curl -fsSL https://rephlexzero.github.io/pitterpat/install.sh | sh
 ```
 
-Both need no administrator rights, check the download against its checksum, and put one small program in your own folder. You can also take a file from the [latest release](https://github.com/RephlexZero/pitterpat/releases/latest). The builds are not signed, so Windows and macOS warn about a file downloaded with a browser; the commands above avoid that.
+Both need no administrator rights, check the download against its checksum, and put one small program in your own folder. You can also take a file from the [latest release](https://github.com/RephlexZero/pitterpat/releases/latest).
 
 Pitterpat looks for a new version when it starts and once an hour. When there is one it asks, and one click installs it. "Check for updates" in the tray menu turns that off.
 
@@ -33,6 +35,20 @@ curl -fsSL https://rephlexzero.github.io/pitterpat/install.sh | sh -s uninstall
 ```powershell
 $env:PITTERPAT_ACTION = 'uninstall'; irm https://rephlexzero.github.io/pitterpat/install.ps1 | iex
 ```
+
+## Is it safe?
+
+You don't have to take our word for it. All the source is here, and GitHub builds every download from it with [this workflow](.github/workflows/release.yml). Releases after 0.2.0 carry a signed record of that. To check a file you downloaded, use the [GitHub CLI](https://cli.github.com):
+
+```sh
+gh attestation verify pitterpat-windows-x64.zip --repo RephlexZero/pitterpat
+```
+
+It passes only if the file is exactly what GitHub built from this repository.
+
+The programs are not code-signed, because the certificates cost money every year. Windows SmartScreen and macOS Gatekeeper may therefore warn about a file you downloaded with a browser. That warning means they don't know who made it, not that they found something.
+
+[SECURITY.md](SECURITY.md) lists what Pitterpat reads, writes and fetches, how to remove every trace of it, and how to report a problem privately.
 
 ## Use
 
