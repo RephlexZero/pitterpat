@@ -428,7 +428,7 @@ fn reach_out(t: f32, duty: f32) -> f32 {
     (3.0 * t2 - 2.0 * t3) - 0.5 - back * (2.0 * t3 - 3.0 * t2 + t)
 }
 
-fn smooth(x: f32) -> f32 {
+pub(crate) fn smooth(x: f32) -> f32 {
     let x = x.clamp(0.0, 1.0);
     x * x * (3.0 - 2.0 * x)
 }

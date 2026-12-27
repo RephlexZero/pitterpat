@@ -1652,6 +1652,7 @@ mod reactions;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::anatomy::{Blueprint, GIRDLE, limb};
 
     fn chase_for(pet: &mut Pet, seconds: f32, fps: f32, target: Vec2) -> Vec2 {
         let mut at = Vec2::ZERO;
@@ -1660,6 +1661,45 @@ mod tests {
                 .update(1.0 / fps, Input { pointer: Some(target - at), clicked: false, ..Input::default() });
         }
         at
+    }
+
+    fn knees_and_ankles(pose: &Pose, b: &Blueprint) -> [[Vec3; 2]; 4] {
+        let bones = pose.bones(b);
+        let level = pose.rotation.inverse();
+        std::array::from_fn(|leg| {
+            let rest = b.standing(leg);
+            [2, 3]
+                .map(|i| level * (bones[limb(leg, GIRDLE + i)].transform_point3(rest.at[i]) - pose.position))
+        })
+    }
+
+    #[test]
+    fn knees_and_ankles_never_jump_between_frames() {
+        for s in Species::ALL {
+            let b = s.blueprint();
+            for pace in [0.3, 0.5, 0.75, 1.0] {
+                let mut pet = Pet::new(s, 0, Accessory::None, 5);
+                pet.race_with(trained(s));
+                pet.temper.speed = pace;
+                pet.set_off();
+                let far = Input { pointer: Some(vec2(40.0, 0.0)), ..Input::default() };
+                for _ in 0..150 {
+                    pet.update(TICK, far);
+                }
+                let mut last = knees_and_ankles(&pet.after, &b);
+                for _ in 0..120 {
+                    pet.update(TICK, far);
+                    let now = knees_and_ankles(&pet.after, &b);
+                    for leg in 0..4 {
+                        let [knee, ankle] = [0, 1].map(|i| now[leg][i].distance(last[leg][i]));
+                        let who = s.id();
+                        assert!(knee < 0.195, "{who} leg {leg} knee jumped {knee} at pace {pace}");
+                        assert!(ankle < 0.215, "{who} leg {leg} ankle jumped {ankle} at pace {pace}");
+                    }
+                    last = now;
+                }
+            }
+        }
     }
 
     #[test]

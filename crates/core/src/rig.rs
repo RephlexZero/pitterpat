@@ -273,7 +273,7 @@ impl Pose {
                     m[limb(leg, i)] = link(ends(&rest.at), rest.hinge, ends(&now.at), now.hinge);
                 }
             }
-            let free = (self.feet[leg].z / 0.07).clamp(0.0, 1.0);
+            let free = b.limb(leg).free(self.feet[leg].z);
             let hanging = Quat::from_mat3a(&unscaled(&m[limb(leg, META)]));
             let turn = ground.slerp(hanging, free);
             m[limb(leg, TOES)] = Affine3A::from_rotation_translation(turn, self.feet[leg])

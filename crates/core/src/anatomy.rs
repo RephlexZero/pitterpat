@@ -1,5 +1,7 @@
 use crate::sdf::Shape;
-use glam::{EulerRot, Quat, Vec2, Vec3, vec3};
+use crate::sim::smooth;
+use glam::{EulerRot, Quat, Vec2, Vec3, vec2, vec3};
+use std::f32::consts::PI;
 
 pub const PELVIS: usize = 0;
 pub const LUMBAR: usize = 1;
@@ -182,6 +184,9 @@ pub struct Bent {
     pub hinge: Vec3,
 }
 
+const ROOM: f32 = 1.3;
+const RISE: f32 = 2.0;
+
 impl Limb {
     pub fn new(
         root: Vec3,
@@ -220,13 +225,51 @@ impl Limb {
         self.bones.iter().sum()
     }
 
+    fn long_footed(&self) -> bool {
+        let forward = self.pole.x > self.pole.y.abs().max(self.pole.z.abs());
+        forward && self.root.distance(self.foot) < self.bones[3] * 2.5
+    }
+
+    pub fn free(&self, height: f32) -> f32 {
+        if self.long_footed() {
+            smooth(height / (self.bones[3] * RISE).max(0.07))
+        } else {
+            (height / 0.07).clamp(0.0, 1.0)
+        }
+    }
+
+    fn tuck(&self) -> f32 {
+        if self.long_footed() { 0.35 } else { 0.75 }
+    }
+
+    fn folded(&self, upper: f32, lower: f32) -> f32 {
+        (upper * upper + lower * lower - 2.0 * upper * lower * self.fold.cos()).sqrt()
+    }
+
+    fn clear_of(&self, hub: Vec3, way: Vec3, back: Vec3) -> Vec3 {
+        let [_, upper, lower, meta] = self.bones;
+        let flat = |v: Vec3| vec2(v.dot(back), v.z);
+        let (hub, lean) = (flat(hub), flat(way));
+        let away = hub.length().max(1e-4);
+        let room = self.folded(upper, lower) * ROOM;
+        let shut = ((meta * meta + away * away - room * room) / (2.0 * meta * away)).clamp(-1.0, 1.0).acos();
+        let apart = lean.angle_to(hub);
+        let past = (apart - shut).min(0.0) * (1.0 + apart.min(0.0) / PI);
+        let turned = Vec2::from_angle(past).rotate(lean);
+        way + back * (turned.x - lean.x) + Vec3::Z * (turned.y - lean.y)
+    }
+
     pub fn bend(&self, root: Vec3, toe: Vec3, body: Quat, ground: Quat, side: f32, flat: f32) -> Bent {
         let [blade, upper, lower, meta] = self.bones;
-        let free = (toe.z / 0.07).clamp(0.0, 1.0);
+        let free = self.free(toe.z);
         let slope = self.stance + (0.10 - self.stance) * flat;
         let planted = ground * vec3(-slope.cos(), 0.0, slope.sin());
         let hanging = (root - toe).normalize_or(planted);
-        let low = toe + planted.lerp(hanging, free * 0.75).normalize_or(planted) * meta;
+        let wanted = planted.lerp(hanging, free * self.tuck()).normalize_or(planted);
+        let hub = root + body * vec3(self.blade.sin(), 0.0, -self.blade.cos()) * blade;
+        let way =
+            if self.long_footed() { self.clear_of(hub - toe, wanted, ground * Vec3::NEG_X) } else { wanted };
+        let low = toe + way * meta;
 
         let top = if blade > 0.0 {
             let to = body.inverse() * (low - root);
@@ -241,12 +284,17 @@ impl Limb {
         let along = reach / far;
         let stretch = (far / ((upper + lower) * 0.995)).max(1.0);
         let (upper, lower) = (upper * stretch, lower * stretch);
-        let near = (upper * upper + lower * lower - 2.0 * upper * lower * self.fold.cos()).sqrt();
+        let near = self.folded(upper, lower);
         let span = far.max(near);
         let part = ((upper * upper - lower * lower + span * span) / (2.0 * span)).clamp(-upper, upper);
         let out = (upper * upper - part * part).max(0.0).sqrt();
         let pole = body * mirror(self.pole, side);
-        let bow = (pole - along * pole.dot(along)).normalize_or(body * Vec3::X);
+        let bow = if self.long_footed() {
+            let axis = (body * mirror(self.foot - self.root, side)).cross(pole);
+            axis.cross(along).normalize_or(body * Vec3::X)
+        } else {
+            (pole - along * pole.dot(along)).normalize_or(body * Vec3::X)
+        };
         let knee = top + along * (part * far / span) + bow * out;
         Bent { at: [root, top, knee, low, toe], hinge: along.cross(bow).normalize_or(body * Vec3::Y) }
     }
@@ -602,7 +650,7 @@ fn weigh(parts: &[Part]) -> Mass {
                 Shape::Cone { a, b, ra, rb, squash, .. } => {
                     let r = (ra + rb) * 0.5;
                     let long = a.distance(b) + r;
-                    (r * r * squash * long * std::f32::consts::PI, (a + b) * 0.5, Vec3::splat(long * 0.5))
+                    (r * r * squash * long * PI, (a + b) * 0.5, Vec3::splat(long * 0.5))
                 }
                 Shape::Ring { c, major, minor, .. } => (minor * minor * major * 19.7, c, Vec3::splat(major)),
             };
