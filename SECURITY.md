@@ -38,8 +38,13 @@ The install commands do not check the attestation, because that needs the GitHub
 
 It never reads the keyboard, the clipboard, your documents or your browser.
 
+## What it is made from
+
+Every outside package comes from crates.io at an exact version with a checksum. New versions wait two weeks before they are suggested here, except security fixes. A scan looks for known problems on every push and once a week. The tools that build the website have fixed versions and checksums too, and the install scripts are published straight from this repository, by a job that runs none of those tools.
+
 ## What it can't protect you from
 
+- **A bad package that nobody has noticed yet.** Some packages run code while the program is built, so one could change a download, and the attestation would still be valid.
 - **A break-in at GitHub.** The checksum comes from the same place as the download, so someone who took over this repository could change both. The attestation shows which workflow built a file, but the updater doesn't check it.
 - **Other people logged in to the same computer.** While the settings page opens, they may be able to see its key in the list of running programs. With it they could change your settings or start the official update, and nothing else.
 - **Other programs that run as you.** On GNOME and KDE, one could take Pitterpat's place on the desktop's message bus and be told where the pointer is. Such a program can already do far more than that.

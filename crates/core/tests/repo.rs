@@ -247,6 +247,38 @@ fn workflows_use_exact_actions_and_may_only_read_by_default() {
 }
 
 #[test]
+fn the_site_is_built_with_exact_tools_and_never_touches_the_install_scripts() {
+    let site = read(".github/workflows/site.yml");
+    let lock = read("Cargo.lock");
+    let bindgen = lock.split_once("name = \"wasm-bindgen\"\nversion = \"").expect("wasm-bindgen is used").1;
+    let bindgen = format!("wasm-bindgen@{}\n", bindgen.split('"').next().unwrap_or_default());
+    assert!(site.contains(&bindgen), "site.yml should install the version in Cargo.lock, {bindgen}");
+    let trunk = read("crates/web/Trunk.toml");
+    let shrink = trunk.split_once("wasm_opt = \"").expect("Trunk.toml names a wasm-opt").1;
+    let shrink = format!("WASM_OPT: {}\n", shrink.split('"').next().unwrap_or_default());
+    assert!(site.contains(&shrink), "site.yml and Trunk.toml should use the same wasm-opt, {shrink}");
+    assert!(site.contains("TRUNK_OFFLINE: \"true\""), "trunk fetches tools without checking them");
+    assert!(site.contains("sha256sum -c -"), "wasm-opt is checked before it is unpacked");
+    let (build, deploy) = site.split_once("\n  deploy:\n").expect("the site has its own deploy job");
+    let scripts = |text: &str| text.contains("install.sh") || text.contains("install.ps1");
+    assert!(!scripts(build) && !scripts(&read("crates/web/index.html")), "only deploy adds the scripts");
+    let copy = deploy.find("run: cp install.sh install.ps1 site/").expect("deploy adds the scripts");
+    assert!(deploy.find("download-artifact@").is_some_and(|at| at < copy), "the scripts go on top");
+    assert_eq!(deploy.matches("run:").count(), 1, "deploy runs nothing but that copy");
+}
+
+#[test]
+fn tools_come_with_a_checksum_and_updates_wait_two_weeks() {
+    let flows = files().into_iter().filter(|f| f.starts_with(".github/workflows/")).map(|f| (read(&f), f));
+    let loose =
+        flows.filter(|(t, _)| t.matches("install-action@").count() != t.matches("fallback: none").count());
+    none(loose.map(|(_, f)| f).collect(), "give install-action `fallback: none`, or it skips the checksum");
+    let bot = read(".github/dependabot.yml");
+    let kinds = bot.matches("package-ecosystem:").count();
+    assert_eq!(bot.matches("default-days: 14").count(), kinds, "a bad release is usually found within days");
+}
+
+#[test]
 fn every_file_of_a_release_is_attested_before_it_is_published() {
     let release = read(".github/workflows/release.yml");
     let (before, publish) = release.split_once("gh release create").expect("a release is created");
