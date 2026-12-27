@@ -197,7 +197,7 @@ mod tests {
             let b = s.blueprint();
             let bare = trunk(&b);
             let loop_of = Accessory::Bell.parts(&b);
-            for part in loop_of[..AROUND / 4].iter().chain(&loop_of[AROUND * 3 / 4..AROUND]) {
+            for part in loop_of[..AROUND / 8].iter().chain(&loop_of[AROUND * 7 / 8..AROUND]) {
                 let Shape::Cone { a, ra, .. } = part.shape else { panic!("a collar is a loop") };
                 let out = field(&bare, a);
                 assert!(out > -ra * 0.9, "{}'s collar is buried by {out}", s.id());

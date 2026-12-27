@@ -105,7 +105,7 @@ mod tests {
 
     #[test]
     fn nonsense_is_explained() {
-        assert!(Look::parse("dragon").unwrap_err().contains("capybara"));
+        assert!(Look::parse("unicorn").unwrap_err().contains("capybara"));
         assert!(Look::parse("cat.plaid").unwrap_err().contains("ginger"));
     }
 }

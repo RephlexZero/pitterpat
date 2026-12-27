@@ -744,6 +744,7 @@ impl Pet {
         pose.bend = vec2(p.bend_pitch, p.bend_yaw);
         pose.twist = p.twist;
         pose.neck = p.neck;
+        pose.reach = p.reach;
         pose.flat = p.flat.map(|f| f.clamp(0.0, 1.0));
         pose.stretch = p.stretch;
         pose.head = heading
