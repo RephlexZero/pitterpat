@@ -16,3 +16,4 @@ The kind is `decision`, `dropped`, `verdict`, `field` or `ratchet` (a mistake tu
 - **2026-12-27 [site] [ratchet]** Phones throw away canvases and workers in the background, which left the page without animals. The page test now leaves and returns.
 - **2026-12-27 [design] [decision]** Eyes are flat dots. Shine made them look pasted on.
 - **2026-12-27 [site] [field]** Chrome on an Android phone drew the small animal in a black box: its canvas was put on screen as if it were solid. Live canvases now use an ordinary 2D context and are a hair under full opacity, which keeps them blended with the page. No desktop browser shows the fault.
+- **2026-12-27 [app] [field]** Holding and scrolling were felt correctly by the Windows build under Wine, on Xvfb, and by `mouse.rs` with a USB mouse in a virtual machine. On Windows about 750 moves a second left the wake-ups at 60 a second awake and 12 asleep. macOS only compiles, and no real Windows touchpad has been tried.

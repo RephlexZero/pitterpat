@@ -411,6 +411,14 @@ impl Stage for Wayland {
         self.mice.clicked()
     }
 
+    fn held(&self) -> bool {
+        self.mice.held()
+    }
+
+    fn scrolled(&mut self) -> f32 {
+        self.mice.scrolled()
+    }
+
     fn show(&mut self, f: &Frame) -> Result<(), Failure> {
         let q = self.queue.handle();
         let Some(name) = self
@@ -481,6 +489,7 @@ impl Stage for Wayland {
 
     fn wait(&mut self, time: Duration) -> Result<(), Failure> {
         std::thread::sleep(time);
+        self.mice.listen();
         self.pump()
     }
 

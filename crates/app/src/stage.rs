@@ -17,6 +17,8 @@ pub trait Stage {
     fn desk(&mut self) -> Desk;
     fn pointer(&mut self) -> Option<(f64, f64)>;
     fn clicked(&mut self) -> bool;
+    fn held(&self) -> bool;
+    fn scrolled(&mut self) -> f32;
     fn show(&mut self, frame: &Frame) -> Result<(), Failure>;
     fn hide(&mut self);
     fn tray(&mut self, items: Vec<Item>, icon: Vec<u32>, side: usize);
