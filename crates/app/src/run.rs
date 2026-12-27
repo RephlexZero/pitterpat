@@ -159,8 +159,9 @@ pub fn run(stage: &mut dyn Stage) -> Result<(), Failure> {
         }
         let toward = goal
             .map(|p| screen_to_ground(vec2(((p.0 - at.0) / reach) as f32, ((p.1 - at.1) / reach) as f32)));
-        let travel =
-            pet.update(elapsed, Input { pointer: toward, clicked: stage.clicked(), ..Input::default() });
+        let felt =
+            Input { pointer: toward, clicked: stage.clicked(), held: stage.held(), scroll: stage.scrolled() };
+        let travel = pet.update(elapsed, felt);
         let step: Vec2 = ground_to_screen(travel.extend(0.0));
         if travel != Vec2::ZERO {
             at = desk.walk(at, (step.x as f64 * reach, step.y as f64 * reach), goal);

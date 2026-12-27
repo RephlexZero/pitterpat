@@ -19,6 +19,10 @@ use windows_sys::Win32::System::Registry::*;
 use windows_sys::Win32::System::Threading::*;
 use windows_sys::Win32::UI::HiDpi::*;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
+use windows_sys::Win32::UI::Input::{
+    GetRawInputBuffer, RAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER, RAWMOUSE, RIDEV_INPUTSINK, RIDEV_REMOVE,
+    RIM_TYPEMOUSE, RegisterRawInputDevices,
+};
 use windows_sys::Win32::UI::Shell::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use windows_sys::core::BOOL;
@@ -26,6 +30,7 @@ use windows_sys::core::BOOL;
 const TRAY: u32 = WM_APP + 1;
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const APP: &str = "Pitterpat";
+const ALL_BUT_RAW_INPUT: u32 = QS_ALLINPUT & !QS_RAWINPUT;
 
 #[derive(Default)]
 struct Desktop {
@@ -53,6 +58,8 @@ pub struct Windows {
     frames: u32,
     held: bool,
     pressed: bool,
+    listening: bool,
+    scroll: f32,
     sound: Vec<u8>,
 }
 
@@ -222,6 +229,8 @@ impl Windows {
                 frames: 0,
                 held: false,
                 pressed: false,
+                listening: false,
+                scroll: 0.0,
                 sound: Vec::new(),
             })
         }
@@ -246,10 +255,33 @@ impl Windows {
         Ok(())
     }
 
-    fn pump(&self) {
+    fn listen_to_wheel(&mut self, on: bool) {
+        let (flags, target) = if on { (RIDEV_INPUTSINK, self.owner) } else { (RIDEV_REMOVE, null_mut()) };
+        let mouse = RAWINPUTDEVICE { usUsagePage: 1, usUsage: 2, dwFlags: flags, hwndTarget: target };
+        let done = unsafe { RegisterRawInputDevices(&mouse, 1, size_of::<RAWINPUTDEVICE>() as u32) } != 0;
+        self.read_wheel();
+        self.listening = on && done;
+        self.scroll = 0.0;
+    }
+
+    fn read_wheel(&mut self) {
+        let mut records = [0u64; 512];
+        while self.listening {
+            let mut room = size_of_val(&records) as u32;
+            let header = size_of::<RAWINPUTHEADER>() as u32;
+            let count = unsafe { GetRawInputBuffer(records.as_mut_ptr().cast(), &mut room, header) };
+            if count == 0 || count == u32::MAX {
+                return;
+            }
+            self.scroll += turned(&records, count);
+        }
+    }
+
+    fn pump(&mut self) {
+        self.read_wheel();
         unsafe {
             let mut m: MSG = zeroed();
-            while PeekMessageW(&mut m, null_mut(), 0, 0, PM_REMOVE) != 0 {
+            while PeekMessageW(&mut m, null_mut(), 0, 0, PM_REMOVE | (ALL_BUT_RAW_INPUT << 16)) != 0 {
                 TranslateMessage(&m);
                 DispatchMessageW(&m);
             }
@@ -271,6 +303,30 @@ impl Drop for Windows {
             DeleteDC(self.dc);
         }
     }
+}
+
+fn turned(records: &[u64], count: u32) -> f32 {
+    let mut at = 0;
+    let mut sum = 0.0;
+    for _ in 0..count {
+        let Some(record) = records.get(at..).filter(|r| size_of_val(*r) >= size_of::<RAWINPUT>()) else {
+            break;
+        };
+        let record = unsafe { &*record.as_ptr().cast::<RAWINPUT>() };
+        if record.header.dwType == RIM_TYPEMOUSE {
+            sum += notches(unsafe { &record.data.mouse });
+        }
+        at += (record.header.dwSize as usize).div_ceil(size_of::<u64>()).max(1);
+    }
+    sum
+}
+
+fn notches(mouse: &RAWMOUSE) -> f32 {
+    let buttons = unsafe { mouse.Anonymous.Anonymous };
+    if u32::from(buttons.usButtonFlags) & RI_MOUSE_WHEEL == 0 {
+        return 0.0;
+    }
+    -f32::from(buttons.usButtonData as i16) / WHEEL_DELTA as f32
 }
 
 fn picture((w, h): (i32, i32)) -> Result<(HBITMAP, *mut u32), Failure> {
@@ -508,6 +564,14 @@ impl Stage for Windows {
         std::mem::take(&mut self.pressed)
     }
 
+    fn held(&self) -> bool {
+        self.held
+    }
+
+    fn scrolled(&mut self) -> f32 {
+        std::mem::take(&mut self.scroll)
+    }
+
     fn show(&mut self, f: &Frame) -> Result<(), Failure> {
         if self.busy {
             return Ok(());
@@ -532,6 +596,7 @@ impl Stage for Windows {
             if !self.shown {
                 ShowWindow(self.window, SW_SHOWNOACTIVATE);
                 self.shown = true;
+                self.listen_to_wheel(true);
             }
             if self.frames.is_multiple_of(60) {
                 let keep = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
@@ -545,6 +610,7 @@ impl Stage for Windows {
     fn hide(&mut self) {
         unsafe { ShowWindow(self.window, SW_HIDE) };
         self.shown = false;
+        self.listen_to_wheel(false);
     }
 
     fn tray(&mut self, items: Vec<Item>, icon: Vec<u32>, side: usize) {
@@ -576,7 +642,13 @@ impl Stage for Windows {
                 let armed =
                     !self.timer.is_null() && SetWaitableTimer(self.timer, &due, 0, None, null(), 0) != 0;
                 let (count, spare) = if armed { (1, INFINITE) } else { (0, left.as_millis().max(1) as u32) };
-                MsgWaitForMultipleObjectsEx(count, &self.timer, spare, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+                MsgWaitForMultipleObjectsEx(
+                    count,
+                    &self.timer,
+                    spare,
+                    ALL_BUT_RAW_INPUT,
+                    MWMO_INPUTAVAILABLE,
+                );
             }
             self.pump();
         }
@@ -594,6 +666,40 @@ impl Stage for Windows {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn record(flags: u32, data: i16) -> RAWINPUT {
+        let mut record: RAWINPUT = unsafe { zeroed() };
+        record.header.dwType = RIM_TYPEMOUSE;
+        record.header.dwSize = size_of::<RAWINPUT>() as u32;
+        record.data.mouse.Anonymous.Anonymous.usButtonFlags = flags as u16;
+        record.data.mouse.Anonymous.Anonymous.usButtonData = data as u16;
+        record
+    }
+
+    #[test]
+    fn wheel_records_add_up_and_moves_and_sideways_wheels_do_not_count() {
+        let sent = [
+            record(RI_MOUSE_WHEEL, -120),
+            record(0, 0),
+            record(RI_MOUSE_HWHEEL, -120),
+            record(RI_MOUSE_WHEEL, -60),
+            record(RI_MOUSE_WHEEL, 240),
+        ];
+        let mut records = [0u64; 64];
+        unsafe {
+            std::ptr::copy_nonoverlapping(sent.as_ptr(), records.as_mut_ptr().cast(), sent.len());
+        }
+        assert_eq!(turned(&records, 1), 1.0);
+        assert_eq!(turned(&records, 4), 1.5);
+        assert_eq!(turned(&records, 5), -0.5);
+        assert_eq!(turned(&records[..size_of::<RAWINPUT>() / 8], 5), 1.0);
+    }
+
+    #[test]
+    fn a_moving_mouse_never_wakes_the_program() {
+        assert_eq!(ALL_BUT_RAW_INPUT & QS_RAWINPUT, 0);
+        assert_eq!(ALL_BUT_RAW_INPUT | QS_RAWINPUT, QS_ALLINPUT);
+    }
 
     #[test]
     fn colours_swap_red_and_blue_and_keep_alpha() {

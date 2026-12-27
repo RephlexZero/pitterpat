@@ -6,8 +6,10 @@ use crate::stage::{Failure, Frame, Stage};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 use x11rb::connection::{Connection, RequestConnection};
+use x11rb::protocol::Event;
 use x11rb::protocol::randr::ConnectionExt as _;
 use x11rb::protocol::shape::{self, ConnectionExt as _};
+use x11rb::protocol::xinput::{self, ConnectionExt as _, XIEventMask};
 use x11rb::protocol::xproto::*;
 use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
@@ -24,6 +26,8 @@ pub struct X11 {
     bytes: Vec<u8>,
     held: bool,
     pressed: bool,
+    has_wheel: bool,
+    scroll: f32,
     scale: f64,
     relay: Option<Shared>,
     tray: Tray,
@@ -77,6 +81,7 @@ impl X11 {
         let dpi: Option<f64> = x11rb::resource_manager::new_from_default(&conn)
             .ok()
             .and_then(|db| db.get_value::<f64>("Xft.dpi", "").ok().flatten());
+        let has_wheel = raw_buttons_ignore_grabs(&conn);
         conn.sync()?;
         let (send, orders) = channel();
         Ok(X11 {
@@ -91,11 +96,22 @@ impl X11 {
             bytes: Vec::new(),
             held: false,
             pressed: false,
+            has_wheel,
+            scroll: 0.0,
             scale: dpi.map_or(1.0, |d| d / 96.0),
             relay: relay::listen(),
             tray: Tray::new(send),
             orders,
         })
+    }
+
+    fn listen_to_wheel(&mut self, on: bool) {
+        if self.has_wheel {
+            let mask = if on { XIEventMask::RAW_BUTTON_PRESS } else { XIEventMask::default() };
+            let events = xinput::EventMask { deviceid: xinput::Device::ALL_MASTER.into(), mask: vec![mask] };
+            let _ = self.conn.xinput_xi_select_events(self.root, &[events]);
+        }
+        self.scroll = 0.0;
     }
 
     fn screens(&self) -> Result<Vec<Screen>, Failure> {
@@ -173,6 +189,19 @@ impl X11 {
     }
 }
 
+fn raw_buttons_ignore_grabs(conn: &RustConnection) -> bool {
+    let version = conn.xinput_xi_query_version(2, 2).ok().and_then(|c| c.reply().ok());
+    version.is_some_and(|v| (v.major_version, v.minor_version) >= (2, 1))
+}
+
+fn notches(button: u32) -> f32 {
+    match button {
+        4 => -1.0,
+        5 => 1.0,
+        _ => 0.0,
+    }
+}
+
 impl Stage for X11 {
     fn desk(&mut self) -> Desk {
         if let Ok(Ok(g)) = self.conn.get_geometry(self.root).map(|c| c.reply()) {
@@ -207,6 +236,14 @@ impl Stage for X11 {
         std::mem::take(&mut self.pressed)
     }
 
+    fn held(&self) -> bool {
+        self.held
+    }
+
+    fn scrolled(&mut self) -> f32 {
+        std::mem::take(&mut self.scroll)
+    }
+
     fn show(&mut self, f: &Frame) -> Result<(), Failure> {
         let (w, h) = (f.canvas.width as u16, f.canvas.height as u16);
         self.bytes.clear();
@@ -226,6 +263,7 @@ impl Stage for X11 {
         self.conn.configure_window(self.window, &change)?;
         if !self.shown {
             self.conn.map_window(self.window)?;
+            self.listen_to_wheel(true);
             self.shown = true;
         }
         let rows = (self.conn.maximum_request_bytes() - 64) / (usize::from(w) * 4);
@@ -250,6 +288,7 @@ impl Stage for X11 {
 
     fn hide(&mut self) {
         let _ = self.conn.unmap_window(self.window);
+        self.listen_to_wheel(false);
         let _ = self.conn.flush();
         self.shown = false;
     }
@@ -264,11 +303,25 @@ impl Stage for X11 {
 
     fn wait(&mut self, time: Duration) -> Result<(), Failure> {
         std::thread::sleep(time);
-        while let Some(_event) = self.conn.poll_for_event()? {}
+        while let Some(event) = self.conn.poll_for_event()? {
+            if let Event::XinputRawButtonPress(e) = event {
+                self.scroll += notches(e.detail);
+            }
+        }
         Ok(())
     }
 
     fn sound(&mut self, wav: Vec<u8>) {
         super::play(wav);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_upright_wheel_scrolls() {
+        assert_eq!([1, 2, 3, 4, 5, 6, 7].map(notches), [0.0, 0.0, 0.0, -1.0, 1.0, 0.0, 0.0]);
     }
 }
