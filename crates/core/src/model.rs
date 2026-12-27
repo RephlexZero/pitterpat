@@ -5,6 +5,7 @@ use crate::rig::Pose;
 use crate::sdf::{Points, Shape, smooth_min};
 use crate::wear::Accessory;
 use glam::{Vec3, vec2, vec3};
+use std::ops::Range;
 
 fn greatest<const N: usize>(of: &[f32]) -> [usize; N] {
     let mut order = [usize::MAX; N];
@@ -27,7 +28,6 @@ pub struct Vertex {
     pub colour: Vec3,
     pub ao: f32,
     pub flat: f32,
-    pub slot: u8,
     pub bones: [u8; 3],
     pub weights: [f32; 3],
 }
@@ -65,6 +65,7 @@ pub struct Mesh {
 pub struct Model {
     pub blueprint: Blueprint,
     pub body: Mesh,
+    pub worn: Mesh,
     pub snout: Vec3,
     pub ink: Vec3,
     pub layers: Vec<Layer>,
@@ -73,6 +74,7 @@ pub struct Model {
 }
 
 pub const CELL: f32 = 0.027;
+const FINER: f32 = 0.6;
 const SNOUT: f32 = 0.17;
 const FLAT: f32 = 0.85;
 const BLOCK: usize = 4;
@@ -90,46 +92,31 @@ impl Model {
         let painter = Painter::new(&blueprint, coat);
         let mut parts = blueprint.parts.clone();
         parts.extend(accessory.parts(&blueprint));
-        let mut body = surface(&parts, cell);
+        let (skin, extra) = parts.split_at(blueprint.parts.len());
+        let mut body = surface(skin, cell);
+        finish(&mut body, &parts, 0..skin.len(), &painter);
+        let mut worn = Mesh::default();
+        let mut from = skin.len();
+        for piece in extra.chunk_by(|a, b| a.paint == b.paint) {
+            let mut mesh = surface(piece, cell * FINER);
+            finish(&mut mesh, &parts, from..from + piece.len(), &painter);
+            join(&mut worn, mesh);
+            from += piece.len();
+        }
         let mut layers = face_layers(&blueprint, &coat);
         layers.extend(prop_layers(species, &blueprint, &coat));
-        let mut fixed: Vec<Vec3> = Vec::new();
-        for p in &parts {
-            if let Paint::Fixed(c) = p.paint
-                && !fixed.contains(&c)
-            {
-                fixed.push(c);
-            }
-        }
-        let mut near = Vec::with_capacity(parts.len());
-        let spread = |vertices: &[Vertex]| -> Vec<[f32; ROW]> {
-            let points = Points::<ROW>::new(|i| vertices[i.min(vertices.len() - 1)].pos);
-            parts.iter().map(|p| p.shape.distances(&points)).collect()
-        };
-        for vertices in body.vertices.chunks_mut(ROW) {
-            let far = spread(vertices);
-            for (i, v) in vertices.iter_mut().enumerate() {
-                close(&parts, |part| far[part][i], 0.02 * STEEP, &mut near);
-                v.normal = gradient(&near, v.pos);
-                v.pos -= v.normal * field(&near, v.pos).clamp(-0.01, 0.01);
-            }
-            let far = spread(vertices);
-            for (i, v) in vertices.iter_mut().enumerate() {
-                close(&parts, |part| far[part][i], 0.14 * STEEP, &mut near);
-                finish_vertex(&parts, |part| far[part][i], &near, &painter, &fixed, v);
-            }
-        }
-        let meshes = std::iter::once(&mut body).chain(layers.iter_mut().map(|l| &mut l.mesh));
+        let meshes = [&mut body, &mut worn].into_iter().chain(layers.iter_mut().map(|l| &mut l.mesh));
         let snout = flatten_snout(&blueprint, meshes);
         let ink = outline_colour(&coat);
         let den = species.habits().den;
-        Model { blueprint, body, snout, ink, layers, den, walls: den.walls() }
+        Model { blueprint, body, worn, snout, ink, layers, den, walls: den.walls() }
     }
 
     pub fn stl(&self, millimetres_tall: f32) -> Vec<u8> {
         let bones = Pose::rest(&self.blueprint).bones(&self.blueprint);
         let solid = |l: &&Layer| matches!(l.kind, LayerKind::Eye | LayerKind::Fixed);
-        let meshes = std::iter::once(&self.body).chain(self.layers.iter().filter(solid).map(|l| &l.mesh));
+        let meshes =
+            [&self.body, &self.worn].into_iter().chain(self.layers.iter().filter(solid).map(|l| &l.mesh));
         let posed: Vec<(Vec<Vec3>, &Mesh)> = meshes
             .map(|m| {
                 let place = |v: &Vertex| {
@@ -262,7 +249,6 @@ fn surface(parts: &[Part], cell: f32) -> Mesh {
                     colour: Vec3::ONE,
                     ao: 1.0,
                     flat: 0.0,
-                    slot: 0,
                     bones: [0; 3],
                     weights: [1.0, 0.0, 0.0],
                 });
@@ -317,38 +303,56 @@ fn surface(parts: &[Part], cell: f32) -> Mesh {
     mesh
 }
 
+fn finish(mesh: &mut Mesh, parts: &[Part], own: Range<usize>, painter: &Painter) {
+    let mine = &parts[own.clone()];
+    let mut near = Vec::with_capacity(parts.len());
+    let spread = |vertices: &[Vertex]| -> Vec<[f32; ROW]> {
+        let points = Points::<ROW>::new(|i| vertices[i.min(vertices.len() - 1)].pos);
+        parts.iter().map(|p| p.shape.distances(&points)).collect()
+    };
+    for vertices in mesh.vertices.chunks_mut(ROW) {
+        let far = spread(vertices);
+        for (i, v) in vertices.iter_mut().enumerate() {
+            close(mine, |part| far[own.start + part][i], 0.02 * STEEP, &mut near);
+            v.normal = gradient(&near, v.pos);
+            v.pos -= v.normal * field(&near, v.pos).clamp(-0.01, 0.01);
+        }
+        let far = spread(vertices);
+        for (i, v) in vertices.iter_mut().enumerate() {
+            close(parts, |part| far[part][i], 0.14 * STEEP, &mut near);
+            finish_vertex(parts, own.clone(), |part| far[part][i], &near, painter, v);
+        }
+    }
+}
+
 fn finish_vertex(
     parts: &[Part],
+    own: Range<usize>,
     far: impl Fn(usize) -> f32,
     near: &[Part],
     painter: &Painter,
-    fixed: &[Vec3],
     v: &mut Vertex,
 ) {
     let n = v.normal;
-    let mut nearest = 0;
+    let nearest = own.clone().fold(own.start, |a, i| if far(i) < far(a) { i } else { a });
     let mut pull = [0.0f32; BONES];
-    for (i, part) in parts.iter().enumerate() {
+    for (i, part) in parts.iter().enumerate().filter(|(i, _)| *i < own.end) {
         let d = far(i);
-        if d < far(nearest) {
-            nearest = i;
-        }
         if d < 0.4 {
             pull[part.bone] += (-d.max(-0.02) / 0.022).exp();
         }
     }
     let best = far(nearest);
     if let Paint::Fixed(c) = parts[nearest].paint {
-        v.slot = fixed.iter().position(|p| *p == c).map_or(0, |i| i as u8 + 1);
         v.colour = c;
     } else {
         let mut sum = Vec3::ZERO;
         let mut total = 0.0;
-        for (i, part) in parts.iter().enumerate() {
+        for i in own {
             let d = far(i) - best;
-            if d < 0.09 && !matches!(part.paint, Paint::Fixed(_)) {
+            if d < 0.09 {
                 let w = (-d / 0.015).exp();
-                sum += painter.colour(part, v.pos, n) * w;
+                sum += painter.colour(&parts[i], v.pos, n) * w;
                 total += w;
             }
         }
@@ -838,16 +842,7 @@ impl Skin<'_> {
 }
 
 fn head_vertex(pos: Vec3, normal: Vec3, colour: Vec3) -> Vertex {
-    Vertex {
-        pos,
-        normal,
-        colour,
-        ao: 1.0,
-        flat: 0.0,
-        slot: 0,
-        bones: [HEAD as u8; 3],
-        weights: [1.0, 0.0, 0.0],
-    }
+    Vertex { pos, normal, colour, ao: 1.0, flat: 0.0, bones: [HEAD as u8; 3], weights: [1.0, 0.0, 0.0] }
 }
 
 fn tube(points: &[Vec3], radius: f32, colour: Vec3) -> Mesh {

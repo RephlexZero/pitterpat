@@ -74,17 +74,24 @@ impl Accessory {
                 ]
             }
             Accessory::PartyHat => vec![
-                cone(HEAD, crown, crown + Vec3::Z * 0.09, 0.105, 0.075, 0x3FA7D6),
-                cone(HEAD, crown + Vec3::Z * 0.09, crown + Vec3::Z * 0.18, 0.072, 0.046, 0xFAC05E),
-                cone(HEAD, crown + Vec3::Z * 0.18, crown + Vec3::Z * 0.26, 0.046, 0.028, 0x3FA7D6),
+                cone(HEAD, crown, crown + Vec3::Z * 0.06, 0.108, 0.086, 0x3FA7D6),
+                cone(HEAD, crown + Vec3::Z * 0.10, crown + Vec3::Z * 0.155, 0.080, 0.064, 0xFAC05E),
+                cone(HEAD, crown + Vec3::Z * 0.19, crown + Vec3::Z * 0.27, 0.056, 0.030, 0x3FA7D6),
                 ball(HEAD, crown + Vec3::Z * 0.29, Vec3::splat(0.038), 0xEE6352),
             ],
             Accessory::Crown => {
-                let mut v = vec![ring(HEAD, crown, Quat::IDENTITY, 0.10, 0.040, 0xF5C542)];
+                let band = crown - Vec3::Z * 0.012;
+                let mut v = vec![ring(HEAD, band, Quat::IDENTITY, 0.108, 0.034, 0xF5C542)];
                 for i in 0..5 {
                     let a = i as f32 / 5.0 * std::f32::consts::TAU;
-                    let at = crown + vec3(a.cos() * 0.10, a.sin() * 0.10, 0.0);
-                    v.push(cone(HEAD, at, at + Vec3::Z * 0.115, 0.048, 0.030, 0xF5C542));
+                    let out = vec3(a.cos(), a.sin(), 0.0);
+                    let (low, high) = (band + out * 0.108, band + out * 0.130 + Vec3::Z * 0.115);
+                    v.push(cone(HEAD, low, high, 0.044, 0.016, 0xF5C542));
+                }
+                for i in 0..5 {
+                    let a = i as f32 / 5.0 * std::f32::consts::TAU;
+                    let tip = band + vec3(a.cos() * 0.132, a.sin() * 0.132, 0.125);
+                    v.push(ball(HEAD, tip, Vec3::splat(0.026), 0xEE6352));
                 }
                 v
             }
@@ -120,7 +127,7 @@ impl Accessory {
                 ball(HEAD, crown + Vec3::Z * 0.10, Vec3::splat(0.048), 0xF4E285),
             ],
             Accessory::Bell => vec![
-                ring(NECK, neck, lean, collar, 0.026, 0xD7263D),
+                ring(NECK, neck, lean, collar * 1.02, 0.036, 0xD7263D),
                 ball(NECK, neck + lean * vec3(collar + 0.045, 0.0, -0.028), Vec3::splat(0.050), 0xF5C542),
             ],
         }
