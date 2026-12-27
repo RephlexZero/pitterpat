@@ -119,4 +119,8 @@ cd crates/web && trunk serve
 
 To Neko, who has chased cursors since the 1980s. The website's typeface is [Grandstander](https://github.com/Etcetera-Type-Co/Grandstander), under the [Open Font License](crates/web/fonts/OFL.txt).
 
-[MIT](LICENSE)
+## Licence
+
+Copyright (C) 2026 RephlexZero. Pitterpat is free software under the [GNU General Public License, version 3](LICENSE): use it, change it and share it, but anyone who passes on a version must pass on its source under the same licence. It comes with no warranty.
+
+Versions up to 0.3.0 were published under the MIT licence, and copies of those keep it.

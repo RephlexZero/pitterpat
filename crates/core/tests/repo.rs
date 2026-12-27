@@ -257,6 +257,30 @@ fn every_file_of_a_release_is_attested_before_it_is_published() {
     assert_eq!(attested, published);
 }
 
+#[test]
+fn every_download_carries_the_licence() {
+    assert!(read("LICENSE").contains("GNU GENERAL PUBLIC LICENSE"));
+    assert!(read("Cargo.toml").contains("license = \"GPL-3.0-only\""));
+    let release = read(".github/workflows/release.yml");
+    let packs =
+        ["tar -czf out/pitterpat-${{ matrix.name }}.tar.gz -C", "7z a ", "cp assets/mac/pitterpat.icns"];
+    for pack in packs {
+        let line = release.lines().find(|l| l.contains(pack)).unwrap_or_else(|| panic!("no line has {pack}"));
+        assert!(line.contains("LICENSE"), "add LICENSE to: {}", line.trim());
+    }
+}
+
+#[test]
+fn a_new_picture_gets_a_new_address_so_nobody_shows_the_old_one() {
+    let page = read("crates/web/index.html");
+    for name in ["card.png", "icon.png"] {
+        let bytes = std::fs::read(root().join("assets").join(name)).expect("the picture is there");
+        let sum = bytes.iter().fold(0x811c_9dc5_u32, |h, b| (h ^ u32::from(*b)).wrapping_mul(0x0100_0193));
+        let address = format!("{name}?v={sum:08x}\"");
+        assert!(page.contains(&address), "chat apps keep old pictures; index.html should say {address}");
+    }
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn the_installer_refuses_a_download_that_does_not_match_its_checksum() {
