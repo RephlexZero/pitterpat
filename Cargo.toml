@@ -11,7 +11,7 @@ repository = "https://github.com/RephlexZero/pitterpat"
 homepage = "https://rephlexzero.github.io/pitterpat/"
 
 [workspace.dependencies]
-glam = "0.30"
+glam = "0.34"
 pitterpat-core = { path = "crates/core" }
 
 [workspace.lints.clippy]
