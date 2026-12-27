@@ -15,20 +15,20 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - run: rustup target add x86_64-pc-windows-gnu aarch64-apple-darwin wasm32-unknown-unknown
+      - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@v2
         with:
           tool: trunk
       - run: cargo fmt --check
+      - run: trunk build --config crates/web/Trunk.toml
       - run: cargo test --workspace --locked
       - run: cargo clippy --workspace --all-targets --locked
       - run: cargo clippy -p pitterpat-web --locked --target wasm32-unknown-unknown
       - run: cargo clippy -p pitterpat --locked --target x86_64-pc-windows-gnu --target aarch64-apple-darwin
-      - run: trunk build
-        working-directory: crates/web
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name == 'push'
         with:

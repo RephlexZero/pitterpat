@@ -24,7 +24,7 @@ jobs:
       MACOSX_DEPLOYMENT_TARGET: "11.0"
     steps:
       - uses: actions/checkout@v7
-      - run: rustup target add ${{ matrix.targets }}
+      - run: rustup toolchain install && rustup target add ${{ matrix.targets }}
       - uses: Swatinem/rust-cache@v2
       - run: for t in ${{ matrix.targets }}; do cargo build --release --locked -p pitterpat --target $t; done
       - run: mkdir out

@@ -1,0 +1,13 @@
+# Log
+
+What git can't record: choices and their reasons, things tried and dropped, results that settle a question, and what happened on real machines. What changed belongs in the commit message.
+
+New entries go at the bottom:
+
+    - **YYYY-MM-DD [area] [kind]** text
+
+The kind is `decision`, `dropped`, `verdict`, `field` or `ratchet` (a mistake turned into a test or lint). When the file gets too big for its test, move the oldest whole months, unchanged, to `docs/log-archive/`.
+
+- **2026-12-27 [memory] [decision]** The memory files are checked by a Rust test, not a script or a git hook, so `cargo test` is the only thing to run and nothing needs installing after a clone.
+- **2026-12-27 [ci] [decision]** Rust is pinned in `rust-toolchain.toml`, so a new clippy lint arrives when the pin is raised and not on an unrelated push.
+- **2026-12-27 [site] [dropped]** Chrome's `--virtual-time-budget` and `--timeout` for the page test: both print the page before the workers have drawn a frame. The test's server holds one image back instead, which keeps the page loading while real time passes.
