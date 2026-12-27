@@ -47,6 +47,7 @@ pub enum Paint {
     Light,
     Dark,
     Accent,
+    Quill,
     Fixed(Vec3),
 }
 
@@ -78,6 +79,7 @@ pub enum Pattern {
     Cap,
     Brow,
     Hood,
+    Hooded,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -452,6 +454,11 @@ pub fn fin(
     k: f32,
 ) -> Part {
     Part { bone, shape: Shape::Cone { a, b, ra, rb, flat: flat.normalize(), squash }, paint, k }
+}
+
+pub fn bare_paws(parts: &mut [Part], paint: Paint) {
+    let bare = |bone: usize| bone >= LIMBS && matches!((bone - LIMBS) % LIMB_BONES, META | TOES);
+    parts.iter_mut().filter(|p| bare(p.bone)).for_each(|p| p.paint = paint);
 }
 
 #[derive(Clone, Copy, Debug)]
