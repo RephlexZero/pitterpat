@@ -649,6 +649,23 @@ impl Painter {
                     (warm * 0.45).max(if wing { 0.9 } else { 0.0 }).max(if tail { 0.6 } else { 0.0 }),
                 )
             }
+            Pattern::Bib => {
+                let under = if torso { step(0.16, 0.16, n.x * 0.55 - n.z * 0.90) } else { 0.0 };
+                let jowl = if head { step(0.20, 0.11, local.x.max(0.0) * 0.10 - local.z) } else { 0.0 };
+                fur.lerp(light, under.max(jowl).max(sock(0.040)))
+            }
+            Pattern::Bandit => {
+                let out = (p.y / self.eyes[0].y).abs();
+                let tall = 0.024 + 0.024 * step(0.55, 0.50, out);
+                let level = p.z - self.eyes[0].z - 0.004 + 0.045 * (out - 0.8).max(0.0);
+                let band = if head { 1.0 - step(tall, 0.022, level.abs()) } else { 0.0 };
+                let face = if head { step(0.26, 0.20, local.x - local.z.max(0.0) * 0.55) } else { 0.0 };
+                let shade = if bone < NECK { step(0.55, 0.50, n.z) * 0.25 } else { 0.0 };
+                let sleeve = if leg { 0.9 * (1.0 - step(0.150, 0.080, p.z)) } else { 0.0 };
+                let brush = if tail { step(0.10, 0.25, along) } else { 0.0 };
+                fur.lerp(light, face.max(belly * 0.6))
+                    .lerp(dark, (band * step(-0.2, 0.3, local.x)).max(shade).max(sleeve).max(brush))
+            }
             Pattern::Mask if self.biped => {
                 let face = if head {
                     let round = 1.0 - step(0.098, 0.028, near_eye);
@@ -946,6 +963,20 @@ fn prop_layers(species: Species, b: &Blueprint, coat: &Coat) -> Vec<Layer> {
             let leaf = [vec3(0.034, -0.026, 0.010), vec3(0.010, 0.016, 0.0), Vec3::Z * 0.008];
             join(&mut yuzu, blob(c + vec3(0.018, -0.018, 0.074), leaf, rgb(0x8ACB82)));
             vec![prop(LayerKind::Prop, HEAD, c, Vec3::Z, yuzu)]
+        }
+        Species::Ferret => {
+            let (p, n) = on_head(b, 0.0, b.face.mouth_el - 4.0);
+            let c = p + n * 0.020;
+            let (wool, trim) = (rgb(0xA8DCC8), rgb(0xFF9FB0));
+            let heel = c + vec3(0.030, 0.0, -0.170);
+            let mut sock = tube(&[c - Vec3::Z * 0.010, c - Vec3::Z * 0.080, heel], 0.040, wool);
+            join(&mut sock, tube(&[heel, heel + vec3(0.055, 0.0, -0.012)], 0.043, wool));
+            join(
+                &mut sock,
+                blob(heel + vec3(0.078, 0.0, -0.014), [Vec3::X, Vec3::Y, Vec3::Z].map(|a| a * 0.047), trim),
+            );
+            join(&mut sock, tube(&[c + Vec3::Z * 0.006, c - Vec3::Z * 0.018], 0.047, trim));
+            vec![prop(LayerKind::Prop, HEAD, c, n, sock)]
         }
         Species::Penguin => {
             let c = vec3(0.315, 0.0, 0.565);

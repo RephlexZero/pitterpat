@@ -64,6 +64,18 @@ fn note(species: Species, sound: Sound) -> Note {
         (Species::Panda, Sound::Call) => Note::new(0.20, [1.5, 1.9, 1.1, 0.7]).breath(0.7),
         (Species::Bunny, Sound::Call) => Note::new(0.09, [0.30, 0.26, 0.22, 0.20]).times(3, 0.26).breath(0.2),
         (Species::Axolotl, Sound::Call) => Note::new(0.22, [0.55, 0.80, 1.30, 1.90]).times(2, 0.10),
+        (Species::Stoat, Sound::Call) => {
+            Note::new(0.42, [1.0, 1.28, 1.38, 1.15]).times(3, 0.08).trill(31.0).slide(1.04)
+        }
+        (Species::Stoat, Sound::Greet | Sound::Play) => {
+            Note::new(0.30, [0.95, 1.25, 1.40, 1.30]).trill(34.0).breath(0.08)
+        }
+        (Species::Ferret, Sound::Call) => {
+            Note::new(0.075, [0.80, 1.22, 1.05, 0.68]).times(11, 0.055).slide(1.012).breath(0.14)
+        }
+        (Species::Ferret, Sound::Greet | Sound::Play | Sound::Happy) => {
+            Note::new(0.070, [0.85, 1.20, 1.00, 0.70]).times(5, 0.060).slide(0.985).breath(0.12)
+        }
         (Species::Frog | Species::Shiba, Sound::Play) => Note::new(0.09, [1.0, 1.3, 1.5, 1.5]).times(2, 0.05),
         (_, Sound::Greet) => Note::new(0.24, [1.0, 1.25, 1.35, 1.0]),
         (_, Sound::Play) => Note::new(0.17, [1.0, 1.3, 1.5, 1.55]),
