@@ -9,6 +9,8 @@ An animal that follows the cursor. One Rust workspace, no other languages apart 
 | `crates/gym` | Trains the walking networks and writes `assets/gaits` |
 | `crates/web` | The website, compiled to WebAssembly with trunk |
 
+Read `hot.md` first: it says what is in progress. Then grep `index.md` and open only the `wiki/` page it points to.
+
 ## How a frame is made
 
 `species.rs` describes an animal as rounded shapes on 19 bones. `sdf.rs` and `model.rs` melt them into one skinned mesh. `pet.rs` decides what the animal does; `sim.rs` and `policy.rs` walk it, `moves.rs` holds the hand-made poses. `raster.rs` fills the mesh in two tones and `contour.rs` draws the smooth outline.
@@ -19,6 +21,7 @@ On the website, `page.rs` only handles taps and positions. Three workers (`hand.
 
 - No comments in the code. If something needs explaining, rename it or split it.
 - A rule worth having is a test. Don't write it down here as well.
+- When something breaks, add the test or lint that would have caught it, not a note. Rules about the repo itself are in `crates/core/tests/repo.rs`, and the built website is opened in a browser by `crates/web/tests/page.rs`.
 - Motion depends on time, never on frames. Anything that costs work while the animal is asleep or paused is a bug.
 - Shapes are round and few. If a detail can't be seen at 96 pixels, leave it out.
 - It never goes online and never reads the keyboard.
@@ -37,13 +40,22 @@ Changing an animal's legs or weight means training it again.
 
 ```sh
 cargo fmt --check
+trunk build --config crates/web/Trunk.toml
 cargo test --workspace
 cargo clippy --workspace --all-targets
 cargo clippy -p pitterpat-web --target wasm32-unknown-unknown
 cargo clippy -p pitterpat --target x86_64-pc-windows-gnu --target aarch64-apple-darwin
 ```
 
+CI runs the same list with the Rust version in `rust-toolchain.toml`. If the `site` workflow fails on `main`, fix that before anything else. The page test needs Chrome or Chromium on `PATH`, or its path in `CHROME`, and skips itself without one.
+
 Running the app with a cursor style changes your real cursor. `pitterpat cursor off` puts it back.
+
+## Memory
+
+- `hot.md`: what is in progress, what is next, and questions for the owner. Refresh it, and its `As of` date, when the focus moves.
+- `log.md`: what git can't record, such as choices, dead ends and results from real machines. Most commits need no entry. Add new ones at the bottom.
+- `wiki/`: one idea per page, each with a row in `index.md`.
 
 ## Release
 
