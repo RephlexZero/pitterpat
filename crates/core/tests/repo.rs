@@ -77,6 +77,7 @@ fn comments_are_told_apart_from_text() {
         ("#a { color: #fff }", "css"),
         ("#!/bin/sh\necho \"$#\"", "sh"),
         ("a: b#c", "yml"),
+        ("- uses: a/b@0123456789abcdef0123456789abcdef01234567 # v1.2.3", "yml"),
         ("# Title // text", "md"),
     ] {
         assert_eq!(at(code, kind), None, "{code}");
@@ -89,6 +90,8 @@ fn comments_are_told_apart_from_text() {
         ("a {} /* b */", "css"),
         ("<p></p><!-- a -->", "html"),
         ("  # a", "yml"),
+        ("- uses: a/b@v1 # v1.2.3", "yml"),
+        ("- uses: a/b@0123456789abcdef0123456789abcdef01234567 # a", "yml"),
         ("a = 1 # b", "toml"),
     ] {
         assert_eq!(at(code, kind), Some(1), "{code}");
@@ -103,7 +106,8 @@ fn comment_line(text: &str, kind: &str) -> Option<usize> {
         "toml" | "yml" | "sh" | "ps1" => {
             let mut lines = text.lines().enumerate();
             let hashed = |l: &str| l.trim_start().starts_with('#') || l.contains(" # ");
-            return lines.find(|(i, l)| hashed(l) && !(*i == 0 && l.starts_with("#!"))).map(|(i, _)| i + 1);
+            let allowed = |i: usize, l: &str| (i == 0 && l.starts_with("#!")) || is_pinned(l);
+            return lines.find(|(i, l)| hashed(l) && !allowed(*i, l)).map(|(i, _)| i + 1);
         }
         _ => return None,
     };
@@ -212,6 +216,67 @@ fn ci_runs_exactly_the_checks_in_the_guide() {
     let steps: Vec<String> = steps.filter(|l| !l.starts_with("rustup")).collect();
     assert_eq!(steps, checks, "keep the Checks in AGENTS.md and the steps of site.yml the same, in order");
     assert!(site.contains("needs: check"), "nothing is published before the checks pass");
+}
+
+fn is_pinned(line: &str) -> bool {
+    let action = line.trim().trim_start_matches("- ").strip_prefix("uses: ");
+    let Some((action, version)) = action.and_then(|a| a.split_once(" # v")) else {
+        return false;
+    };
+    let commit = action.split_once('@').map_or("", |(_, commit)| commit);
+    let numbers: Vec<&str> = version.split('.').collect();
+    commit.len() == 40
+        && commit.chars().all(|c| c.is_ascii_hexdigit())
+        && numbers.len() == 3
+        && numbers.iter().all(|n| n.parse::<u32>().is_ok())
+}
+
+#[test]
+fn workflows_use_exact_actions_and_may_only_read_by_default() {
+    let mut found = Vec::new();
+    for file in files().into_iter().filter(|f| f.starts_with(".github/workflows/")) {
+        let text = read(&file);
+        let loose = text.lines().filter(|l| l.contains("uses:") && !is_pinned(l));
+        found.extend(loose.map(|l| format!("{file}: {}", l.trim())));
+        if !text.contains("\npermissions:\n  contents: read\n\n") {
+            found.push(format!("{file}: starts with contents: read, and a job asks for more itself"));
+        }
+    }
+    none(found, "write actions as `owner/name@<commit> # v1.2.3`, which Dependabot keeps up to date");
+}
+
+#[test]
+fn every_file_of_a_release_is_attested_before_it_is_published() {
+    let release = read(".github/workflows/release.yml");
+    let (before, publish) = release.split_once("gh release create").expect("a release is created");
+    let (_, attested) = before.split_once("subject-path: |").expect("files are attested first");
+    let attested: Vec<&str> =
+        attested.lines().skip(1).map(str::trim).take_while(|l| !l.contains(' ')).collect();
+    let published = publish.lines().next().and_then(|l| l.split_once("--generate-notes "));
+    let published: Vec<&str> = published.map_or("", |(_, files)| files).split_whitespace().collect();
+    assert_eq!(attested, published);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn the_installer_refuses_a_download_that_does_not_match_its_checksum() {
+    let place = std::env::temp_dir().join(format!("pitterpat-installer-{}", std::process::id()));
+    let (from, home) = (place.join("from"), place.join("home"));
+    std::fs::create_dir_all(&from).unwrap();
+    std::fs::create_dir_all(&home).unwrap();
+    let names = ["pitterpat-linux-x64.tar.gz", "pitterpat-linux-arm64.tar.gz"];
+    names.iter().for_each(|n| std::fs::write(from.join(n), "not what was published").unwrap());
+    let wrong: String = names.iter().map(|n| format!("{}  {n}\n", "0".repeat(64))).collect();
+    for sums in [wrong.as_str(), "", "nothing to see here\n"] {
+        std::fs::write(from.join("SHA256SUMS"), sums).unwrap();
+        let mut installer = Command::new("sh");
+        installer.arg(root().join("install.sh")).env("HOME", &home).env_remove("XDG_DATA_HOME");
+        let out = installer.env("PITTERPAT_FROM", format!("file://{}", from.display())).output().unwrap();
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert!(!out.status.success() && said.contains("the download is damaged"), "{sums:?}: {said}");
+        assert_eq!(std::fs::read_dir(&home).unwrap().count(), 0, "nothing is installed");
+    }
+    std::fs::remove_dir_all(place).unwrap();
 }
 
 #[test]
