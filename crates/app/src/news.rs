@@ -388,7 +388,7 @@ mod tests {
 
     #[test]
     fn no_hidden_powershell_is_started_because_antivirus_programs_take_it_for_malware() {
-        let source = include_str!("news.rs").split("#[cfg(test)]\nmod tests").next().unwrap_or_default();
+        let source = include_str!("news.rs").split("mod tests {").next().unwrap_or_default();
         for word in ["powershell", "Bypass", ".ps1"] {
             assert!(!source.contains(word), "news.rs mentions {word}");
         }
