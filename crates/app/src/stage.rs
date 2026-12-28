@@ -5,13 +5,13 @@ use std::time::Duration;
 
 pub type Failure = Box<dyn std::error::Error>;
 
+pub const FILMS: bool = cfg!(windows);
+
 pub struct Frame<'a> {
     pub canvas: &'a Canvas,
     pub left: i32,
     pub top: i32,
     pub screen: Screen,
-    #[cfg_attr(not(windows), allow(dead_code))]
-    pub obs_mode: bool,
 }
 
 pub trait Stage {
@@ -22,6 +22,7 @@ pub trait Stage {
     fn scrolled(&mut self) -> f32;
     fn show(&mut self, frame: &Frame) -> Result<(), Failure>;
     fn hide(&mut self);
+    fn film(&mut self, _on: bool) {}
     fn tray(&mut self, items: Vec<Item>, icon: Vec<u32>, side: usize);
     fn orders(&mut self) -> Vec<Order>;
     fn wait(&mut self, time: Duration) -> Result<(), Failure>;

@@ -8,6 +8,8 @@ A user reported that Windows Defender calls the 0.6.0 download a trojan. The exa
 
 Version 0.6.2 adds a sea otter from an outside pull request, which makes fifty animals, and stops the chicken's egg from jumping to its front when it looks round.
 
+A pull request adds OBS mode for Windows. It was filmed with OBS 33 on GitHub's Windows machine, not yet with a game on somebody's PC.
+
 ## Next, in order
 
 1. Send the program to Microsoft as a false positive, through the form on their website. It has no command line.

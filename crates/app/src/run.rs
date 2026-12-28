@@ -52,6 +52,7 @@ pub fn run(stage: &mut dyn Stage) -> Result<Ending, Failure> {
     let mut pet = hatch(&settings, seed);
     let mut news = News::new();
     let mut canvas = Canvas::default();
+    stage.film(settings.obs);
     let mut desk = stage.desk();
     let mut at = start(&desk, stage.pointer());
     let mut link = Link::resume(status(&settings, &news));
@@ -87,7 +88,7 @@ pub fn run(stage: &mut dyn Stage) -> Result<Ending, Failure> {
                 Order::Follow(speed) => fresh.speed = speed,
                 Order::Sound(on) => fresh.sound = on,
                 Order::Pause(on) => fresh.paused = on,
-                Order::ObsMode(on) => fresh.obs_mode = on,
+                Order::Film(on) => fresh.obs = on,
                 Order::StartWithComputer(on) => {
                     if let Err(e) = autostart::set(on) {
                         eprintln!("pitterpat: could not change start with computer: {e}");
@@ -181,6 +182,11 @@ pub fn run(stage: &mut dyn Stage) -> Result<Ending, Failure> {
             if settings.cursor != fresh.cursor {
                 point(fresh.cursor);
             }
+            if settings.obs != fresh.obs {
+                stage.film(fresh.obs);
+                desk = stage.desk();
+                shown = None;
+            }
             settings = fresh;
             changed = true;
         }
@@ -194,7 +200,7 @@ pub fn run(stage: &mut dyn Stage) -> Result<Ending, Failure> {
         let elapsed = (now - last).as_secs_f32();
         last = now;
         let pointer = stage.pointer();
-        let goal = pointer.filter(|p| settings.obs_mode || !desk.covered(*p));
+        let goal = pointer.filter(|p| !desk.covered(*p));
         at = desk.settle(at.0, at.1);
         if pet.hidden()
             && desk.covered(at)
@@ -207,7 +213,7 @@ pub fn run(stage: &mut dyn Stage) -> Result<Ending, Failure> {
             continue;
         };
         let reach = settings.look.pixels_per_unit() as f64 * screen.scale;
-        if settings.paused || (!settings.obs_mode && screen.covered) {
+        if settings.paused || screen.covered {
             pet.hide();
         } else {
             pet.emerge();
@@ -265,7 +271,6 @@ pub fn run(stage: &mut dyn Stage) -> Result<Ending, Failure> {
                 left: left.floor() as i32,
                 top: top.floor() as i32,
                 screen,
-                obs_mode: settings.obs_mode,
             })?;
             shown = Some(picture);
         }

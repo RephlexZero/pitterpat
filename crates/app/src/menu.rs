@@ -1,5 +1,6 @@
 use crate::news::Update;
 use crate::settings::Settings;
+use crate::stage::FILMS;
 use crate::{autostart, pointer};
 use pitterpat_core::animals::Species;
 use pitterpat_core::cursor::{Colour, Cursor, Shape};
@@ -17,7 +18,7 @@ pub enum Order {
     Follow(f32),
     Sound(bool),
     Pause(bool),
-    ObsMode(bool),
+    Film(bool),
     StartWithComputer(bool),
     Perform(Mood),
     CheckForUpdates(bool),
@@ -89,13 +90,15 @@ pub fn build(s: &Settings, update: Update) -> Vec<Item> {
         Item::Group("Follow speed".into(), paces),
         Item::Line,
         Item::Tick("Sounds".into(), s.sound, Order::Sound(!s.sound)),
-        Item::Tick("OBS mode".into(), s.obs_mode, Order::ObsMode(!s.obs_mode)),
         Item::Tick("Start with computer".into(), starts, Order::StartWithComputer(!starts)),
         Item::Tick("Check for updates".into(), s.updates, Order::CheckForUpdates(!s.updates)),
         Item::Tick("Pause".into(), s.paused, Order::Pause(!s.paused)),
         Item::Line,
         Item::Act("Quit".into(), Order::Quit),
     ];
+    if FILMS {
+        menu.insert(menu.len() - 3, Item::Tick("OBS mode".into(), s.obs, Order::Film(!s.obs)));
+    }
     if pointer::SUPPORTED {
         menu.insert(8, Item::Group("Cursor".into(), cursors(s.cursor)));
     }
@@ -204,17 +207,18 @@ mod tests {
     }
 
     #[test]
-    fn obs_mode_tick_reflects_setting() {
-        let has_tick = |obs_mode: bool| {
-            build(&Settings { obs_mode, ..Settings::default() }, Update::None).into_iter().any(|item| {
-                matches!(
-                    item,
-                    Item::Tick(name, on, Order::ObsMode(next))
-                        if name == "OBS mode" && on == obs_mode && next == !obs_mode
-                )
-            })
-        };
-        assert!(has_tick(false));
-        assert!(has_tick(true));
+    fn obs_mode_is_offered_only_where_it_works() {
+        for obs in [false, true] {
+            let menu = build(&Settings { obs, ..Settings::default() }, Update::None);
+            let ticks: Vec<_> = menu
+                .into_iter()
+                .filter_map(|item| match item {
+                    Item::Tick(name, on, Order::Film(next)) => Some((name, on, next)),
+                    _ => None,
+                })
+                .collect();
+            let wanted = FILMS.then(|| ("OBS mode".to_string(), obs, !obs));
+            assert_eq!(ticks, Vec::from_iter(wanted));
+        }
     }
 }

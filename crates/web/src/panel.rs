@@ -11,11 +11,12 @@ const KEPT: &str = "pitterpat-app";
 const KEPT_DIRECT: &str = "pitterpat-app-direct";
 const SETTLE: i32 = 900;
 const LONGEST_UPDATE: f64 = 90_000.0;
-const SWITCHES: [(&str, &str); 4] = [
+const SWITCHES: [(&str, &str); 5] = [
     ("sound", "Sounds"),
     ("paused", "Paused"),
     ("updates", "Look for updates"),
     ("starts", "Start with this computer"),
+    ("obs", "OBS mode"),
 ];
 
 pub struct Panel {

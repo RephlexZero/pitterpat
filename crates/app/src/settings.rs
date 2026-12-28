@@ -15,7 +15,7 @@ pub struct Settings {
     pub sound: bool,
     pub paused: bool,
     pub updates: bool,
-    pub obs_mode: bool,
+    pub obs: bool,
     pub asked_to_start: bool,
     pub offered: Version,
 }
@@ -31,7 +31,7 @@ impl Default for Settings {
             sound: false,
             paused: false,
             updates: true,
-            obs_mode: false,
+            obs: false,
             asked_to_start: false,
             offered: Version::default(),
         }
@@ -93,7 +93,7 @@ impl Settings {
                 "sound" => s.sound = switch,
                 "paused" => s.paused = switch,
                 "updates" => s.updates = switch,
-                "obs_mode" => s.obs_mode = switch,
+                "obs" => s.obs = switch,
                 "asked_to_start" => s.asked_to_start = switch,
                 "offered" => s.offered = Version::parse(value).unwrap_or_default(),
                 _ => {}
@@ -113,7 +113,7 @@ impl Settings {
              sound = {}\n\
              paused = {}\n\
              updates = {}\n\
-             obs_mode = {}\n\
+             obs = {}\n\
              asked_to_start = {}\n\
              offered = {}\n",
             self.look.code(),
@@ -124,7 +124,7 @@ impl Settings {
             self.sound,
             self.paused,
             self.updates,
-            self.obs_mode,
+            self.obs,
             self.asked_to_start,
             self.offered
         )
@@ -147,7 +147,7 @@ mod tests {
             sound: true,
             paused: true,
             updates: false,
-            obs_mode: true,
+            obs: true,
             asked_to_start: true,
             offered: Version([1, 20, 3]),
         };
@@ -182,14 +182,5 @@ mod tests {
             assert_eq!(Settings::parse(&format!("speed = {speed}")).speed, speed, "{name}");
         }
         assert_eq!(Settings::parse("speed = 50").speed, INSTANT);
-    }
-
-    #[test]
-    fn obs_mode_switches_cleanly() {
-        let off = Settings::default();
-        assert!(!off.obs_mode);
-        let on = off.with("obs_mode = on");
-        assert!(on.obs_mode);
-        assert!(!on.with("obs_mode = off").obs_mode);
     }
 }
