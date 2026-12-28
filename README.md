@@ -48,6 +48,8 @@ It passes only if the file is exactly what GitHub built from this repository.
 
 The programs are not code-signed, because the certificates cost money every year. Windows SmartScreen and macOS Gatekeeper may therefore warn about a file you downloaded with a browser. That warning means they don't know who made it, not that they found something.
 
+If Microsoft Defender calls it a trojan, that may be a mistake: new programs without a signature are sometimes taken for one. Don't assume it, though. Leave Defender on, compare your file with `SHA256SUMS` on the release page, and [tell us](https://github.com/RephlexZero/pitterpat/issues) the exact name it gave. You can also ask [Microsoft to look at the file](https://www.microsoft.com/en-us/wdsi/filesubmission).
+
 [SECURITY.md](SECURITY.md) lists what Pitterpat reads, writes and fetches, how to remove every trace of it, and how to report a problem privately.
 
 ## Use
@@ -67,7 +69,7 @@ pitterpat stl fox.stl                 # a 3D-printable model
 pitterpat help
 ```
 
-There are forty-seven animals: cat, shiba, fox, bunny, panda, capybara, axolotl, frog, duck, penguin, wolf, stoat, ferret, mouse, rat, hedgehog, birb, parrot, gecko, bearded dragon, tortoise, cow, pig, sheep, goat, horse, donkey, chicken, orangutan, whale shark, shark, dolphin, orca, manta ray, manatee, seal, sea lion, sea turtle, octopus, squid, jellyfish, seahorse, eel, clownfish, tang, goldfish and pufferfish. Each has its own coats and does what its owners would hope for. Cats loaf, make biscuits and curl into a shrimp, wolves awoo, frogs puff up their throats, rabbits binky, shibas sploot, pigs wallow, goats faint, donkeys refuse to budge, orangutans shelter under a leaf, seals balance a ball, pufferfish puff up, squid squirt ink and octopuses wear a shell as a hat. Birds fly to anywhere far away and walk the last bit; penguins get there on their bellies. Sea animals swim through the air as if it were water.
+There are forty-nine animals: cat, shiba, fox, bunny, panda, capybara, axolotl, frog, duck, penguin, wolf, stoat, ferret, mouse, rat, hedgehog, birb, parrot, gecko, bearded dragon, tortoise, cow, pig, sheep, goat, horse, donkey, chicken, orangutan, monkey, bear, whale shark, shark, dolphin, orca, manta ray, manatee, seal, sea lion, sea turtle, octopus, squid, jellyfish, seahorse, eel, clownfish, tang, goldfish and pufferfish. Each has its own coats, so the bear can be brown, black or polar, and does what its owners would hope for. Cats loaf, make biscuits and curl into a shrimp, wolves awoo, frogs puff up their throats, rabbits binky, shibas sploot, pigs wallow, goats faint, donkeys refuse to budge, orangutans shelter under a leaf, monkeys see no evil, bears scratch their backs, seals balance a ball, pufferfish puff up, squid squirt ink and octopuses wear a shell as a hat. Birds fly to anywhere far away and walk the last bit; penguins get there on their bellies. Sea animals swim through the air as if it were water.
 
 Stroke one with the cursor. Click and it paws at the spot, or click twice to play. Drag one and it dangles from the cursor until you let go. Scrolling pulls the floor from under it, and whirling the cursor round makes it dizzy enough to trip. Follow speed goes from a dawdle to instant, where it stays right beside the cursor.
 

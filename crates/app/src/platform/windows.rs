@@ -17,7 +17,9 @@ use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
-use windows_sys::Win32::Security::Cryptography::{BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom};
+use windows_sys::Win32::Security::Cryptography::{
+    BCRYPT_SHA256_ALG_HANDLE, BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom, BCryptHash,
+};
 use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Registry::*;
@@ -157,6 +159,15 @@ pub fn random(secret: &mut [u8]) -> io::Result<()> {
         0 => Ok(()),
         code => Err(io::Error::from_raw_os_error(code)),
     }
+}
+
+pub fn sha256(bytes: &[u8]) -> io::Result<[u8; 32]> {
+    let long = u32::try_from(bytes.len()).map_err(io::Error::other)?;
+    let mut sum = [0; 32];
+    let code = unsafe {
+        BCryptHash(BCRYPT_SHA256_ALG_HANDLE, null(), 0, bytes.as_ptr(), long, sum.as_mut_ptr(), 32)
+    };
+    if code == 0 { Ok(sum) } else { Err(io::Error::from_raw_os_error(code)) }
 }
 
 pub fn autostart_enabled() -> bool {
@@ -702,6 +713,12 @@ mod tests {
         record.data.mouse.Anonymous.Anonymous.usButtonFlags = flags as u16;
         record.data.mouse.Anonymous.Anonymous.usButtonData = data as u16;
         record
+    }
+
+    #[test]
+    fn checksums_are_sha256() {
+        let sum = sha256(b"abc").unwrap().map(|b| format!("{b:02x}")).concat();
+        assert_eq!(sum, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     }
 
     #[test]

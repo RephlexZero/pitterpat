@@ -38,6 +38,8 @@ pub fn trained(species: Species) -> Policy {
         Species::Donkey => gait!("donkey"),
         Species::Chicken => gait!("chicken"),
         Species::Orangutan => gait!("orangutan"),
+        Species::Monkey => gait!("monkey"),
+        Species::Bear => gait!("bear"),
         _ => return Policy::zero(),
     };
     Policy::decode(bytes).unwrap_or_else(Policy::zero)

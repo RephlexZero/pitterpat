@@ -26,6 +26,7 @@ pub enum Order {
     Update,
     UpdateNow,
     UpdateFailed,
+    Restart,
     Settings,
     Quit,
 }

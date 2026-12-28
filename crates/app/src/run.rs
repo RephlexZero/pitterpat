@@ -31,7 +31,13 @@ fn asked_with(file: std::path::PathBuf) -> bool {
     file.exists() && std::fs::remove_file(file).is_ok()
 }
 
-pub fn run(stage: &mut dyn Stage) -> Result<(), Failure> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ending {
+    Quit,
+    Restart,
+}
+
+pub fn run(stage: &mut dyn Stage) -> Result<Ending, Failure> {
     let mut settings = Settings::load();
     let _guard = Borrowed;
     if settings.cursor.is_some() {
@@ -124,7 +130,8 @@ pub fn run(stage: &mut dyn Stage) -> Result<(), Failure> {
                     changed = true;
                 }
                 Order::Settings => link = open_settings(status(&fresh, &news)),
-                Order::Quit => return Ok(()),
+                Order::Restart => return Ok(Ending::Restart),
+                Order::Quit => return Ok(Ending::Quit),
             }
         }
         if fresh != settings {
@@ -138,7 +145,7 @@ pub fn run(stage: &mut dyn Stage) -> Result<(), Failure> {
         if now >= chores {
             chores = now + Duration::from_secs(1);
             if asked_with(quit_file()) {
-                return Ok(());
+                return Ok(Ending::Quit);
             }
             if asked_with(settings_file()) {
                 link = open_settings(status(&fresh, &news));

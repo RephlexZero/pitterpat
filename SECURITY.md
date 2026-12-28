@@ -20,7 +20,7 @@ The install commands do not check the attestation, because that needs the GitHub
 
 ## What it does
 
-**Online.** When it starts and once an hour, it asks GitHub which release is the newest. The request says only that it comes from `pitterpat`, though GitHub sees your network address, as any website does. "Check for updates" in the tray, or `pitterpat updates off`, stops it. When you agree to an update, it runs the install script that came with your version, which downloads exactly the version you agreed to, from GitHub and only over HTTPS. There are no accounts, no statistics and no crash reports.
+**Online.** When it starts and once an hour, it asks GitHub which release is the newest. The request says only that it comes from `pitterpat`, though GitHub sees your network address, as any website does. "Check for updates" in the tray, or `pitterpat updates off`, stops it. When you agree to an update, it downloads exactly the version you agreed to, from GitHub and only over HTTPS. On Mac and Linux the install script that came with your version does that. On Windows the program does it itself: it compares the checksum, tries the new version, puts it in place of the old one and starts it. There are no accounts, no statistics and no crash reports.
 
 **Mouse.** It reads where the pointer is, whether the main button is down and how far the wheel turns. On Wayland the button and the wheel come from the mouse devices in `/dev/input`, if your account may read them, and the kernel is asked to leave out everything else. None of it is saved or sent.
 
@@ -32,7 +32,7 @@ The install commands do not check the attestation, because that needs the GitHub
 
 **Settings page.** "Settings…" in the tray opens the website in your browser. While that page is in use, Pitterpat listens on `127.0.0.1`, which other computers can't reach. It answers only requests that carry a random key made for that visit, and stops after half an hour without one. The website runs only its own files, contacts nothing but itself and that address, and won't show the settings inside another site's page.
 
-**Other programs.** It runs `curl` to look for a new version, your system's shell to update, and your desktop's own tools to open a page, play a sound or change the cursor. On Windows it takes `curl` and PowerShell from the system folder, so a file left in your downloads can't stand in for them.
+**Other programs.** It runs `curl` to look for a new version and, on Windows, to fetch it. It updates with `tar` on Windows and your system's shell elsewhere, and uses your desktop's own tools to open a page, play a sound or change the cursor. On Windows it takes `curl` and `tar` from the system folder, so a file left in your downloads can't stand in for them.
 
 ## What it doesn't do
 
@@ -54,7 +54,7 @@ Every outside package comes from crates.io at an exact version with a checksum. 
 | System | Where | What |
 |---|---|---|
 | Windows | `%LOCALAPPDATA%\Programs\Pitterpat` | The program |
-| | `%APPDATA%\pitterpat` | Settings, and the update script |
+| | `%APPDATA%\pitterpat` | Settings |
 | | Start menu, and `Path` for your account | A shortcut, and the program's folder |
 | | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` | Only if it starts with the computer |
 | Mac | `~/Applications/Pitterpat.app`, `~/.local/bin/pitterpat` | The program, and a link to it |

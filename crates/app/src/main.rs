@@ -10,6 +10,8 @@ mod pointer;
 mod run;
 mod settings;
 mod stage;
+#[cfg(any(windows, test))]
+mod upgrade;
 
 use pitterpat_core::animals::Species;
 use pitterpat_core::cursor::Cursor;
@@ -136,7 +138,7 @@ fn ask_for_settings() -> Result<(), Failure> {
 }
 
 fn start() -> Result<(), Failure> {
-    let Some(_lock) = claim()? else {
+    let Some(lock) = claim()? else {
         let mut s = Settings::load();
         if s.paused {
             s.paused = false;
@@ -152,6 +154,13 @@ fn start() -> Result<(), Failure> {
         s.paused = false;
         s.save()?;
     }
+    #[cfg(windows)]
+    news::sweep_up_after_an_update();
     let mut stage = platform::open()?;
-    run::run(stage.as_mut())
+    let ending = run::run(stage.as_mut())?;
+    drop((stage, lock));
+    if ending == run::Ending::Restart {
+        std::process::Command::new(news::place()).spawn()?;
+    }
+    Ok(())
 }

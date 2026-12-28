@@ -9,6 +9,7 @@ use glam::{Vec3, vec3};
 use std::f32::consts::{PI, TAU};
 
 mod axolotl;
+mod bear;
 mod birb;
 mod bunny;
 mod capybara;
@@ -32,6 +33,7 @@ mod horse;
 mod jellyfish;
 mod manatee;
 mod manta;
+mod monkey;
 mod mouse;
 mod octopus;
 mod orangutan;
@@ -89,6 +91,8 @@ pub enum Species {
     Donkey,
     Chicken,
     Orangutan,
+    Monkey,
+    Bear,
     WhaleShark,
     Shark,
     Dolphin,
@@ -110,7 +114,7 @@ pub enum Species {
 }
 
 impl Species {
-    pub const ALL: [Species; 47] = [
+    pub const ALL: [Species; 49] = [
         Species::Cat,
         Species::Shiba,
         Species::Fox,
@@ -140,6 +144,8 @@ impl Species {
         Species::Donkey,
         Species::Chicken,
         Species::Orangutan,
+        Species::Monkey,
+        Species::Bear,
         Species::WhaleShark,
         Species::Shark,
         Species::Dolphin,
@@ -191,6 +197,8 @@ impl Species {
             Species::Donkey => "donkey",
             Species::Chicken => "chicken",
             Species::Orangutan => "orangutan",
+            Species::Monkey => "monkey",
+            Species::Bear => "bear",
             Species::WhaleShark => "whaleshark",
             Species::Shark => "shark",
             Species::Dolphin => "dolphin",
@@ -251,6 +259,8 @@ impl Species {
             Species::Donkey => donkey::blueprint(),
             Species::Chicken => chicken::blueprint(),
             Species::Orangutan => orangutan::blueprint(),
+            Species::Monkey => monkey::blueprint(),
+            Species::Bear => bear::blueprint(),
             Species::WhaleShark => whaleshark::blueprint(),
             Species::Shark => shark::blueprint(),
             Species::Dolphin => dolphin::blueprint(),
@@ -389,6 +399,8 @@ impl Species {
             Species::Donkey => &donkey::HABITS,
             Species::Chicken => &chicken::HABITS,
             Species::Orangutan => &orangutan::HABITS,
+            Species::Monkey => &monkey::HABITS,
+            Species::Bear => &bear::HABITS,
             Species::WhaleShark => &whaleshark::HABITS,
             Species::Shark => &shark::HABITS,
             Species::Dolphin => &dolphin::HABITS,

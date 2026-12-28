@@ -221,6 +221,22 @@ fn note(species: Species, sound: Sound) -> Note {
             Note::new(0.07, [0.65, 0.90, 1.30, 1.75]).times(6, 0.06).slide(1.03)
         }
         (Species::Puffer, Sound::Call) => Note::new(0.30, [1.3, 0.9, 0.7, 0.5]).breath(0.9),
+        (Species::Monkey, Sound::Call) => {
+            Note::new(0.13, [0.75, 1.30, 1.45, 0.95]).times(6, 0.07).slide(1.04).breath(0.14)
+        }
+        (Species::Monkey, Sound::Greet | Sound::Play) => {
+            Note::new(0.12, [0.80, 1.40, 1.50, 1.10]).times(3, 0.06).slide(1.05).breath(0.10)
+        }
+        (Species::Monkey, Sound::Happy) => {
+            Note::new(0.09, [1.0, 1.50, 1.40, 1.05]).times(7, 0.05).breath(0.12)
+        }
+        (Species::Bear, Sound::Call) => {
+            Note::new(1.10, [0.80, 1.25, 1.10, 0.65]).trill(23.0).rough(0.55).breath(0.45)
+        }
+        (Species::Bear, Sound::Greet) => Note::new(0.34, [0.95, 1.30, 1.20, 0.90]).rough(0.25).breath(0.18),
+        (Species::Bear, Sound::Happy) => {
+            Note::new(0.30, [0.90, 1.15, 1.10, 0.85]).times(3, 0.10).trill(16.0).breath(0.20)
+        }
         (_, Sound::Greet) => Note::new(0.24, [1.0, 1.25, 1.35, 1.0]),
         (_, Sound::Play) => Note::new(0.17, [1.0, 1.3, 1.5, 1.55]),
         (_, Sound::Happy) => Note::new(0.80, [1.0, 1.05, 1.05, 0.98]).trill(24.0).breath(0.10),

@@ -92,6 +92,8 @@ pub enum Pattern {
     Cross,
     Belt,
     Ape,
+    Bear,
+    Moon,
     Underside,
     Gills,
     Starry,

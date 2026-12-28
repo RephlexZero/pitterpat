@@ -39,8 +39,22 @@ jobs:
           tar -czf out/pitterpat-${{ matrix.name }}.tar.gz -C target/${{ matrix.targets }}/release pitterpat -C "$PWD/assets" icon.png -C "$PWD" LICENSE
       - if: runner.os == 'Windows'
         run: |
-          ./target/${{ matrix.targets }}/release/pitterpat.exe version
+          exe=target/${{ matrix.targets }}/release/pitterpat.exe
+          ./$exe version
+          powershell -NoProfile -Command "if ((Get-Item $exe).VersionInfo.ProductName -ne 'Pitterpat') { throw 'the program does not say what it is' }"
+          cargo test --locked -p pitterpat -- --ignored
           7z a out/pitterpat-${{ matrix.name }}.zip ./target/${{ matrix.targets }}/release/pitterpat.exe ./assets/pitterpat.ico ./LICENSE
+      - if: runner.os == 'Windows'
+        name: Ask Defender
+        shell: pwsh
+        run: |
+          $defender = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          & $defender -SignatureUpdate
+          Get-MpComputerStatus | Format-List AMServiceEnabled, AntivirusEnabled, AntivirusSignatureVersion, AntivirusSignatureLastUpdated
+          foreach ($file in (Resolve-Path "target/${{ matrix.targets }}/release/pitterpat.exe", "out/pitterpat-${{ matrix.name }}.zip")) {
+            & $defender -Scan -ScanType 3 -File $file -DisableRemediation
+            if ($LASTEXITCODE -ne 0) { throw "Defender objects to $file" }
+          }
       - if: runner.os == 'macOS'
         run: |
           app=Pitterpat.app/Contents

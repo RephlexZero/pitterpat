@@ -875,6 +875,18 @@ impl Painter {
                 };
                 fur.lerp(light, belt)
             }
+            Pattern::Bear | Pattern::Moon => {
+                let sleeve = if leg { 0.55 * (1.0 - step(0.170, 0.110, p.z)) } else { 0.0 };
+                let bow = p.z - self.neck.z + 0.115 - 2.6 * p.y * p.y;
+                let moon = if self.pattern == Pattern::Moon && torso {
+                    (1.0 - step(0.024, 0.020, bow.abs()))
+                        * step(0.15, 0.25, n.x)
+                        * step(0.0, 0.05, 0.150 - p.y.abs())
+                } else {
+                    0.0
+                };
+                fur.lerp(dark, sleeve).lerp(light, moon)
+            }
             Pattern::Ape => {
                 let face = if head {
                     let round = 1.0 - step(0.098, 0.018, near_eye);
@@ -1545,6 +1557,36 @@ fn prop_layers(species: Species, b: &Blueprint, coat: &Coat) -> Vec<Layer> {
             let c = vec3(b.spine.sacrum.x - 0.10, 0.0, 0.062);
             let egg = blob(c, [Vec3::Z * 0.066, Vec3::X * 0.052, Vec3::Y * 0.052], rgb(0xFFF1DC));
             vec![prop(LayerKind::Prop, PELVIS, c, Vec3::Z, egg)]
+        }
+        Species::Bear => {
+            let (p, n) = on_head(b, 0.0, b.face.mouth_el - 6.0);
+            let c = p + n * 0.080 - Vec3::Z * 0.060;
+            let clay = rgb(0xE79C86);
+            let mut pot = blob(c, [Vec3::X * 0.082, Vec3::Y * 0.088, Vec3::Z * 0.080], clay);
+            let rim = c + Vec3::Z * 0.066;
+            join(&mut pot, blob(rim, [Vec3::X * 0.070, Vec3::Y * 0.076, Vec3::Z * 0.020], rgb(0xF7C3A8)));
+            join(
+                &mut pot,
+                blob(
+                    rim + Vec3::Z * 0.012,
+                    [Vec3::X * 0.056, Vec3::Y * 0.062, Vec3::Z * 0.018],
+                    rgb(0xFFCF6B),
+                ),
+            );
+            let drip = vec3(0.066, 0.030, 0.0);
+            let run = [rim + drip, c + drip * 1.12 + Vec3::Z * 0.030, c + drip * 1.16];
+            join(&mut pot, tube(&run, 0.013, rgb(0xFFCF6B)));
+            vec![prop(LayerKind::Prop, HEAD, c, n, pot)]
+        }
+        Species::Monkey => {
+            let (p, n) = on_head(b, 0.0, b.face.mouth_el - 5.0);
+            let c = p + n * 0.034 - Vec3::Z * 0.020;
+            let bow = |y: f32| c + vec3(0.0, y, 4.2 * y * y);
+            let mut fruit = tube(&[-0.105, -0.055, 0.0, 0.055, 0.105].map(bow), 0.032, rgb(0xFFDF7C));
+            for (y, wide) in [(-0.132f32, 0.013f32), (0.134, 0.015)] {
+                join(&mut fruit, blob(bow(y), [Vec3::X, Vec3::Y, Vec3::Z].map(|a| a * wide), rgb(0xB08A62)));
+            }
+            vec![prop(LayerKind::Prop, HEAD, c, n, fruit)]
         }
         Species::Orangutan => {
             let c = b.head_centre + vec3(-0.02, 0.0, b.head_radius.z + 0.150);

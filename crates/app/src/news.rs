@@ -1,6 +1,9 @@
 use crate::menu::Order;
 use crate::platform;
+#[cfg(not(windows))]
 use crate::settings::folder;
+#[cfg(windows)]
+use crate::upgrade::{PACK, SUMS, Upgrade};
 use pitterpat_core::link::Version;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -11,8 +14,6 @@ const RELEASES: &str = "https://github.com/RephlexZero/pitterpat/releases/latest
 const DOWNLOADS: &str = "https://github.com/RephlexZero/pitterpat/releases/download";
 const HOUR: Duration = Duration::from_secs(3600);
 const SETTLE_IN: Duration = Duration::from_secs(6);
-#[cfg(windows)]
-const INSTALLER: &str = include_str!("../../../install.ps1");
 #[cfg(not(windows))]
 const INSTALLER: &str = include_str!("../../../install.sh");
 
@@ -162,11 +163,14 @@ impl News {
         }
         self.update = Update::Working(version);
         self.aside(move || {
-            let done = run_installer(version);
-            if let Err(e) = &done {
-                eprintln!("pitterpat: could not update: {e}");
-            }
-            Some(Order::UpdateFailed)
+            Some(match run_installer(version) {
+                Ok(()) if cfg!(windows) => Order::Restart,
+                Ok(()) => Order::UpdateFailed,
+                Err(e) => {
+                    eprintln!("pitterpat: could not update: {e}");
+                    Order::UpdateFailed
+                }
+            })
         });
     }
 
@@ -233,15 +237,18 @@ fn home() -> PathBuf {
 
 pub fn installed_here() -> bool {
     let real = |p: &Path| p.canonicalize().ok();
-    let place = if cfg!(windows) {
+    let here = std::env::current_exe().ok().and_then(|p| real(&p));
+    here.is_some() && here == real(&place())
+}
+
+pub fn place() -> PathBuf {
+    home().join(if cfg!(windows) {
         r"Programs\Pitterpat\pitterpat.exe"
     } else if cfg!(target_os = "macos") {
         "Applications/Pitterpat.app/Contents/MacOS/pitterpat"
     } else {
         ".local/bin/pitterpat"
-    };
-    let here = std::env::current_exe().ok().and_then(|p| real(&p));
-    here.is_some() && here == real(&home().join(place))
+    })
 }
 
 pub fn open_page(page: String) {
@@ -260,28 +267,58 @@ pub fn finish(command: &mut Command) -> std::io::Result<()> {
 
 fn tool(name: &str) -> PathBuf {
     #[cfg(windows)]
-    {
-        let folder = if name == "powershell" { r"WindowsPowerShell\v1.0" } else { "" };
-        platform::system_folder().join(folder).join(format!("{name}.exe"))
-    }
+    return platform::system_folder().join(format!("{name}.exe"));
     #[cfg(not(windows))]
     name.into()
 }
 
+#[cfg(windows)]
 fn run_installer(version: Version) -> std::io::Result<()> {
-    let script = folder().join(if cfg!(windows) { "update.ps1" } else { "update.sh" });
+    let program = place();
+    let upgrade = Upgrade::begin(program.parent().unwrap_or(&program))?;
+    fetch(&upgrade, version)?;
+    let tried = quiet(upgrade.program()).arg("version").stdout(Stdio::piped()).output()?;
+    if String::from_utf8_lossy(&tried.stdout).trim() != format!("pitterpat {version}") {
+        return Err(std::io::Error::other("the new version does not start"));
+    }
+    upgrade.swap()
+}
+
+#[cfg(windows)]
+pub fn sweep_up_after_an_update() {
+    std::thread::spawn(|| {
+        let program = place();
+        let home = program.parent().unwrap_or(&program);
+        for _ in 0..40 {
+            if crate::upgrade::sweep(home) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+    });
+}
+
+#[cfg(windows)]
+fn fetch(upgrade: &Upgrade, version: Version) -> std::io::Result<()> {
+    for name in [PACK, SUMS] {
+        let only = ["-fsSL", "--proto", "=https", "--max-time", "600", "-A", "pitterpat", "-o"];
+        let from = format!("{DOWNLOADS}/v{version}/{name}");
+        finish(quiet(tool("curl")).args(only).arg(upgrade.file(name)).arg(from))?;
+    }
+    upgrade.check(platform::sha256)?;
+    finish(quiet(tool("tar")).arg("-xf").arg(upgrade.file(PACK)).arg("-C").arg(upgrade.file(".")))
+}
+
+#[cfg(not(windows))]
+fn run_installer(version: Version) -> std::io::Result<()> {
+    let script = folder().join("update.sh");
     std::fs::write(&script, INSTALLER)?;
     finish(&mut installer(&script, version))
 }
 
+#[cfg(not(windows))]
 fn installer(script: &Path, version: Version) -> Command {
-    let mut command = if cfg!(windows) {
-        let mut shell = quiet(tool("powershell"));
-        shell.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"]);
-        shell
-    } else {
-        quiet(tool("sh"))
-    };
+    let mut command = quiet(tool("sh"));
     command
         .arg(script)
         .env("PITTERPAT_FROM", format!("{DOWNLOADS}/v{version}"))
@@ -334,6 +371,7 @@ mod tests {
         assert_eq!(news.update, Update::Failed(v));
     }
 
+    #[cfg(not(windows))]
     #[test]
     fn an_update_installs_the_version_that_was_agreed_to_from_github_and_nothing_else() {
         let command = installer(Path::new("update"), Version([1, 2, 3]));
@@ -341,13 +379,38 @@ mod tests {
         let from = "https://github.com/RephlexZero/pitterpat/releases/download/v1.2.3";
         assert!(set.contains(&("PITTERPAT_FROM".as_ref(), Some(from.as_ref()))));
         assert!(set.contains(&("PITTERPAT_ACTION".as_ref(), None)), "an old wish to uninstall is kept");
+    }
+
+    #[test]
+    fn updates_come_only_over_https() {
         assert!(RELEASES.starts_with("https://") && DOWNLOADS.starts_with("https://"));
+    }
+
+    #[test]
+    fn no_hidden_powershell_is_started_because_antivirus_programs_take_it_for_malware() {
+        let source = include_str!("news.rs").split("#[cfg(test)]\nmod tests").next().unwrap_or_default();
+        for word in ["powershell", "Bypass", ".ps1"] {
+            assert!(!source.contains(word), "news.rs mentions {word}");
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "downloads a release"]
+    fn a_published_release_is_fetched_checked_and_unpacked() {
+        let home = std::env::temp_dir().join(format!("pitterpat-fetch-{}", std::process::id()));
+        let upgrade = Upgrade::begin(&home).unwrap();
+        fetch(&upgrade, Version([0, 6, 0])).unwrap();
+        let said = quiet(upgrade.program()).arg("version").stdout(Stdio::piped()).output().unwrap();
+        assert_eq!(String::from_utf8_lossy(&said.stdout).trim(), "pitterpat 0.6.0");
+        drop(upgrade);
+        std::fs::remove_dir(home).unwrap();
     }
 
     #[cfg(windows)]
     #[test]
     fn a_file_left_beside_the_program_is_never_run_in_place_of_a_system_tool() {
-        for name in ["curl", "powershell"] {
+        for name in ["curl", "tar"] {
             assert!(tool(name).is_absolute() && tool(name).is_file(), "{:?}", tool(name));
         }
     }
