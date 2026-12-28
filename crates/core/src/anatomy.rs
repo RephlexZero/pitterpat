@@ -94,6 +94,7 @@ pub enum Pattern {
     Ape,
     Bear,
     Moon,
+    Otter,
     Underside,
     Gills,
     Starry,

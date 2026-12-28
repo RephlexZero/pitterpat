@@ -887,6 +887,11 @@ impl Painter {
                 };
                 fur.lerp(dark, sleeve).lerp(light, moon)
             }
+            Pattern::Otter => {
+                let face = if head { step(-0.55, 0.75, local.x - local.z * 0.45) } else { 0.0 };
+                let throat = if bone == NECK { step(-0.10, 0.60, n.x - n.z * 0.6) } else { 0.0 };
+                fur.lerp(light, face.max(throat).max(belly * 0.55))
+            }
             Pattern::Ape => {
                 let face = if head {
                     let round = 1.0 - step(0.098, 0.018, near_eye);
@@ -1351,20 +1356,14 @@ fn spiny_ball(b: &Blueprint, coat: &Coat, c: Vec3, s: &Prickles) -> Mesh {
         }
         let bare = if s.paint[0] == s.paint[1] { 0.85 } else { 0.55 };
         v.ao = bare + (1.0 - bare) * ((v.pos.distance(c) - s.wide) / 0.05).clamp(0.0, 1.0);
-        v.bones = [LUMBAR as u8; 3];
     }
     mesh
 }
 
 fn prop_layers(species: Species, b: &Blueprint, coat: &Coat) -> Vec<Layer> {
-    let prop = |kind, bone, centre: Vec3, out: Vec3, mesh: Mesh| Layer {
-        kind,
-        bone,
-        lit: true,
-        centre,
-        up: Vec3::Z,
-        out,
-        mesh,
+    let prop = |kind, bone, centre: Vec3, out: Vec3, mut mesh: Mesh| {
+        mesh.vertices.iter_mut().for_each(|v| v.bones = [bone as u8; 3]);
+        Layer { kind, bone, lit: true, centre, up: Vec3::Z, out, mesh }
     };
     match species {
         Species::Panda => {
@@ -1434,8 +1433,7 @@ fn prop_layers(species: Species, b: &Blueprint, coat: &Coat) -> Vec<Layer> {
         }
         Species::Parrot => {
             let c = b.foot(2).with_y(0.0) - Vec3::Z * 0.020;
-            let mut perch = tube(&[c - Vec3::Y * 0.24, c, c + Vec3::Y * 0.24], 0.024, rgb(0xDDB892));
-            perch.vertices.iter_mut().for_each(|v| v.bones = [PELVIS as u8; 3]);
+            let perch = tube(&[c - Vec3::Y * 0.24, c, c + Vec3::Y * 0.24], 0.024, rgb(0xDDB892));
             vec![prop(LayerKind::Prop, PELVIS, c, Vec3::X, perch)]
         }
         Species::Frog => {
@@ -1488,7 +1486,6 @@ fn prop_layers(species: Species, b: &Blueprint, coat: &Coat) -> Vec<Layer> {
                 let peep = [out * 0.008, Vec3::Y * 0.014, Vec3::Z * 0.018];
                 join(&mut door, blob(front + out * 0.028 + Vec3::Y * 0.036 * side, peep, rgb(0xFFF3EC)));
             }
-            door.vertices.iter_mut().for_each(|v| v.bones = [LUMBAR as u8; 3]);
             vec![
                 prop(LayerKind::Prop, HEAD, c, n, berry),
                 prop(LayerKind::Throat, LUMBAR, front - out * 0.05, out, door),
@@ -1623,6 +1620,13 @@ fn prop_layers(species: Species, b: &Blueprint, coat: &Coat) -> Vec<Layer> {
             }
             vec![prop(LayerKind::Prop, HEAD, c, n, fish)]
         }
+        Species::SeaOtter => {
+            let c = vec3(-0.060, 0.0, 0.200);
+            let mut clam = blob(c, [Vec3::X * 0.072, Vec3::Y * 0.088, Vec3::Z * 0.050], rgb(0xF4A98C));
+            let under = [Vec3::X * 0.070, Vec3::Y * 0.090, Vec3::Z * 0.042];
+            join(&mut clam, blob(vec3(-0.060, 0.0, 0.245), under, rgb(0x8F8CA6)));
+            vec![prop(LayerKind::Prop, THORAX, c, Vec3::NEG_Z, clam)]
+        }
         Species::Manatee => {
             let (p, n) = on_head(b, 0.0, b.face.mouth_el - 5.0);
             let c = p + n * 0.030 - Vec3::Z * 0.030;
@@ -1661,6 +1665,17 @@ fn prop_layers(species: Species, b: &Blueprint, coat: &Coat) -> Vec<Layer> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_an_animal_holds_moves_with_the_bone_that_holds_it() {
+        for s in Species::ALL {
+            let b = s.blueprint();
+            for layer in prop_layers(s, &b, &b.coats[0]) {
+                let held = layer.mesh.vertices.iter().all(|v| v.bones == [layer.bone as u8; 3]);
+                assert!(held, "{} drops its {:?}", s.id(), layer.kind);
+            }
+        }
+    }
 
     #[test]
     fn meshes_are_closed() {

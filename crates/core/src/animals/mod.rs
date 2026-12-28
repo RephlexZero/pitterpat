@@ -48,6 +48,7 @@ mod sea;
 mod seahorse;
 mod seal;
 mod sealion;
+mod seaotter;
 mod shark;
 mod sheep;
 mod shiba;
@@ -101,6 +102,7 @@ pub enum Species {
     Manatee,
     Seal,
     SeaLion,
+    SeaOtter,
     Turtle,
     Octopus,
     Squid,
@@ -114,7 +116,7 @@ pub enum Species {
 }
 
 impl Species {
-    pub const ALL: [Species; 49] = [
+    pub const ALL: [Species; 50] = [
         Species::Cat,
         Species::Shiba,
         Species::Fox,
@@ -154,6 +156,7 @@ impl Species {
         Species::Manatee,
         Species::Seal,
         Species::SeaLion,
+        Species::SeaOtter,
         Species::Turtle,
         Species::Octopus,
         Species::Squid,
@@ -207,6 +210,7 @@ impl Species {
             Species::Manatee => "manatee",
             Species::Seal => "seal",
             Species::SeaLion => "sealion",
+            Species::SeaOtter => "seaotter",
             Species::Turtle => "turtle",
             Species::Octopus => "octopus",
             Species::Squid => "squid",
@@ -269,6 +273,7 @@ impl Species {
             Species::Manatee => manatee::blueprint(),
             Species::Seal => seal::blueprint(),
             Species::SeaLion => sealion::blueprint(),
+            Species::SeaOtter => seaotter::blueprint(),
             Species::Turtle => turtle::blueprint(),
             Species::Octopus => octopus::blueprint(),
             Species::Squid => squid::blueprint(),
@@ -306,6 +311,7 @@ impl Species {
             Species::Manatee => Some(manatee::SWIM),
             Species::Seal => Some(seal::SWIM),
             Species::SeaLion => Some(sealion::SWIM),
+            Species::SeaOtter => Some(seaotter::SWIM),
             Species::Turtle => Some(turtle::SWIM),
             Species::Octopus => Some(octopus::SWIM),
             Species::Squid => Some(squid::SWIM),
@@ -409,6 +415,7 @@ impl Species {
             Species::Manatee => &manatee::HABITS,
             Species::Seal => &seal::HABITS,
             Species::SeaLion => &sealion::HABITS,
+            Species::SeaOtter => &seaotter::HABITS,
             Species::Turtle => &turtle::HABITS,
             Species::Octopus => &octopus::HABITS,
             Species::Squid => &squid::HABITS,

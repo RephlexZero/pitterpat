@@ -4,9 +4,9 @@ As of 2026-12-28 (log.md to 2026-12-28).
 
 ## In progress
 
-A user reported that Windows Defender calls the 0.6.0 download a trojan. The exact name it gave is not known yet. Version 0.6.1 answers with what is in our hands: the program now says who it is, and it updates itself on Windows without PowerShell. It also adds a bear and a monkey, which makes forty-nine animals.
+A user reported that Windows Defender calls the 0.6.0 download a trojan. The exact name it gave is not known yet. Version 0.6.1, out now, answers with what is in our hands: the program now says who it is, and it updates itself on Windows without PowerShell. It also adds a bear and a monkey, which makes forty-nine animals.
 
-An outside pull request adds a sea otter. Nobody has reviewed it yet.
+A sea otter from an outside pull request is on `main` and on the website, which makes fifty animals. It is not in a release yet. The same goes for a fix to the chicken's egg, which jumped to its front when it looked round.
 
 ## Next, in order
 

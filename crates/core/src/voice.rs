@@ -211,6 +211,15 @@ fn note(species: Species, sound: Sound) -> Note {
         (Species::Seal | Species::SeaLion, Sound::Greet | Sound::Play | Sound::Happy) => {
             Note::new(0.17, [0.95, 1.25, 1.10, 0.80]).times(3, 0.10).rough(0.4).slide(1.03)
         }
+        (Species::SeaOtter, Sound::Call) => {
+            Note::new(0.16, [1.00, 1.55, 1.60, 1.20]).times(4, 0.08).slide(1.03).trill(24.0).breath(0.06)
+        }
+        (Species::SeaOtter, Sound::Greet | Sound::Play) => {
+            Note::new(0.09, [1.10, 1.40, 1.50, 1.25]).times(3, 0.06).breath(0.05)
+        }
+        (Species::SeaOtter, Sound::Happy) => {
+            Note::new(0.28, [0.90, 1.05, 1.10, 1.00]).times(2, 0.07).trill(18.0).rough(0.2).breath(0.12)
+        }
         (Species::Octopus | Species::Squid, Sound::Greet | Sound::Play | Sound::Happy) => {
             Note::new(0.09, [0.60, 0.95, 1.40, 1.90]).times(4, 0.07).slide(1.06)
         }

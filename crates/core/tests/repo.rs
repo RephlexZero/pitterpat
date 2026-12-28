@@ -68,6 +68,12 @@ fn code_has_no_comments() {
 }
 
 #[test]
+fn lines_end_the_same_way_on_every_system() {
+    let bad = texts().filter(|(_, text)| text.contains('\r')).map(|(file, _)| file).collect();
+    none(bad, "save these with plain line feeds");
+}
+
+#[test]
 fn comments_are_told_apart_from_text() {
     let at = |code: &str, kind| comment_line(code, kind);
     for (code, kind) in [
@@ -305,12 +311,11 @@ fn every_download_carries_the_licence() {
 
 #[test]
 fn the_readme_and_the_site_count_and_name_every_animal() {
-    const TENS: [(&str, usize); 3] = [("twenty", 20), ("thirty", 30), ("forty", 40)];
+    const TENS: [&str; 8] = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
     const ONES: [&str; 10] =
         ["", "-one", "-two", "-three", "-four", "-five", "-six", "-seven", "-eight", "-nine"];
     let all = Species::ALL.len();
-    let (ten, from) = TENS.into_iter().rfind(|(_, n)| *n <= all).expect("at least twenty animals");
-    let count = format!("{ten}{} ", ONES[all - from]);
+    let count = format!("{}{} ", TENS[all / 10 - 2], ONES[all % 10]);
     let readme = read("README.md").to_lowercase();
     let list = readme.split("\n\n").find(|p| p.starts_with(&format!("there are {count}animals: ")));
     let list = list.unwrap_or_else(|| panic!("the README should say there are {count}animals"));
