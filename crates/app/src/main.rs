@@ -33,6 +33,7 @@ Pitterpat, a tiny animal that follows your cursor
   pitterpat cursor off          your usual cursor
   pitterpat pause | resume      hide or bring back
   pitterpat sound on | off
+  pitterpat obs on | off        full-screen transparent canvas for OBS
   pitterpat autostart on | off  start with the computer
   pitterpat updates on | off    look for a new version every hour
   pitterpat stl fox.stl [look]  save a 3D-printable model
@@ -93,6 +94,8 @@ fn command(words: &[&str]) -> Result<(), Failure> {
         ["resume"] => edit(&|s| s.paused = false),
         ["sound", "on"] => edit(&|s| s.sound = true),
         ["sound", "off"] => edit(&|s| s.sound = false),
+        ["obs", "on"] => edit(&|s| s.obs_mode = true),
+        ["obs", "off"] => edit(&|s| s.obs_mode = false),
         ["updates", "on"] => edit(&|s| s.updates = true),
         ["updates", "off"] => edit(&|s| s.updates = false),
         ["autostart", "on"] => Ok(autostart::set(true)?),

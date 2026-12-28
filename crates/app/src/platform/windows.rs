@@ -60,6 +60,7 @@ pub struct Windows {
     first: HGDIOBJ,
     bits: *mut u32,
     size: (i32, i32),
+    last_box: Option<(i32, i32, i32, i32)>,
     timer: HANDLE,
     shown: bool,
     busy: bool,
@@ -262,6 +263,7 @@ impl Windows {
                 first: null_mut(),
                 bits: null_mut(),
                 size: (0, 0),
+                last_box: None,
                 timer,
                 shown: false,
                 busy: false,
@@ -323,6 +325,25 @@ impl Windows {
             while PeekMessageW(&mut m, null_mut(), 0, 0, PM_REMOVE | (ALL_BUT_RAW_INPUT << 16)) != 0 {
                 TranslateMessage(&m);
                 DispatchMessageW(&m);
+            }
+        }
+    }
+
+    fn apply_window_style(&self, obs_mode: bool, covered: bool) {
+        let hide_behind = obs_mode && covered;
+        let base = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE;
+        let style = match (obs_mode, hide_behind) {
+            (false, _) => base | WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
+            (true, false) => base | WS_EX_TOPMOST,
+            (true, true) => base,
+        };
+        unsafe {
+            let current = GetWindowLongPtrW(self.window, GWL_EXSTYLE) as u32;
+            if current != style {
+                SetWindowLongPtrW(self.window, GWL_EXSTYLE, style as isize);
+                let after = if hide_behind { HWND_BOTTOM } else { HWND_TOPMOST };
+                let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED;
+                SetWindowPos(self.window, after, 0, 0, 0, 0, flags);
             }
         }
     }
@@ -612,18 +633,72 @@ impl Stage for Windows {
     }
 
     fn show(&mut self, f: &Frame) -> Result<(), Failure> {
-        if self.busy {
+        if self.busy && !f.obs_mode {
             return Ok(());
         }
-        let size = (f.canvas.width as i32, f.canvas.height as i32);
-        self.resize(size)?;
-        unsafe {
-            let target = std::slice::from_raw_parts_mut(self.bits, f.canvas.pixels.len());
-            for (to, from) in target.iter_mut().zip(&f.canvas.pixels) {
-                *to = bgra(*from);
+        self.apply_window_style(f.obs_mode, f.screen.covered);
+        let (at, area) = if f.obs_mode {
+            let sx = f.screen.x as i32;
+            let sy = f.screen.y as i32;
+            let sw = f.screen.w as i32;
+            let sh = f.screen.h as i32;
+            let full = (sw, sh);
+            if self.size != full {
+                self.resize(full)?;
+                unsafe {
+                    std::slice::from_raw_parts_mut(self.bits, (sw * sh) as usize).fill(0);
+                }
+                self.last_box = None;
             }
-            let at = POINT { x: f.left, y: f.top };
-            let area = SIZE { cx: size.0, cy: size.1 };
+            unsafe {
+                let target = std::slice::from_raw_parts_mut(self.bits, (sw * sh) as usize);
+                if let Some((lx, ly, lw, lh)) = self.last_box.take() {
+                    for row in 0..lh {
+                        let y = ly + row;
+                        if y >= 0 && y < sh {
+                            let start = (y * sw + lx.max(0)) as usize;
+                            let end = (y * sw + (lx + lw).min(sw)) as usize;
+                            if start < end {
+                                target[start..end].fill(0);
+                            }
+                        }
+                    }
+                }
+                let cw = f.canvas.width as i32;
+                let ch = f.canvas.height as i32;
+                let ox = f.left - sx;
+                let oy = f.top - sy;
+                for row in 0..ch {
+                    let dy = oy + row;
+                    if dy < 0 || dy >= sh {
+                        continue;
+                    }
+                    for col in 0..cw {
+                        let dx = ox + col;
+                        if dx < 0 || dx >= sw {
+                            continue;
+                        }
+                        let src = (row * cw + col) as usize;
+                        let dst = (dy * sw + dx) as usize;
+                        target[dst] = bgra(f.canvas.pixels[src]);
+                    }
+                }
+                self.last_box = Some((ox, oy, cw, ch));
+            }
+            (POINT { x: sx, y: sy }, SIZE { cx: sw, cy: sh })
+        } else {
+            self.last_box = None;
+            let size = (f.canvas.width as i32, f.canvas.height as i32);
+            self.resize(size)?;
+            unsafe {
+                let target = std::slice::from_raw_parts_mut(self.bits, f.canvas.pixels.len());
+                for (to, from) in target.iter_mut().zip(&f.canvas.pixels) {
+                    *to = bgra(*from);
+                }
+            }
+            (POINT { x: f.left, y: f.top }, SIZE { cx: size.0, cy: size.1 })
+        };
+        unsafe {
             let from = POINT { x: 0, y: 0 };
             let blend = BLENDFUNCTION {
                 BlendOp: AC_SRC_OVER as u8,
@@ -637,7 +712,7 @@ impl Stage for Windows {
                 self.shown = true;
                 self.listen_to_wheel(true);
             }
-            if self.frames.is_multiple_of(60) {
+            if !(f.obs_mode && f.screen.covered) && self.frames.is_multiple_of(60) {
                 let keep = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
                 SetWindowPos(self.window, HWND_TOPMOST, 0, 0, 0, 0, keep);
             }

@@ -9,8 +9,9 @@ pub struct Frame<'a> {
     pub canvas: &'a Canvas,
     pub left: i32,
     pub top: i32,
-    #[cfg_attr(windows, allow(dead_code))]
     pub screen: Screen,
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub obs_mode: bool,
 }
 
 pub trait Stage {

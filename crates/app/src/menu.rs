@@ -17,6 +17,7 @@ pub enum Order {
     Follow(f32),
     Sound(bool),
     Pause(bool),
+    ObsMode(bool),
     StartWithComputer(bool),
     Perform(Mood),
     CheckForUpdates(bool),
@@ -88,6 +89,7 @@ pub fn build(s: &Settings, update: Update) -> Vec<Item> {
         Item::Group("Follow speed".into(), paces),
         Item::Line,
         Item::Tick("Sounds".into(), s.sound, Order::Sound(!s.sound)),
+        Item::Tick("OBS mode".into(), s.obs_mode, Order::ObsMode(!s.obs_mode)),
         Item::Tick("Start with computer".into(), starts, Order::StartWithComputer(!starts)),
         Item::Tick("Check for updates".into(), s.updates, Order::CheckForUpdates(!s.updates)),
         Item::Tick("Pause".into(), s.paused, Order::Pause(!s.paused)),
@@ -199,5 +201,20 @@ mod tests {
     #[test]
     fn titles_read_well() {
         assert_eq!(title("party-hat"), "Party hat");
+    }
+
+    #[test]
+    fn obs_mode_tick_reflects_setting() {
+        let has_tick = |obs_mode: bool| {
+            build(&Settings { obs_mode, ..Settings::default() }, Update::None).into_iter().any(|item| {
+                matches!(
+                    item,
+                    Item::Tick(name, on, Order::ObsMode(next))
+                        if name == "OBS mode" && on == obs_mode && next == !obs_mode
+                )
+            })
+        };
+        assert!(has_tick(false));
+        assert!(has_tick(true));
     }
 }
