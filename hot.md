@@ -1,10 +1,10 @@
 # Hot: what's in progress
 
-As of 2026-12-27 (log.md to 2026-12-27).
+As of 2026-12-28 (log.md to 2026-12-28).
 
 ## In progress
 
-Nothing. Version 0.6.0 has forty-seven animals, eighteen of them new from the sea. Those swim through the air after the cursor on motion written by hand, without legs, training or a race on the website. The rest is as before: natural gaits, flying birds, matte fur, reactions to dragging, scrolling and clicking, follow speed up to instant, and settings on the website.
+A sea otter on `feat/sea-otter`, not yet released, makes forty-eight animals, nineteen of them from the sea. `assets/card.png` still shows the set without it. Those swim through the air after the cursor on motion written by hand, without legs, training or a race on the website. The rest is as before: natural gaits, flying birds, matte fur, reactions to dragging, scrolling and clicking, follow speed up to instant, and settings on the website.
 
 ## Next, in order
 

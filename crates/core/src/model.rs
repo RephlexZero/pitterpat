@@ -1581,6 +1581,13 @@ fn prop_layers(species: Species, b: &Blueprint, coat: &Coat) -> Vec<Layer> {
             }
             vec![prop(LayerKind::Prop, HEAD, c, n, fish)]
         }
+        Species::SeaOtter => {
+            let c = vec3(0.205, 0.0, 0.170);
+            let mut clam = blob(c, [Vec3::X * 0.072, Vec3::Y * 0.088, Vec3::Z * 0.050], rgb(0xF4A98C));
+            let under = [Vec3::X * 0.070, Vec3::Y * 0.090, Vec3::Z * 0.042];
+            join(&mut clam, blob(vec3(0.185, 0.0, 0.240), under, rgb(0x8F8CA6)));
+            vec![prop(LayerKind::Prop, THORAX, c, Vec3::NEG_Z, clam)]
+        }
         Species::Manatee => {
             let (p, n) = on_head(b, 0.0, b.face.mouth_el - 5.0);
             let c = p + n * 0.030 - Vec3::Z * 0.030;
