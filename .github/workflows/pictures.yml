@@ -40,7 +40,7 @@ jobs:
             public static void Take(string file) {
               int w = GetSystemMetrics(0), h = GetSystemMetrics(1);
               using (var b = new Bitmap(w, h)) using (var g = Graphics.FromImage(b)) {
-                g.CopyFromScreen(0, 0, 0, 0, b.Size, CopyPixelOperation.SourceCopy | CopyPixelOperation.CaptureBlt);
+                g.CopyFromScreen(0, 0, 0, 0, b.Size, CopyPixelOperation.SourceCopy);
                 var i = new INFO(); i.size = Marshal.SizeOf(i);
                 if (GetCursorInfo(ref i)) { var dc = g.GetHdc(); DrawIconEx(dc, i.x, i.y, i.cursor, 0, 0, 0, IntPtr.Zero, 3); g.ReleaseHdc(dc); }
                 b.Save(file, System.Drawing.Imaging.ImageFormat.Png);
