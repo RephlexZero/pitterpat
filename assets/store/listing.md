@@ -31,6 +31,8 @@ It stays out of your way. Clicks go straight through it, and when something goes
 - OBS mode, to film your animal for a stream or a video
 - Starts with your computer only if you say yes
 
+Try it in your browser first: https://rephlexzero.github.io/pitterpat/
+
 Pitterpat is free software under the GNU GPL, version 3. It has no adverts and no accounts, and collects nothing about you. The source is at https://github.com/RephlexZero/pitterpat
 
 To stop it, choose Quit from its menu in the tray, next to the clock.
