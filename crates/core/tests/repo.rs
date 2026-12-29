@@ -253,6 +253,15 @@ fn workflows_use_exact_actions_and_may_only_read_by_default() {
 }
 
 #[test]
+fn publishing_the_site_can_be_tried_again() {
+    let site = read(".github/workflows/site.yml");
+    for name in [" name", "artifact_name"] {
+        let line = format!("{name}: github-pages-${{{{ github.run_attempt }}}}\n");
+        assert_eq!(site.matches(&line).count(), 1, "a second try trips over the first one without {line}");
+    }
+}
+
+#[test]
 fn the_site_is_built_with_exact_tools_and_never_touches_the_install_scripts() {
     let site = read(".github/workflows/site.yml");
     let lock = read("Cargo.lock");
