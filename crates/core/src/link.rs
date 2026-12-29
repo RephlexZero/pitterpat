@@ -5,8 +5,8 @@ pub const IDLE_MINUTES: u32 = 30;
 pub const MARK: &str = "app";
 pub const HIDE: &str = "hide";
 pub const NOW: &str = "now";
-pub const CHANGEABLE: [&str; 9] =
-    ["look", "cursor", "speed", "nap_after", "max_fps", "sound", "paused", "updates", "obs"];
+pub const CHANGEABLE: [&str; 10] =
+    ["look", "cursor", "speed", "nap_after", "max_fps", "steady", "sound", "paused", "updates", "obs"];
 pub const PACES: [(&str, f32); 5] =
     [("Dawdle", 0.5), ("Relaxed", 0.75), ("Normal", 1.0), ("Quick", 1.5), ("Instant", INSTANT)];
 

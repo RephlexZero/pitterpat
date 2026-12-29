@@ -264,15 +264,22 @@ fn panes() -> Vec<Pane> {
     list.iter().filter_map(pane).collect()
 }
 
+fn is_full_screen(active_app: NSApplicationPresentationOptions) -> bool {
+    use NSApplicationPresentationOptions as Shows;
+    let no_dock = active_app.intersects(Shows::HideDock | Shows::AutoHideDock);
+    let no_bar = active_app.intersects(Shows::HideMenuBar | Shows::AutoHideMenuBar);
+    active_app.contains(Shows::FullScreen) || (no_dock && no_bar)
+}
+
 fn covered(screen: &Screen, panes: &[Pane]) -> bool {
     const NOTCH: f64 = 40.0;
     let on = |p: &&Pane| (p.x - screen.x).abs() < 1.0 && p.w >= screen.w - 1.0;
     let bar = panes.iter().filter(on).any(|p| p.layer == MENU_BAR_LAYER && (p.y - screen.y).abs() < 1.0);
-    let full = panes
-        .iter()
-        .filter(on)
-        .any(|p| p.layer == 0.0 && p.y <= screen.y + NOTCH && p.y + p.h >= screen.y + screen.h - 1.0);
-    full && !bar
+    let full_below = |edge: f64| {
+        let reaches = |p: &Pane| p.y <= screen.y + edge && p.y + p.h >= screen.y + screen.h - 1.0;
+        panes.iter().filter(on).any(|p| p.layer == 0.0 && reaches(p))
+    };
+    full_below(1.0) || (full_below(NOTCH) && !bar)
 }
 
 impl Stage for Mac {
@@ -281,6 +288,9 @@ impl Stage for Mac {
             let screens = NSScreen::screens(self.main);
             self.top = screens.iter().next().map_or(0.0, |s| s.frame().size.height);
             let panes = panes();
+            let filled = is_full_screen(self.app.currentSystemPresentationOptions())
+                .then(|| NSScreen::mainScreen(self.main))
+                .flatten();
             Desk::new(
                 screens
                     .iter()
@@ -295,7 +305,8 @@ impl Stage for Mac {
                             density: s.backingScaleFactor(),
                             covered: false,
                         };
-                        Screen { covered: covered(&screen, &panes), ..screen }
+                        let covered = filled.as_ref() == Some(&s) || covered(&screen, &panes);
+                        Screen { covered, ..screen }
                     })
                     .collect(),
             )
@@ -412,5 +423,25 @@ mod tests {
         assert!(covered(&screen, &[film]));
         assert!(!covered(&screen, &[bar, film]));
         assert!(!covered(&screen, &[Pane { w: 900.0, ..film }]));
+    }
+
+    #[test]
+    fn a_window_over_the_menu_bar_covers_the_screen_even_while_the_bar_is_still_listed() {
+        let screen =
+            Screen { x: 0.0, y: 0.0, w: 1710.0, h: 1112.0, scale: 1.0, density: 2.0, covered: false };
+        let film = Pane { layer: 0.0, x: 0.0, y: 0.0, w: 1710.0, h: 1112.0 };
+        let bar = Pane { layer: MENU_BAR_LAYER, h: 38.0, ..film };
+        assert!(covered(&screen, &[bar, film]));
+        assert!(!covered(&screen, &[bar, Pane { y: 38.0, h: 1074.0, ..film }]));
+    }
+
+    #[test]
+    fn the_active_app_is_full_screen_when_it_says_so_or_puts_the_dock_and_the_menu_bar_away() {
+        use NSApplicationPresentationOptions as Shows;
+        assert!(is_full_screen(Shows::FullScreen | Shows::AutoHideMenuBar | Shows::AutoHideDock));
+        assert!(is_full_screen(Shows::HideDock | Shows::HideMenuBar));
+        for ordinary in [Shows::Default, Shows::AutoHideDock, Shows::HideDock] {
+            assert!(!is_full_screen(ordinary));
+        }
     }
 }

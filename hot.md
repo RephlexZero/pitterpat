@@ -1,6 +1,6 @@
 # Hot: what's in progress
 
-As of 2026-12-29 (log.md to 2026-12-28).
+As of 2026-12-29 (log.md to 2026-12-29).
 
 ## In progress
 
@@ -9,6 +9,8 @@ A user reported that Windows Defender calls the 0.6.0 download a trojan. The exa
 Version 0.6.2 adds a sea otter from an outside pull request, which makes fifty animals, and stops the chicken's egg from jumping to its front when it looks round.
 
 Version 0.7.0 adds OBS mode for Windows, from an outside pull request. It was filmed with OBS 33 on GitHub's Windows machine, not yet with a game on somebody's PC.
+
+For the next release: a switch to ignore dragging and scrolling (issue 7), and hiding from full screen on macOS 27 (issue 8), which the reporter still has to confirm.
 
 ## Next, in order
 
