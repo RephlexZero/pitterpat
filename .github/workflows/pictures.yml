@@ -12,7 +12,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Film the published program on a real desktop
-        shell: pwsh
+        shell: powershell
         run: |
           curl.exe -fsSL -o p.zip https://github.com/RephlexZero/pitterpat/releases/download/v0.7.0/pitterpat-windows-x64.zip
           Expand-Archive p.zip app
@@ -27,7 +27,7 @@ jobs:
           Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced' HideIcons 1 -Type DWord
           powershell -NoProfile -Command 'Set-DisplayResolution -Width 1920 -Height 1080 -Force'
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          Add-Type -ReferencedAssemblies System.Drawing.Common, System.Drawing.Primitives, System.Windows.Forms, System.Windows.Forms.Primitives, System.Runtime.InteropServices @'
+          Add-Type -ReferencedAssemblies System.Drawing @'
           using System; using System.Drawing; using System.Runtime.InteropServices;
           public static class Screen2 {
             [StructLayout(LayoutKind.Sequential)] struct INFO { public int size; public int flags; public IntPtr cursor; public int x; public int y; }
