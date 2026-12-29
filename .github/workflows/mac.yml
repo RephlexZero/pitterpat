@@ -38,59 +38,33 @@ jobs:
           S
           cat > watch.swift <<'S'
           import AppKit
-          typealias Main = @convention(c) () -> Int32
-          typealias Spaces = @convention(c) (Int32) -> Unmanaged<CFArray>?
-          let lib = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY)
-          let connect = unsafeBitCast(dlsym(lib, "CGSMainConnectionID"), to: Main.self)
-          let spaces = unsafeBitCast(dlsym(lib, "CGSCopyManagedDisplaySpaces"), to: Spaces.self)
-          class Seer: NSObject {
-            override func observeValue(forKeyPath k: String?, of o: Any?, change: [NSKeyValueChangeKey: Any]?, context: UnsafeMutableRawPointer?) { print("told", change ?? [:]) }
-          }
-          let app = NSApplication.shared
-          app.setActivationPolicy(.accessory)
-          app.finishLaunching()
-          let seer = Seer()
-          app.addObserver(seer, forKeyPath: "currentSystemPresentationOptions", options: [.new], context: nil)
-          func probe(_ b: NSWindow.CollectionBehavior, _ x: Double) -> NSWindow {
-            let w = NSWindow(contentRect: NSRect(x: x, y: 300, width: 1, height: 1), styleMask: [.borderless], backing: .buffered, defer: false)
-            w.isOpaque = false; w.backgroundColor = .clear; w.ignoresMouseEvents = true; w.hasShadow = false
-            w.collectionBehavior = b
-            w.level = .statusBar
-            w.orderFrontRegardless()
-            return w
-          }
-          let probes = [
-            ("none", probe([.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone], 10)),
-            ("plain", probe([.canJoinAllSpaces, .stationary, .ignoresCycle], 20)),
-            ("aux", probe([.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary], 30)),
-          ]
           let start = Date()
-          while Date().timeIntervalSince(start) < 23 {
-            let until = Date().addingTimeInterval(1)
-            while let e = app.nextEvent(matching: .any, until: until, inMode: .default, dequeue: true) { app.sendEvent(e) }
+          while Date().timeIntervalSince(start) < 40 {
+            Thread.sleep(forTimeInterval: 1)
             let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], 0) as! [[String: Any]]
             let bar = list.contains { $0["kCGWindowLayer"] as? Int == 24 && $0["kCGWindowOwnerName"] as? String == "Window Server" }
-            var said = "\(Int(Date().timeIntervalSince(start))) options \(app.currentSystemPresentationOptions.rawValue) bar \(bar)"
-            for (name, w) in probes {
-              let listed = list.contains { $0["kCGWindowNumber"] as? Int == w.windowNumber }
-              said += " | \(name) active \(w.isOnActiveSpace) seen \(w.occlusionState.contains(.visible)) listed \(listed)"
-            }
-            let all = spaces(connect())?.takeRetainedValue() as? [[String: Any]] ?? []
-            said += " | spaces \(all.map { ($0["Current Space"] as? [String: Any])?["type"] ?? "?" })"
-            print(said)
+            let pet = list.contains { $0["kCGWindowOwnerName"] as? String == "pitterpat" && (($0["kCGWindowBounds"] as? [String: Any])?["Width"] as? Double ?? 0) > 20 && $0["kCGWindowLayer"] as? Int == 25 && (($0["kCGWindowBounds"] as? [String: Any])?["Height"] as? Double ?? 0) > 40 }
+            print(Int(Date().timeIntervalSince(start)), "bar", bar, "animal", pet)
             fflush(stdout)
           }
           S
+          sed -i '' -e 's/now() + 5)/now() + 12)/' -e 's/now() + 15)/now() + 25)/' -e 's/now() + 22)/now() + 38)/' film.swift
           swiftc film.swift -o film && swiftc watch.swift -o watch
-          ./film & ./watch
-          echo CHROME
-          chrome="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-          "$chrome" --version
-          "$chrome" --user-data-dir=/tmp/c --no-first-run --no-default-browser-check --start-fullscreen https://example.com > /dev/null 2>&1 &
-          ./watch
-          screencapture -x shot.png || true
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: shot-${{ matrix.os }}
-          path: shot.png
+          rustup toolchain install
+          cargo build --release --locked -p pitterpat
+          ditto target/release/pitterpat whole
+          sed -i '' 's/ || covered(&screen, &panes)//' crates/app/src/platform/macos.rs
+          git diff --stat
+          cargo build --release --locked -p pitterpat
+          ditto target/release/pitterpat lookout
+          mkdir -p "$HOME/Library/Application Support/pitterpat"
+          printf 'asked_to_start = true\nupdates = false\nnap_after = 3600\n' > "$HOME/Library/Application Support/pitterpat/settings.conf"
+          for kind in whole lookout; do
+            echo "TRY $kind"
+            mkdir $kind.d && mv $kind $kind.d/pitterpat
+            $kind.d/pitterpat &
+            ./film & ./watch
+            $kind.d/pitterpat quit
+            sleep 3
+          done
+      - run: git checkout crates && cargo test --locked -p pitterpat

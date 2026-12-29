@@ -73,6 +73,7 @@ pub struct Mac {
     main: MainThreadMarker,
     app: Retained<NSApplication>,
     window: Retained<NSWindow>,
+    lookouts: Vec<Retained<NSWindow>>,
     view: Retained<NSImageView>,
     status: Retained<NSStatusItem>,
     picker: Retained<Picker>,
@@ -93,27 +94,7 @@ impl Mac {
             app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
             app.finishLaunching();
             let area = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(1.0, 1.0));
-            let window = unsafe {
-                NSWindow::initWithContentRect_styleMask_backing_defer(
-                    NSWindow::alloc(main),
-                    area,
-                    NSWindowStyleMask::Borderless,
-                    NSBackingStoreType::Buffered,
-                    false,
-                )
-            };
-            unsafe { window.setReleasedWhenClosed(false) };
-            window.setOpaque(false);
-            window.setBackgroundColor(Some(&NSColor::clearColor()));
-            window.setHasShadow(false);
-            window.setIgnoresMouseEvents(true);
-            window.setLevel(NSStatusWindowLevel);
-            window.setCollectionBehavior(
-                NSWindowCollectionBehavior::CanJoinAllSpaces
-                    | NSWindowCollectionBehavior::Stationary
-                    | NSWindowCollectionBehavior::IgnoresCycle
-                    | NSWindowCollectionBehavior::FullScreenAuxiliary,
-            );
+            let window = glass(main, area, NSWindowCollectionBehavior::FullScreenAuxiliary);
             let view = NSImageView::initWithFrame(NSImageView::alloc(main), area);
             view.setImageScaling(NSImageScaling::ScaleAxesIndependently);
             window.setContentView(Some(&view));
@@ -126,6 +107,7 @@ impl Mac {
                 main,
                 app,
                 window,
+                lookouts: Vec::new(),
                 view,
                 status,
                 picker: Picker::new(main),
@@ -190,6 +172,51 @@ impl Mac {
         }
         menu
     }
+}
+
+fn glass(
+    main: MainThreadMarker,
+    area: NSRect,
+    in_full_screen: NSWindowCollectionBehavior,
+) -> Retained<NSWindow> {
+    let window = unsafe {
+        NSWindow::initWithContentRect_styleMask_backing_defer(
+            NSWindow::alloc(main),
+            area,
+            NSWindowStyleMask::Borderless,
+            NSBackingStoreType::Buffered,
+            false,
+        )
+    };
+    unsafe { window.setReleasedWhenClosed(false) };
+    window.setOpaque(false);
+    window.setBackgroundColor(Some(&NSColor::clearColor()));
+    window.setHasShadow(false);
+    window.setIgnoresMouseEvents(true);
+    window.setLevel(NSStatusWindowLevel);
+    window.setCollectionBehavior(
+        NSWindowCollectionBehavior::CanJoinAllSpaces
+            | NSWindowCollectionBehavior::Stationary
+            | NSWindowCollectionBehavior::IgnoresCycle
+            | in_full_screen,
+    );
+    window
+}
+
+fn lookout(main: MainThreadMarker) -> Retained<NSWindow> {
+    let speck = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(1.0, 1.0));
+    let window = glass(main, speck, NSWindowCollectionBehavior::FullScreenNone);
+    window.orderFrontRegardless();
+    window
+}
+
+fn is_sent_away(lookout: &NSWindow, screen: NSRect) -> bool {
+    let post = NSPoint::new(screen.origin.x + 10.0, screen.origin.y + 300.0);
+    if lookout.frame().origin != post {
+        lookout.setFrameOrigin(post);
+        return false;
+    }
+    !lookout.isOnActiveSpace() && !lookout.occlusionState().contains(NSWindowOcclusionState::Visible)
 }
 
 fn image(pixels: &[u32], width: usize, height: usize, size: NSSize) -> Option<Retained<NSImage>> {
@@ -264,13 +291,6 @@ fn panes() -> Vec<Pane> {
     list.iter().filter_map(pane).collect()
 }
 
-fn is_full_screen(active_app: NSApplicationPresentationOptions) -> bool {
-    use NSApplicationPresentationOptions as Shows;
-    let no_dock = active_app.intersects(Shows::HideDock | Shows::AutoHideDock);
-    let no_bar = active_app.intersects(Shows::HideMenuBar | Shows::AutoHideMenuBar);
-    active_app.contains(Shows::FullScreen) || (no_dock && no_bar)
-}
-
 fn covered(screen: &Screen, panes: &[Pane]) -> bool {
     const NOTCH: f64 = 40.0;
     let on = |p: &&Pane| (p.x - screen.x).abs() < 1.0 && p.w >= screen.w - 1.0;
@@ -288,13 +308,12 @@ impl Stage for Mac {
             let screens = NSScreen::screens(self.main);
             self.top = screens.iter().next().map_or(0.0, |s| s.frame().size.height);
             let panes = panes();
-            let filled = is_full_screen(self.app.currentSystemPresentationOptions())
-                .then(|| NSScreen::mainScreen(self.main))
-                .flatten();
+            self.lookouts.resize_with(screens.len(), || lookout(self.main));
             Desk::new(
                 screens
                     .iter()
-                    .map(|s| {
+                    .zip(&self.lookouts)
+                    .map(|(s, lookout)| {
                         let f = s.frame();
                         let screen = Screen {
                             x: f.origin.x,
@@ -305,7 +324,7 @@ impl Stage for Mac {
                             density: s.backingScaleFactor(),
                             covered: false,
                         };
-                        let covered = filled.as_ref() == Some(&s) || covered(&screen, &panes);
+                        let covered = is_sent_away(lookout, f) || covered(&screen, &panes);
                         Screen { covered, ..screen }
                     })
                     .collect(),
@@ -433,15 +452,5 @@ mod tests {
         let bar = Pane { layer: MENU_BAR_LAYER, h: 38.0, ..film };
         assert!(covered(&screen, &[bar, film]));
         assert!(!covered(&screen, &[bar, Pane { y: 38.0, h: 1074.0, ..film }]));
-    }
-
-    #[test]
-    fn the_active_app_is_full_screen_when_it_says_so_or_puts_the_dock_and_the_menu_bar_away() {
-        use NSApplicationPresentationOptions as Shows;
-        assert!(is_full_screen(Shows::FullScreen | Shows::AutoHideMenuBar | Shows::AutoHideDock));
-        assert!(is_full_screen(Shows::HideDock | Shows::HideMenuBar));
-        for ordinary in [Shows::Default, Shows::AutoHideDock, Shows::HideDock] {
-            assert!(!is_full_screen(ordinary));
-        }
     }
 }
