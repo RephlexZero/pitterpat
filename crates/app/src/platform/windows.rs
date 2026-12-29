@@ -11,7 +11,7 @@ use std::io;
 use std::mem::{size_of, zeroed};
 use std::os::windows::ffi::OsStringExt;
 use std::path::PathBuf;
-use std::ptr::{null, null_mut};
+use std::ptr::{dangling, null, null_mut};
 use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
@@ -60,6 +60,11 @@ pub struct Windows {
     first: HGDIOBJ,
     bits: *mut u32,
     size: (i32, i32),
+    page: Option<Area>,
+    drawn: Option<Area>,
+    filmed: bool,
+    fullscreen: Vec<Area>,
+    behind: bool,
     timer: HANDLE,
     shown: bool,
     busy: bool,
@@ -216,6 +221,7 @@ impl Windows {
             let mut kind: WNDCLASSW = zeroed();
             kind.lpfnWndProc = Some(hear);
             kind.hInstance = module;
+            kind.hIcon = LoadIconW(module, dangling());
             kind.lpszClassName = class.as_ptr();
             if RegisterClassW(&kind) == 0 {
                 return Err(failed("could not register the window"));
@@ -236,12 +242,12 @@ impl Windows {
                     null(),
                 )
             };
-            let window =
-                make(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE);
+            let window = make(manners(false) | WS_EX_TOPMOST);
             let owner = make(WS_EX_TOOLWINDOW);
             if window.is_null() || owner.is_null() {
                 return Err(failed("could not open the window"));
             }
+            SetPropW(window, wide("NonRudeHWND").as_ptr(), 1 as HANDLE);
             DESKTOP.with_borrow_mut(|d| {
                 d.taskbar_created = RegisterWindowMessageW(wide("TaskbarCreated").as_ptr());
             });
@@ -262,6 +268,11 @@ impl Windows {
                 first: null_mut(),
                 bits: null_mut(),
                 size: (0, 0),
+                page: None,
+                drawn: None,
+                filmed: false,
+                fullscreen: Vec::new(),
+                behind: false,
                 timer,
                 shown: false,
                 busy: false,
@@ -291,6 +302,7 @@ impl Windows {
         self.bitmap = bitmap;
         self.bits = bits;
         self.size = size;
+        self.drawn = None;
         Ok(())
     }
 
@@ -325,6 +337,17 @@ impl Windows {
                 DispatchMessageW(&m);
             }
         }
+    }
+
+    fn stack(&mut self, screen: &Screen) {
+        let behind = self.filmed && (self.busy || self.fullscreen.contains(&Area::of(screen)));
+        if behind != self.behind || self.frames.is_multiple_of(60) {
+            let after = if behind { HWND_BOTTOM } else { HWND_TOPMOST };
+            let keep = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+            unsafe { SetWindowPos(self.window, after, 0, 0, 0, 0, keep) };
+        }
+        self.behind = behind;
+        self.frames = self.frames.wrapping_add(1);
     }
 }
 
@@ -383,6 +406,83 @@ fn picture((w, h): (i32, i32)) -> Result<(HBITMAP, *mut u32), Failure> {
             return Err(failed("could not make a picture"));
         }
         Ok((bitmap, bits.cast()))
+    }
+}
+
+fn manners(filmed: bool) -> u32 {
+    let role = if filmed { WS_EX_APPWINDOW } else { WS_EX_TOOLWINDOW };
+    WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | role
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Area {
+    left: i32,
+    top: i32,
+    right: i32,
+    bottom: i32,
+}
+
+impl Area {
+    fn at(left: i32, top: i32, w: i32, h: i32) -> Area {
+        Area { left, top, right: left + w, bottom: top + h }
+    }
+
+    fn of(s: &Screen) -> Area {
+        Area::at(s.x as i32, s.y as i32, s.w as i32, s.h as i32)
+    }
+
+    fn size(self) -> (i32, i32) {
+        (self.right - self.left, self.bottom - self.top)
+    }
+
+    fn seen_from(self, page: Area) -> Area {
+        Area::at(self.left - page.left, self.top - page.top, self.size().0, self.size().1)
+    }
+
+    fn clipped(self, (w, h): (i32, i32)) -> Area {
+        let (left, top) = (self.left.clamp(0, w), self.top.clamp(0, h));
+        Area { left, top, right: self.right.clamp(left, w), bottom: self.bottom.clamp(top, h) }
+    }
+
+    fn around(self, other: Area) -> Area {
+        Area {
+            left: self.left.min(other.left),
+            top: self.top.min(other.top),
+            right: self.right.max(other.right),
+            bottom: self.bottom.max(other.bottom),
+        }
+    }
+}
+
+struct Page<'a> {
+    pixels: &'a mut [u32],
+    size: (i32, i32),
+}
+
+impl Page<'_> {
+    fn row(&mut self, y: i32, area: Area) -> &mut [u32] {
+        let start = (y * self.size.0) as usize;
+        &mut self.pixels[start + area.left as usize..start + area.right as usize]
+    }
+
+    fn redraw(&mut self, old: Option<Area>, spot: Area, picture: &[u32]) -> (Area, Area) {
+        let new = spot.clipped(self.size);
+        let dirty = old.map_or(new, |o| o.around(new));
+        if let Some(old) = old.filter(|o| o.around(new) != new) {
+            for y in old.top..old.bottom {
+                self.row(y, old).fill(0);
+            }
+        }
+        let across = spot.size().0.max(1) as usize;
+        let skip = (new.left - spot.left) as usize;
+        for (y, from) in (spot.top..).zip(picture.chunks_exact(across)) {
+            if (new.top..new.bottom).contains(&y) {
+                for (to, from) in self.row(y, new).iter_mut().zip(&from[skip..]) {
+                    *to = bgra(*from);
+                }
+            }
+        }
+        (new, dirty)
     }
 }
 
@@ -581,7 +681,14 @@ impl Stage for Windows {
             self.busy =
                 SHQueryUserNotificationState(&mut state) == S_OK && state == QUNS_RUNNING_D3D_FULL_SCREEN;
         }
-        if self.busy {
+        self.fullscreen.clear();
+        if self.filmed {
+            let covered = screens.iter_mut().filter(|s| s.covered);
+            self.fullscreen.extend(covered.map(|s| {
+                s.covered = false;
+                Area::of(s)
+            }));
+        } else if self.busy {
             self.hide();
         }
         Desk::new(screens)
@@ -612,37 +719,48 @@ impl Stage for Windows {
     }
 
     fn show(&mut self, f: &Frame) -> Result<(), Failure> {
-        if self.busy {
+        if self.busy && !self.filmed {
             return Ok(());
         }
-        let size = (f.canvas.width as i32, f.canvas.height as i32);
-        self.resize(size)?;
-        unsafe {
-            let target = std::slice::from_raw_parts_mut(self.bits, f.canvas.pixels.len());
-            for (to, from) in target.iter_mut().zip(&f.canvas.pixels) {
-                *to = bgra(*from);
-            }
-            let at = POINT { x: f.left, y: f.top };
-            let area = SIZE { cx: size.0, cy: size.1 };
-            let from = POINT { x: 0, y: 0 };
-            let blend = BLENDFUNCTION {
-                BlendOp: AC_SRC_OVER as u8,
-                BlendFlags: 0,
-                SourceConstantAlpha: 255,
-                AlphaFormat: AC_SRC_ALPHA as u8,
-            };
-            UpdateLayeredWindow(self.window, null_mut(), &at, &area, self.dc, &from, 0, &blend, ULW_ALPHA);
-            if !self.shown {
-                ShowWindow(self.window, SW_SHOWNOACTIVATE);
-                self.shown = true;
-                self.listen_to_wheel(true);
-            }
-            if self.frames.is_multiple_of(60) {
-                let keep = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
-                SetWindowPos(self.window, HWND_TOPMOST, 0, 0, 0, 0, keep);
-            }
+        let pet = Area::at(f.left, f.top, f.canvas.width as i32, f.canvas.height as i32);
+        let page = if self.filmed { Area::of(&f.screen) } else { pet };
+        let (w, h) = page.size();
+        self.resize((w, h))?;
+        let pixels = unsafe { std::slice::from_raw_parts_mut(self.bits, (w * h) as usize) };
+        let (drawn, dirty) =
+            Page { pixels, size: (w, h) }.redraw(self.drawn, pet.seen_from(page), &f.canvas.pixels);
+        self.drawn = Some(drawn);
+        let whole = !self.shown || self.page != Some(page);
+        let blend = BLENDFUNCTION {
+            BlendOp: AC_SRC_OVER as u8,
+            BlendFlags: 0,
+            SourceConstantAlpha: 255,
+            AlphaFormat: AC_SRC_ALPHA as u8,
+        };
+        let (at, from, size) =
+            (POINT { x: page.left, y: page.top }, POINT { x: 0, y: 0 }, SIZE { cx: w, cy: h });
+        let dirty = RECT { left: dirty.left, top: dirty.top, right: dirty.right, bottom: dirty.bottom };
+        let update = UPDATELAYEREDWINDOWINFO {
+            cbSize: size_of::<UPDATELAYEREDWINDOWINFO>() as u32,
+            hdcDst: null_mut(),
+            pptDst: &at,
+            psize: &size,
+            hdcSrc: self.dc,
+            pptSrc: &from,
+            crKey: 0,
+            pblend: &blend,
+            dwFlags: ULW_ALPHA,
+            prcDirty: if whole { null() } else { &dirty },
+        };
+        let updated = unsafe { UpdateLayeredWindowIndirect(self.window, &update) } != 0;
+        self.page = updated.then_some(page);
+        if !self.shown {
+            unsafe { ShowWindow(self.window, SW_SHOWNOACTIVATE) };
+            self.shown = true;
+            self.frames = 0;
+            self.listen_to_wheel(true);
         }
-        self.frames = self.frames.wrapping_add(1);
+        self.stack(&f.screen);
         Ok(())
     }
 
@@ -650,6 +768,15 @@ impl Stage for Windows {
         unsafe { ShowWindow(self.window, SW_HIDE) };
         self.shown = false;
         self.listen_to_wheel(false);
+    }
+
+    fn film(&mut self, on: bool) {
+        if self.filmed == on {
+            return;
+        }
+        self.hide();
+        self.filmed = on;
+        unsafe { SetWindowLongPtrW(self.window, GWL_EXSTYLE, manners(on) as isize) };
     }
 
     fn tray(&mut self, items: Vec<Item>, icon: Vec<u32>, side: usize) {
@@ -749,6 +876,41 @@ mod tests {
     #[test]
     fn colours_swap_red_and_blue_and_keep_alpha() {
         assert_eq!(bgra(0x80_11_22_33), 0x80_33_22_11);
+    }
+
+    #[test]
+    fn a_filmed_window_is_an_app_window_because_windows_refuses_to_capture_others() {
+        assert_eq!(manners(true) & (WS_EX_APPWINDOW | WS_EX_TOOLWINDOW), WS_EX_APPWINDOW);
+        assert_eq!(manners(false) & (WS_EX_APPWINDOW | WS_EX_TOOLWINDOW), WS_EX_TOOLWINDOW);
+        let quiet = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE;
+        assert!([true, false].iter().all(|on| manners(*on) & quiet == quiet));
+    }
+
+    #[test]
+    fn a_big_page_holds_the_picture_once_and_only_what_changed_is_sent() {
+        let (size, picture) = ((9, 7), [0xFF_00_00_01; 6]);
+        let mut pixels = [0; 63];
+        let mut old = None;
+        for (left, top) in [(3, 3), (4, 3), (4, 3), (-1, -1), (7, 6), (20, 20), (2, 2)] {
+            let before = pixels;
+            let spot = Area::at(left, top, 3, 2);
+            let (new, dirty) = Page { pixels: &mut pixels, size }.redraw(old, spot, &picture);
+            for (i, (now, before)) in pixels.iter().zip(before).enumerate() {
+                let (x, y) = (i as i32 % size.0, i as i32 / size.0);
+                let inside = |a: Area| x >= a.left && x < a.right && y >= a.top && y < a.bottom;
+                assert_eq!(*now != 0, inside(spot), "{x},{y} with the pet at {left},{top}");
+                assert!(*now == before || inside(dirty), "{x},{y} changed outside {dirty:?}");
+            }
+            old = Some(new);
+        }
+    }
+
+    #[test]
+    fn a_page_that_fits_the_picture_is_simply_filled() {
+        let mut pixels = [9; 4];
+        let spot = Area::at(0, 0, 2, 2);
+        let (new, dirty) = Page { pixels: &mut pixels, size: (2, 2) }.redraw(None, spot, &[1, 2, 3, 4]);
+        assert_eq!((new, dirty, pixels), (spot, spot, [1, 2, 3, 4].map(bgra)));
     }
 
     #[test]

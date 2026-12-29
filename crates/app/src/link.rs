@@ -2,6 +2,7 @@ use crate::menu::Order;
 use crate::news::{Looked, Update};
 use crate::platform;
 use crate::settings::{Settings, folder};
+use crate::stage::FILMS;
 use pitterpat_core::link::{
     Address, CHANGEABLE, HIDE, IDLE_MINUTES, MARK, NOW, PROTOCOL, Version, pairs, query, slug,
 };
@@ -72,7 +73,7 @@ impl Status {
 }
 
 fn allowed(text: &str) -> impl Iterator<Item = (&str, &str)> {
-    pairs(text).filter(|(key, _)| CHANGEABLE.contains(key))
+    pairs(text).filter(|(key, _)| CHANGEABLE.contains(key) && (FILMS || *key != "obs"))
 }
 
 struct Room {
@@ -462,6 +463,16 @@ mod tests {
         assert_eq!(heard, [Wish::Change("speed=900&max_fps=-4&look=../../secrets".into())]);
         ask(&link, "POST", "set", &from_ours(), "offered = 9.9.9");
         assert_eq!(link.wishes().count(), 0);
+    }
+
+    #[test]
+    fn obs_mode_reaches_the_page_only_where_it_works() {
+        let link = link();
+        let state = ask(&link, "GET", "state", &from_ours(), "");
+        assert_eq!(state.contains("obs = false\n"), FILMS, "{state}");
+        ask(&link, "POST", "set", &from_ours(), "obs = true");
+        let wanted = FILMS.then(|| Wish::Change("obs=true".into()));
+        assert_eq!(link.wishes().collect::<Vec<_>>(), Vec::from_iter(wanted));
     }
 
     #[test]

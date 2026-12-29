@@ -15,6 +15,7 @@ pub struct Settings {
     pub sound: bool,
     pub paused: bool,
     pub updates: bool,
+    pub obs: bool,
     pub asked_to_start: bool,
     pub offered: Version,
 }
@@ -30,6 +31,7 @@ impl Default for Settings {
             sound: false,
             paused: false,
             updates: true,
+            obs: false,
             asked_to_start: false,
             offered: Version::default(),
         }
@@ -91,6 +93,7 @@ impl Settings {
                 "sound" => s.sound = switch,
                 "paused" => s.paused = switch,
                 "updates" => s.updates = switch,
+                "obs" => s.obs = switch,
                 "asked_to_start" => s.asked_to_start = switch,
                 "offered" => s.offered = Version::parse(value).unwrap_or_default(),
                 _ => {}
@@ -110,6 +113,7 @@ impl Settings {
              sound = {}\n\
              paused = {}\n\
              updates = {}\n\
+             obs = {}\n\
              asked_to_start = {}\n\
              offered = {}\n",
             self.look.code(),
@@ -120,6 +124,7 @@ impl Settings {
             self.sound,
             self.paused,
             self.updates,
+            self.obs,
             self.asked_to_start,
             self.offered
         )
@@ -142,6 +147,7 @@ mod tests {
             sound: true,
             paused: true,
             updates: false,
+            obs: true,
             asked_to_start: true,
             offered: Version([1, 20, 3]),
         };

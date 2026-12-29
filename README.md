@@ -77,6 +77,17 @@ When a window goes full screen the animal gets out of the way: foxes dig a burro
 
 Everything is kept in `settings.conf`, which is reloaded as soon as you save it: `~/.config/pitterpat` on Linux, `~/Library/Application Support/pitterpat` on Mac, `%APPDATA%\pitterpat` on Windows.
 
+## Film it with OBS
+
+On Windows, OBS can record or stream the animal as a source of its own, with a transparent background:
+
+1. Tick **OBS mode** in the tray menu or on the settings page, or run `pitterpat obs on`.
+2. In OBS, add a **Window Capture** and choose `pitterpat.exe`.
+3. Set its **Capture Method** to **Windows 10 (1903 and up)**. The automatic choice shows only black.
+4. Put the source above your game.
+
+In this mode the animal keeps going while something is full screen. It stays behind it, so you don't see it but your viewers do. It also has a button in the taskbar, because Windows lets OBS film only windows that have one.
+
 ## Where it works
 
 | | Pet | Cursor styles |
@@ -88,7 +99,7 @@ Everything is kept in `settings.conf`, which is reloaded as soon as you save it:
 | KDE, Hyprland, Sway | yes | yes |
 | Xfce, Cinnamon, MATE | yes | yes |
 
-Hiding from full-screen windows works on all of them.
+Hiding from full-screen windows works on all of them. OBS mode is only for Windows.
 
 Wayland hides the cursor from other programs. On GNOME, Pitterpat adds a small shell extension that tells it where the cursor is; on KDE it loads a KWin script. On other desktops it uses a transparent layer that passes clicks through.
 

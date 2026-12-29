@@ -52,6 +52,7 @@ pub fn run(stage: &mut dyn Stage) -> Result<Ending, Failure> {
     let mut pet = hatch(&settings, seed);
     let mut news = News::new();
     let mut canvas = Canvas::default();
+    stage.film(settings.obs);
     let mut desk = stage.desk();
     let mut at = start(&desk, stage.pointer());
     let mut link = Link::resume(status(&settings, &news));
@@ -87,6 +88,7 @@ pub fn run(stage: &mut dyn Stage) -> Result<Ending, Failure> {
                 Order::Follow(speed) => fresh.speed = speed,
                 Order::Sound(on) => fresh.sound = on,
                 Order::Pause(on) => fresh.paused = on,
+                Order::Film(on) => fresh.obs = on,
                 Order::StartWithComputer(on) => {
                     if let Err(e) = autostart::set(on) {
                         eprintln!("pitterpat: could not change start with computer: {e}");
@@ -179,6 +181,11 @@ pub fn run(stage: &mut dyn Stage) -> Result<Ending, Failure> {
             adopt(&mut pet, &settings, &fresh, seed);
             if settings.cursor != fresh.cursor {
                 point(fresh.cursor);
+            }
+            if settings.obs != fresh.obs {
+                stage.film(fresh.obs);
+                desk = stage.desk();
+                shown = None;
             }
             settings = fresh;
             changed = true;

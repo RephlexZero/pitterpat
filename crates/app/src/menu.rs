@@ -1,5 +1,6 @@
 use crate::news::Update;
 use crate::settings::Settings;
+use crate::stage::FILMS;
 use crate::{autostart, pointer};
 use pitterpat_core::animals::Species;
 use pitterpat_core::cursor::{Colour, Cursor, Shape};
@@ -17,6 +18,7 @@ pub enum Order {
     Follow(f32),
     Sound(bool),
     Pause(bool),
+    Film(bool),
     StartWithComputer(bool),
     Perform(Mood),
     CheckForUpdates(bool),
@@ -94,6 +96,9 @@ pub fn build(s: &Settings, update: Update) -> Vec<Item> {
         Item::Line,
         Item::Act("Quit".into(), Order::Quit),
     ];
+    if FILMS {
+        menu.insert(menu.len() - 3, Item::Tick("OBS mode".into(), s.obs, Order::Film(!s.obs)));
+    }
     if pointer::SUPPORTED {
         menu.insert(8, Item::Group("Cursor".into(), cursors(s.cursor)));
     }
@@ -199,5 +204,21 @@ mod tests {
     #[test]
     fn titles_read_well() {
         assert_eq!(title("party-hat"), "Party hat");
+    }
+
+    #[test]
+    fn obs_mode_is_offered_only_where_it_works() {
+        for obs in [false, true] {
+            let menu = build(&Settings { obs, ..Settings::default() }, Update::None);
+            let ticks: Vec<_> = menu
+                .into_iter()
+                .filter_map(|item| match item {
+                    Item::Tick(name, on, Order::Film(next)) => Some((name, on, next)),
+                    _ => None,
+                })
+                .collect();
+            let wanted = FILMS.then(|| ("OBS mode".to_string(), obs, !obs));
+            assert_eq!(ticks, Vec::from_iter(wanted));
+        }
     }
 }
