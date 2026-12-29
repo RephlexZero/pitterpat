@@ -59,6 +59,8 @@ jobs:
               EnumWindows((w, m) => { if (IsWindowVisible(w)) { var t = new System.Text.StringBuilder(200); var c = new System.Text.StringBuilder(200); RECT q; GetWindowText(w, t, 200); GetClassName(w, c, 200); GetWindowRect(w, out q); all += "window " + c + " [" + t + "] " + q.l + "," + q.t + " to " + q.r + "," + q.b + "\n"; } return true; }, IntPtr.Zero);
               return all;
             }
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string kind, string title);
+            public static bool HideNotice() { return ShowWindow(FindWindow("#32770", "System Properties"), 0); }
             public static bool ShowCursorWithoutMouse() { var k = new KEYS(); k.size = Marshal.SizeOf(k); k.flags = 3; k.speed = 40; k.time = 3000; return Keys(37, k.size, ref k, 0); }
             public static string Take(string file, int x, int y, int w, int h) {
               using (var b = new Bitmap(w, h)) using (var g = Graphics.FromImage(b)) {
@@ -116,10 +118,12 @@ jobs:
           Start-Process $pet 'wear bunny.dutch.scarf.176' -Wait
           Start-Process $pet
           Start-Sleep 5
+          "hid the notice: $([Screen2]::HideNotice())"
           [Screen2]::Windows()
           Series 'bunny' 'bunny.oat.scarf' 'off' '#BFE3F0' '#F7E3EC'
           Series 'otter' 'seaotter.cocoa.bow' 'chevron.coral' '#CFE9F2' '#E9F6F1'
           Series 'penguin' 'penguin.adelie.beanie' 'dot.sky' '#DCE6F7' '#F6F1FB'
+          "hid the notice: $([Screen2]::HideNotice())"
           [Screen2]::Windows()
           Series 'cat' 'cat.ginger.none' 'off' '#CDE8D8' '#FBF1D3'
           Start-Sleep 25
