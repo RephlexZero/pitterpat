@@ -100,6 +100,9 @@ fn command(words: &[&str]) -> Result<(), Failure> {
         ["obs", "on" | "off"] if !stage::FILMS => Err("OBS mode only works on Windows".into()),
         ["obs", "on"] => edit(&|s| s.obs = true),
         ["obs", "off"] => edit(&|s| s.obs = false),
+        ["updates", "on" | "off"] if news::from_store() => {
+            Err("the Microsoft Store keeps this copy up to date".into())
+        }
         ["updates", "on"] => edit(&|s| s.updates = true),
         ["updates", "off"] => edit(&|s| s.updates = false),
         ["autostart", "on"] => Ok(autostart::set(true)?),

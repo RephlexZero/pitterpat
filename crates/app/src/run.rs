@@ -352,6 +352,7 @@ fn status(s: &Settings, news: &News) -> Status {
         settings: s.clone(),
         starts: autostart::enabled(),
         installed: news::installed_here(),
+        store: news::from_store(),
         cursors: pointer::SUPPORTED,
         update: news.update,
         looked: news.looked,

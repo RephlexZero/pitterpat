@@ -62,6 +62,20 @@ Running the app with a cursor style changes your real cursor. `pitterpat cursor 
 - `log.md`: what git can't record, such as choices, dead ends and results from real machines. Most commits need no entry. Add new ones at the bottom.
 - `wiki/`: one idea per page, each with a row in `index.md`.
 
+## The Microsoft Store
+
+`release.yml` also packs the Windows program as `Pitterpat.msix` from `assets/store`, installs it and tries it, also for a pull request that changes either. The package's first number is one higher than ours, because the Store refuses a 0. The `store` job sends it for review after a release, and only runs once the repository has the values below. Set the variable last, and only after the first version is live, because it switches the job on:
+
+| Kind | Name | Where it is in Partner Center |
+|---|---|---|
+| Variable | `STORE_PRODUCT_ID` | Product identity, Store ID: 9PDSW1P0888D |
+| Secret | `SELLER_ID` | Account settings |
+| Secret | `AZURE_AD_TENANT_ID` | Microsoft Entra |
+| Secret | `AZURE_AD_APPLICATION_CLIENT_ID` | Microsoft Entra |
+| Secret | `AZURE_AD_APPLICATION_SECRET` | Microsoft Entra |
+
+The first version goes in by hand. `listing.md` in the same folder has the text for it.
+
 ## Release
 
 Pushing to `main` tests everything and publishes the site. Pushing a tag such as `v0.2.0` builds the downloads; the version in `Cargo.toml` has to match it. Run the `release` workflow by hand first to build and test on every system without publishing. If the app starts to write, read or fetch something new, `SECURITY.md` has to say so.
