@@ -1,0 +1,66 @@
+name: mac
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  try:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Watch another app go full screen
+        run: |
+          sw_vers
+          cat > film.swift <<'S'
+          import AppKit
+          let app = NSApplication.shared
+          app.setActivationPolicy(.regular)
+          let w = NSWindow(contentRect: NSRect(x: 100, y: 100, width: 600, height: 400), styleMask: [.titled, .resizable, .closable], backing: .buffered, defer: false)
+          w.collectionBehavior = [.fullScreenPrimary]
+          w.makeKeyAndOrderFront(nil)
+          app.activate(ignoringOtherApps: true)
+          DispatchQueue.main.asyncAfter(deadline: .now() + 5) { w.toggleFullScreen(nil) }
+          DispatchQueue.main.asyncAfter(deadline: .now() + 15) { w.toggleFullScreen(nil) }
+          DispatchQueue.main.asyncAfter(deadline: .now() + 22) { exit(0) }
+          app.run()
+          S
+          cat > watch.swift <<'S'
+          import AppKit
+          let app = NSApplication.shared
+          app.setActivationPolicy(.accessory)
+          app.finishLaunching()
+          let start = Date()
+          while Date().timeIntervalSince(start) < 22 {
+            let until = Date().addingTimeInterval(1)
+            while let e = app.nextEvent(matching: .any, until: until, inMode: .default, dequeue: true) { app.sendEvent(e) }
+            let o = app.currentSystemPresentationOptions
+            let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], 0) as! [[String: Any]]
+            let bar = list.contains { $0["kCGWindowLayer"] as? Int == 24 && $0["kCGWindowOwnerName"] as? String == "Window Server" }
+            print(Int(Date().timeIntervalSince(start)), "options", o.rawValue, "fullscreen", o.contains(.fullScreen), "bar", bar, "main", NSScreen.main == NSScreen.screens.first, "front", NSWorkspace.shared.frontmostApplication?.localizedName ?? "none")
+          }
+          S
+          swiftc film.swift -o film && swiftc watch.swift -o watch
+          ./film & ./watch
+      - run: rustup toolchain install && rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: cargo test --locked -p pitterpat
+      - run: for t in aarch64-apple-darwin x86_64-apple-darwin; do cargo build --release --locked -p pitterpat --target $t; done
+      - run: |
+          app=Pitterpat.app/Contents
+          mkdir -p $app/MacOS $app/Resources
+          lipo -create target/*-apple-darwin/release/pitterpat -output $app/MacOS/pitterpat
+          sed "s|VERSION|0.7.0|" assets/mac/Info.plist > $app/Info.plist
+          cp assets/mac/pitterpat.icns LICENSE $app/Resources/
+          codesign --force --sign - Pitterpat.app
+          ditto -c -k --keepParent Pitterpat.app Pitterpat.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac
+          path: Pitterpat.zip
