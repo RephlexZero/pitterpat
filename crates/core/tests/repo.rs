@@ -297,12 +297,28 @@ fn every_file_of_a_release_is_attested_before_it_is_published() {
 }
 
 #[test]
+fn the_store_package_is_only_sent_to_the_store_and_only_when_switched_on() {
+    let release = read(".github/workflows/release.yml");
+    let (before, store) = release.split_once("\n  store:\n").expect("the Store has its own job");
+    assert!(store.starts_with("    if: github.ref_type == 'tag' && vars.STORE_PRODUCT_ID != ''\n"));
+    let (_, publish) = before.split_once("\n  publish:\n").expect("releases have their own job");
+    assert!(
+        publish.contains("pattern: \"{linux,macos,windows}-*\""),
+        "it is unsigned, so nobody could use it"
+    );
+}
+
+#[test]
 fn every_download_carries_the_licence() {
     assert!(read("LICENSE").contains("GNU GENERAL PUBLIC LICENSE"));
     assert!(read("Cargo.toml").contains("license = \"GPL-3.0-only\""));
     let release = read(".github/workflows/release.yml");
-    let packs =
-        ["tar -czf out/pitterpat-${{ matrix.name }}.tar.gz -C", "7z a ", "cp assets/mac/pitterpat.icns"];
+    let packs = [
+        "tar -czf out/pitterpat-${{ matrix.name }}.tar.gz -C",
+        "7z a ",
+        "cp assets/mac/pitterpat.icns",
+        "assets/store/*.png",
+    ];
     for pack in packs {
         let line = release.lines().find(|l| l.contains(pack)).unwrap_or_else(|| panic!("no line has {pack}"));
         assert!(line.contains("LICENSE"), "add LICENSE to: {}", line.trim());

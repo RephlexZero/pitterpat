@@ -1,7 +1,7 @@
 use crate::news::Update;
 use crate::settings::Settings;
 use crate::stage::FILMS;
-use crate::{autostart, pointer};
+use crate::{autostart, news, pointer};
 use pitterpat_core::animals::Species;
 use pitterpat_core::cursor::{Colour, Cursor, Shape};
 use pitterpat_core::link::{PACES, Version};
@@ -43,6 +43,18 @@ pub enum Item {
 }
 
 pub fn build(s: &Settings, update: Update) -> Vec<Item> {
+    let mut menu = everything(s, update);
+    if news::from_store() {
+        leave_updates_to_the_store(&mut menu);
+    }
+    menu
+}
+
+fn leave_updates_to_the_store(menu: &mut Vec<Item>) {
+    menu.retain(|item| !matches!(item, Item::Tick(_, _, Order::CheckForUpdates(_))));
+}
+
+fn everything(s: &Settings, update: Update) -> Vec<Item> {
     let look = s.look;
     let coats = look.species.blueprint().coats;
     let animals = Species::ALL
@@ -199,6 +211,15 @@ mod tests {
             let filled = icon(look, 32).iter().filter(|p| **p >> 24 > 128).count();
             assert!(filled > 250, "{} {filled}", species.id());
         }
+    }
+
+    #[test]
+    fn a_copy_from_the_store_does_not_offer_to_look_for_updates() {
+        let mut menu = everything(&Settings::default(), Update::None);
+        let before = menu.len();
+        leave_updates_to_the_store(&mut menu);
+        assert_eq!(menu.len(), before - 1);
+        assert!(!format!("{menu:?}").contains("updates"));
     }
 
     #[test]

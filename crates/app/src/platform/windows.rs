@@ -13,6 +13,8 @@ use std::os::windows::ffi::OsStringExt;
 use std::path::PathBuf;
 use std::ptr::{dangling, null, null_mut};
 use std::time::{Duration, Instant};
+use windows::ApplicationModel::{StartupTask, StartupTaskState};
+use windows::core::HSTRING;
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows_sys::Win32::Graphics::Gdi::*;
@@ -20,6 +22,7 @@ use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NO
 use windows_sys::Win32::Security::Cryptography::{
     BCRYPT_SHA256_ALG_HANDLE, BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom, BCryptHash,
 };
+use windows_sys::Win32::Storage::Packaging::Appx::GetCurrentPackageFullName;
 use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Registry::*;
@@ -38,6 +41,8 @@ use windows_sys::core::BOOL;
 const TRAY: u32 = WM_APP + 1;
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const APP: &str = "Pitterpat";
+const STARTUP_TASK: &str = "Pitterpat";
+const STARTUP_PAGE: &str = "ms-settings:startupapps";
 const ALL_BUT_RAW_INPUT: u32 = QS_ALLINPUT & !QS_RAWINPUT;
 
 #[derive(Default)]
@@ -175,7 +180,38 @@ pub fn sha256(bytes: &[u8]) -> io::Result<[u8; 32]> {
     if code == 0 { Ok(sum) } else { Err(io::Error::from_raw_os_error(code)) }
 }
 
+pub fn from_store() -> bool {
+    let mut letters = 0;
+    unsafe { GetCurrentPackageFullName(&mut letters, null_mut()) == ERROR_INSUFFICIENT_BUFFER }
+}
+
+fn startup_task() -> windows::core::Result<StartupTask> {
+    StartupTask::GetAsync(&HSTRING::from(STARTUP_TASK))?.join()
+}
+
+fn runs_at_startup(state: StartupTaskState) -> bool {
+    matches!(state, StartupTaskState::Enabled | StartupTaskState::EnabledByPolicy)
+}
+
+fn set_startup_task(on: bool) -> io::Result<()> {
+    let task = startup_task()?;
+    if !on {
+        return Ok(task.Disable()?);
+    }
+    let state = task.RequestEnableAsync()?.join()?;
+    if runs_at_startup(state) {
+        return Ok(());
+    }
+    if state == StartupTaskState::DisabledByUser {
+        browse(STARTUP_PAGE)?;
+    }
+    Err(io::Error::other("it is turned off in the startup settings of Windows"))
+}
+
 pub fn autostart_enabled() -> bool {
+    if from_store() {
+        return startup_task().and_then(|task| task.State()).is_ok_and(runs_at_startup);
+    }
     unsafe {
         RegGetValueW(
             HKEY_CURRENT_USER,
@@ -190,6 +226,9 @@ pub fn autostart_enabled() -> bool {
 }
 
 pub fn set_autostart(on: bool) -> io::Result<()> {
+    if from_store() {
+        return set_startup_task(on);
+    }
     let (key, name) = (wide(RUN_KEY), wide(APP));
     let code = if on {
         let line = wide(&format!("\"{}\"", std::env::current_exe()?.display()));
@@ -840,6 +879,17 @@ mod tests {
         record.data.mouse.Anonymous.Anonymous.usButtonFlags = flags as u16;
         record.data.mouse.Anonymous.Anonymous.usButtonData = data as u16;
         record
+    }
+
+    #[test]
+    fn the_store_package_declares_the_startup_task_that_the_program_asks_for() {
+        let manifest = include_str!("../../../../assets/store/AppxManifest.xml");
+        assert!(manifest.contains(&format!("TaskId=\"{STARTUP_TASK}\"")));
+    }
+
+    #[test]
+    fn a_program_outside_a_package_is_not_from_the_store() {
+        assert!(!from_store());
     }
 
     #[test]
