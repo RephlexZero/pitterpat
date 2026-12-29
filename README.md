@@ -10,7 +10,9 @@ A small animal that trots after your cursor. It naps when you stop, plays when y
 
 ## Install
 
-Windows, in PowerShell:
+On Windows, **[get it from the Microsoft Store](https://apps.microsoft.com/detail/9PDSW1P0888D)**. Microsoft signs that copy and the Store keeps it up to date.
+
+Or in PowerShell:
 
 ```powershell
 irm https://rephlexzero.github.io/pitterpat/install.ps1 | iex
@@ -22,11 +24,11 @@ Mac and Linux, in a terminal:
 curl -fsSL https://rephlexzero.github.io/pitterpat/install.sh | sh
 ```
 
-Both need no administrator rights, check the download against its checksum, and put one small program in your own folder. You can also take a file from the [latest release](https://github.com/RephlexZero/pitterpat/releases/latest).
+Both commands need no administrator rights, check the download against its checksum, and put one small program in your own folder. You can also take a file from the [latest release](https://github.com/RephlexZero/pitterpat/releases/latest).
 
-Pitterpat looks for a new version when it starts and once an hour. When there is one it asks, and one click installs it. "Check for updates" in the tray menu turns that off.
+Pitterpat looks for a new version when it starts and once an hour. When there is one it asks, and one click installs it. "Check for updates" in the tray menu turns that off. The copy from the Microsoft Store leaves all of this to the Store.
 
-To remove it:
+To remove a copy from the Microsoft Store, uninstall it like any other app. To remove one that a command installed:
 
 ```sh
 curl -fsSL https://rephlexzero.github.io/pitterpat/install.sh | sh -s uninstall
@@ -46,7 +48,7 @@ gh attestation verify pitterpat-windows-x64.zip --repo RephlexZero/pitterpat
 
 It passes only if the file is exactly what GitHub built from this repository.
 
-The programs are not code-signed, because the certificates cost money every year. Windows SmartScreen and macOS Gatekeeper may therefore warn about a file you downloaded with a browser. That warning means they don't know who made it, not that they found something.
+The copy in the Microsoft Store is signed by Microsoft. The programs you download from here are not code-signed, because the certificates cost money every year. Windows SmartScreen and macOS Gatekeeper may therefore warn about a file you downloaded with a browser. That warning means they don't know who made it, not that they found something.
 
 If Microsoft Defender calls it a trojan, that may be a mistake: new programs without a signature are sometimes taken for one. Don't assume it, though. Leave Defender on, compare your file with `SHA256SUMS` on the release page, and [tell us](https://github.com/RephlexZero/pitterpat/issues) the exact name it gave. You can also ask [Microsoft to look at the file](https://www.microsoft.com/en-us/wdsi/filesubmission).
 

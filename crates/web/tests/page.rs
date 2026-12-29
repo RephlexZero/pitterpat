@@ -44,6 +44,17 @@ setInterval(() => {
   document.body.dataset.swimmer = `${chosen} ${race} ${asked}`;
 }, 300);
 ";
+const SYSTEMS: &str = "
+setTimeout(() => {
+  const order = ['windows', 'mac', 'linux'].map(system => {
+    document.querySelector(`[data-os=${system}]`).click();
+    const store = document.querySelector('#store a').getBoundingClientRect();
+    const command = document.getElementById('command').getBoundingClientRect();
+    return store.height > 0 && store.bottom <= command.top;
+  });
+  document.body.dataset.store = order.join(' ');
+}, 1500);
+";
 const CHOOSING_TAKES: u64 = 5;
 const RETURNED: &str = "data-returned=\"true\"";
 const PATIENCE: [u64; 3] = [2, 8, 25];
@@ -212,6 +223,21 @@ fn an_animal_that_swims_has_no_race() {
         }
     }
     panic!("the race stays, or asks for training that does not exist: {}", tag_with(&page, "data-swimmer="));
+}
+
+#[test]
+fn only_windows_is_sent_to_the_store_and_before_the_command() {
+    let (Ok(site), Ok(browser)) = (built_site(), browser()) else {
+        return println!("skipped, see the other test");
+    };
+    let mut page = String::new();
+    for seconds in PATIENCE {
+        page = open(&site, &browser, &SCREENS[1], seconds, "", SYSTEMS).page;
+        if page.contains("data-store=\"true false false\"") {
+            return;
+        }
+    }
+    panic!("the Store is not first for Windows alone: {}", tag_with(&page, "data-store="));
 }
 
 #[test]

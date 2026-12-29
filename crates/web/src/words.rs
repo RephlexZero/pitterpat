@@ -28,7 +28,7 @@ pub struct System {
 pub const SYSTEMS: [System; 3] = [
     System {
         id: "windows",
-        how: "Open PowerShell, paste this and press Enter. Works on Windows 10 and 11, and needs no administrator rights.",
+        how: "Or open PowerShell, paste this and press Enter. Works on Windows 10 and 11, and needs no administrator rights.",
         command: "irm https://rephlexzero.github.io/pitterpat/install.ps1 | iex",
         file: "pitterpat-windows-x64.zip",
     },

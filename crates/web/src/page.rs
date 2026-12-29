@@ -643,6 +643,7 @@ fn offer_systems() {
         let system = SYSTEMS.iter().find(|s| s.id == id).unwrap_or(&SYSTEMS[2]);
         find::<Element>("how").set_text_content(Some(system.how));
         find::<Element>("command").set_text_content(Some(system.command));
+        let _ = find::<Element>("store").toggle_attribute_with_force("hidden", system.id != "windows");
         let link =
             format!("https://github.com/RephlexZero/pitterpat/releases/latest/download/{}", system.file);
         let file: Element = find("file");
