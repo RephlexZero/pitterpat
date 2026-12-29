@@ -37,13 +37,23 @@ jobs:
             [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
             [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool SystemParametersInfo(int a, int b, string c, int d);
             [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
-            public static void Take(string file) {
-              int w = GetSystemMetrics(0), h = GetSystemMetrics(1);
+            [StructLayout(LayoutKind.Sequential)] struct KEYS { public int size; public int flags; public int speed; public int time; public int control; public int a; public int b; }
+            [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")] static extern bool Keys(int a, int b, ref KEYS k, int d);
+            [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr w, int x, int y, int wide, int high, bool paint);
+            [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr w, int how);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr w);
+            [DllImport("user32.dll")] static extern void mouse_event(int flags, int x, int y, int data, IntPtr more);
+            public static void Click() { mouse_event(2, 0, 0, 0, IntPtr.Zero); mouse_event(4, 0, 0, 0, IntPtr.Zero); }
+            public static bool ShowCursorWithoutMouse() { var k = new KEYS(); k.size = Marshal.SizeOf(k); k.flags = 3; k.speed = 40; k.time = 3000; return Keys(37, k.size, ref k, 0); }
+            public static string Take(string file, int x, int y, int w, int h) {
               using (var b = new Bitmap(w, h)) using (var g = Graphics.FromImage(b)) {
-                g.CopyFromScreen(0, 0, 0, 0, b.Size, CopyPixelOperation.SourceCopy);
-                var i = new INFO(); i.size = Marshal.SizeOf(i);
-                if (GetCursorInfo(ref i)) { var dc = g.GetHdc(); DrawIconEx(dc, i.x, i.y, i.cursor, 0, 0, 0, IntPtr.Zero, 3); g.ReleaseHdc(dc); }
+                g.CopyFromScreen(x, y, 0, 0, b.Size, CopyPixelOperation.SourceCopy);
+                int l = w, t = h, r = 0, d = 0;
+                for (int v = 0; v < h; v += 2) for (int u = 0; u < w; u += 2) if (b.GetPixel(u, v).GetBrightness() < 0.4) { l = Math.Min(l, u); t = Math.Min(t, v); r = Math.Max(r, u); d = Math.Max(d, v); }
+                var i = new INFO(); i.size = Marshal.SizeOf(i); GetCursorInfo(ref i);
+                if (i.cursor != IntPtr.Zero) { var dc = g.GetHdc(); DrawIconEx(dc, i.x - x, i.y - y, i.cursor, 0, 0, 0, IntPtr.Zero, 3); g.ReleaseHdc(dc); }
                 b.Save(file, System.Drawing.Imaging.ImageFormat.Png);
+                return System.IO.Path.GetFileName(file) + " dark parts " + l + "," + t + " to " + r + "," + d + "; cursor " + i.flags + " " + i.cursor + " at " + (i.x - x) + "," + (i.y - y);
               }
             }
           }
@@ -73,37 +83,44 @@ jobs:
           (New-Object -ComObject Shell.Application).MinimizeAll()
           New-Item -ItemType Directory "$env:APPDATA\pitterpat" -Force | Out-Null
           Set-Content "$env:APPDATA\pitterpat\settings.conf" "look = bunny`nasked_to_start = true`nupdates = false"
+          "cursor shown: $([Screen2]::ShowCursorWithoutMouse())"
           $pet = "$PWD\app\pitterpat.exe"
+          function Shoot($name, $x) { [Screen2]::Take("$PWD\out\$name.png", $x, 150, 1366, 768) }
+          function Series($name, $look, $cursor, $top, $bottom) {
+            Paint $top $bottom
+            Start-Process $pet "wear $look.176" -Wait
+            Start-Process $pet "cursor $cursor" -Wait
+            [Screen2]::SetCursorPos(560, 620) | Out-Null
+            Start-Sleep 5
+            Glide 560 620 1060 500 30
+            foreach ($i in 1..4) { Shoot "$name-run-$i" 277; Start-Sleep -Milliseconds 120 }
+            Start-Sleep 3
+            foreach ($i in 1..3) { Shoot "$name-sit-$i" 277; Start-Sleep -Milliseconds 900 }
+          }
           Start-Process $pet 'wear bunny.dutch.scarf.176' -Wait
-          Paint '#BFE3F0' '#F7E3EC'
-          [Screen2]::SetCursorPos(700, 600) | Out-Null
           Start-Process $pet
-          Start-Sleep 8
-          [Screen2]::Take("$PWD\out\bunny-sit.png")
-          Glide 700 600 1300 560 60
-          [Screen2]::Take("$PWD\out\bunny-run-1.png")
-          Start-Sleep -Milliseconds 250
-          [Screen2]::Take("$PWD\out\bunny-run-2.png")
-          Start-Sleep 6
-          [Screen2]::Take("$PWD\out\bunny-there.png")
-          Paint '#CDE8D8' '#FBF1D3'
-          Start-Process $pet 'wear cat.ginger.none.176' -Wait
-          Start-Sleep 4
-          Glide 1300 560 800 520 40
-          Start-Sleep -Milliseconds 300
-          [Screen2]::Take("$PWD\out\cat-run.png")
           Start-Sleep 5
-          [Screen2]::Take("$PWD\out\cat-sit.png")
+          Series 'bunny' 'bunny.oat.scarf' 'off' '#BFE3F0' '#F7E3EC'
+          Series 'otter' 'seaotter.cocoa.bow' 'chevron.coral' '#CFE9F2' '#E9F6F1'
+          Series 'penguin' 'penguin.adelie.beanie' 'dot.sky' '#DCE6F7' '#F6F1FB'
+          Series 'cat' 'cat.ginger.none' 'off' '#CDE8D8' '#FBF1D3'
           Start-Sleep 25
-          [Screen2]::Take("$PWD\out\cat-nap.png")
-          Start-Process $pet 'wear fox.arctic.scarf.176' -Wait
+          foreach ($i in 1..2) { Shoot "cat-nap-$i" 277; Start-Sleep 1 }
+          Paint '#CDE8D8' '#FBF1D3'
+          Start-Process $pet 'wear bunny.oat.scarf.176' -Wait
           Start-Process $pet 'settings' -Wait
           Start-Sleep 15
-          [Windows.Forms.SendKeys]::SendWait('{F5}')
-          Start-Sleep 8
-          Glide 800 520 1500 700 40
-          Start-Sleep 6
-          [Screen2]::Take("$PWD\out\settings.png")
+          $edge = Get-Process msedge | Where-Object MainWindowHandle -NE 0 | Select-Object -First 1
+          [Screen2]::ShowWindow($edge.MainWindowHandle, 1) | Out-Null
+          [Screen2]::MoveWindow($edge.MainWindowHandle, 20, 20, 1300, 940, $true) | Out-Null
+          [Screen2]::SetForegroundWindow($edge.MainWindowHandle) | Out-Null
+          Start-Sleep 3
+          Glide 560 520 1500 560 40
+          foreach ($page in 'top', 'down') {
+            Start-Sleep 5
+            [Screen2]::Take("$PWD\out\settings-$page.png", 0, 0, 1700, 970)
+            [Windows.Forms.SendKeys]::SendWait('{PGDN}')
+          }
           Get-ChildItem out | Out-Host
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
