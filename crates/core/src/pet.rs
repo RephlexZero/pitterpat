@@ -70,11 +70,12 @@ pub struct Input {
 pub struct Temper {
     pub speed: f32,
     pub nap_after: f32,
+    pub steady: bool,
 }
 
 impl Default for Temper {
     fn default() -> Self {
-        Temper { speed: 1.0, nap_after: 25.0 }
+        Temper { speed: 1.0, nap_after: 25.0, steady: false }
     }
 }
 
@@ -423,12 +424,13 @@ impl Pet {
         }
         self.pointer = pointer;
         self.since_click += dt;
-        self.feel_press(input.held, dt);
+        let (held, scroll) = if self.temper.steady { (false, 0.0) } else { (input.held, input.scroll) };
+        self.feel_press(held, dt);
         if input.clicked {
             self.clicked();
         }
-        if input.scroll.is_finite() && !matches!(self.state, State::Gone | State::Act(Mood::Held)) {
-            self.floor = (self.floor + input.scroll * NOTCH).clamp(-12.0, 12.0);
+        if scroll.is_finite() && !matches!(self.state, State::Gone | State::Act(Mood::Held)) {
+            self.floor = (self.floor + scroll * NOTCH).clamp(-12.0, 12.0);
         }
         let mut ago = self.lag + dt;
         self.lag = ago;

@@ -1,6 +1,6 @@
 # Microsoft Store listing
 
-Text to paste into Partner Center. It is a draft until the app is live.
+Text to paste into Partner Center. The first version went in for review on 2026-12-29.
 
 ## Properties
 
@@ -48,8 +48,3 @@ Pitterpat is a classic desktop program written in Rust. It draws a transparent w
 ## Notes for the reviewer
 
 Pitterpat has no main window. After it starts, an animal appears near the cursor and an icon appears in the tray, perhaps behind the arrow. Right-click that icon for the menu. "Settings…" opens a web page that talks to the program on the same computer over 127.0.0.1. The cursor changes only if the user picks a style under "Cursor", and "Normal" puts it back. It asks once whether to start with the computer.
-
-## Still needed
-
-- At least one screenshot of a real desktop, as a PNG of 1366 by 768 or larger.
-- The age rating form. There is no violence, no chat, no purchase and no sharing of data.

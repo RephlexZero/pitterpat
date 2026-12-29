@@ -12,6 +12,7 @@ pub struct Settings {
     pub speed: f32,
     pub nap_after: f32,
     pub max_fps: f32,
+    pub steady: bool,
     pub sound: bool,
     pub paused: bool,
     pub updates: bool,
@@ -28,6 +29,7 @@ impl Default for Settings {
             speed: 1.0,
             nap_after: 25.0,
             max_fps: 60.0,
+            steady: false,
             sound: false,
             paused: false,
             updates: true,
@@ -90,6 +92,7 @@ impl Settings {
                 "speed" => s.speed = number(0.3, INSTANT, s.speed),
                 "nap_after" => s.nap_after = number(3.0, 3600.0, s.nap_after),
                 "max_fps" => s.max_fps = number(10.0, 240.0, s.max_fps),
+                "steady" => s.steady = switch,
                 "sound" => s.sound = switch,
                 "paused" => s.paused = switch,
                 "updates" => s.updates = switch,
@@ -110,6 +113,7 @@ impl Settings {
              speed = {}\n\
              nap_after = {}\n\
              max_fps = {}\n\
+             steady = {}\n\
              sound = {}\n\
              paused = {}\n\
              updates = {}\n\
@@ -121,6 +125,7 @@ impl Settings {
             self.speed,
             self.nap_after,
             self.max_fps,
+            self.steady,
             self.sound,
             self.paused,
             self.updates,
@@ -144,6 +149,7 @@ mod tests {
             speed: 0.5,
             nap_after: 90.0,
             max_fps: 30.0,
+            steady: true,
             sound: true,
             paused: true,
             updates: false,
