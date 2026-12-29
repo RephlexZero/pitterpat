@@ -1,0 +1,112 @@
+name: pictures
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  take:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Film the published program on a real desktop
+        shell: pwsh
+        run: |
+          curl.exe -fsSL -o p.zip https://github.com/RephlexZero/pitterpat/releases/download/v0.7.0/pitterpat-windows-x64.zip
+          Expand-Archive p.zip app
+          New-Item -ItemType Directory out | Out-Null
+          $edge = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'
+          New-Item $edge -Force | Out-Null
+          Set-ItemProperty $edge HideFirstRunExperience 1 -Type DWord
+          foreach ($list in 'LocalNetworkAccessAllowedForUrls', 'LoopbackNetworkAllowedForUrls') {
+            New-Item "$edge\$list" -Force | Out-Null
+            Set-ItemProperty "$edge\$list" 1 'https://rephlexzero.github.io'
+          }
+          Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced' HideIcons 1 -Type DWord
+          powershell -NoProfile -Command 'Set-DisplayResolution -Width 1920 -Height 1080 -Force'
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Add-Type -ReferencedAssemblies System.Drawing.Common, System.Drawing.Primitives, System.Windows.Forms, System.Windows.Forms.Primitives, System.Runtime.InteropServices @'
+          using System; using System.Drawing; using System.Runtime.InteropServices;
+          public static class Screen2 {
+            [StructLayout(LayoutKind.Sequential)] struct INFO { public int size; public int flags; public IntPtr cursor; public int x; public int y; }
+            [DllImport("user32.dll")] static extern bool GetCursorInfo(ref INFO i);
+            [DllImport("user32.dll")] static extern bool DrawIconEx(IntPtr dc, int x, int y, IntPtr icon, int w, int h, int step, IntPtr brush, int flags);
+            [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+            [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool SystemParametersInfo(int a, int b, string c, int d);
+            [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
+            public static void Take(string file) {
+              int w = GetSystemMetrics(0), h = GetSystemMetrics(1);
+              using (var b = new Bitmap(w, h)) using (var g = Graphics.FromImage(b)) {
+                g.CopyFromScreen(0, 0, 0, 0, b.Size, CopyPixelOperation.SourceCopy | CopyPixelOperation.CaptureBlt);
+                var i = new INFO(); i.size = Marshal.SizeOf(i);
+                if (GetCursorInfo(ref i)) { var dc = g.GetHdc(); DrawIconEx(dc, i.x, i.y, i.cursor, 0, 0, 0, IntPtr.Zero, 3); g.ReleaseHdc(dc); }
+                b.Save(file, System.Drawing.Imaging.ImageFormat.Png);
+              }
+            }
+          }
+          '@
+          [Screen2]::SetProcessDPIAware() | Out-Null
+          function Paint($top, $bottom) {
+            $b = [Drawing.Bitmap]::new(1920, 1080)
+            $g = [Drawing.Graphics]::FromImage($b)
+            $area = [Drawing.Rectangle]::new(0, 0, 1920, 1080)
+            $brush = [Drawing.Drawing2D.LinearGradientBrush]::new($area, [Drawing.ColorTranslator]::FromHtml($top), [Drawing.ColorTranslator]::FromHtml($bottom), 90)
+            $g.FillRectangle($brush, $area)
+            $file = "$PWD\wall-$($top.Trim('#')).bmp"
+            $b.Save($file, [Drawing.Imaging.ImageFormat]::Bmp)
+            [Screen2]::SystemParametersInfo(20, 0, $file, 3) | Out-Null
+          }
+          function Glide($x0, $y0, $x1, $y1, $steps) {
+            foreach ($i in 0..$steps) {
+              [Screen2]::SetCursorPos($x0 + ($x1 - $x0) * $i / $steps, $y0 + ($y1 - $y0) * $i / $steps) | Out-Null
+              Start-Sleep -Milliseconds 16
+            }
+          }
+          Stop-Process -Name explorer -Force
+          Start-Sleep 5
+          if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer }
+          Start-Sleep 3
+          Get-Process | Where-Object { $_.MainWindowTitle } | Format-Table Name, MainWindowTitle | Out-Host
+          (New-Object -ComObject Shell.Application).MinimizeAll()
+          New-Item -ItemType Directory "$env:APPDATA\pitterpat" -Force | Out-Null
+          Set-Content "$env:APPDATA\pitterpat\settings.conf" "look = bunny`nasked_to_start = true`nupdates = false"
+          $pet = "$PWD\app\pitterpat.exe"
+          Start-Process $pet 'wear bunny.dutch.scarf.176' -Wait
+          Paint '#BFE3F0' '#F7E3EC'
+          [Screen2]::SetCursorPos(700, 600) | Out-Null
+          Start-Process $pet
+          Start-Sleep 8
+          [Screen2]::Take("$PWD\out\bunny-sit.png")
+          Glide 700 600 1300 560 60
+          [Screen2]::Take("$PWD\out\bunny-run-1.png")
+          Start-Sleep -Milliseconds 250
+          [Screen2]::Take("$PWD\out\bunny-run-2.png")
+          Start-Sleep 6
+          [Screen2]::Take("$PWD\out\bunny-there.png")
+          Paint '#CDE8D8' '#FBF1D3'
+          Start-Process $pet 'wear cat.ginger.none.176' -Wait
+          Start-Sleep 4
+          Glide 1300 560 800 520 40
+          Start-Sleep -Milliseconds 300
+          [Screen2]::Take("$PWD\out\cat-run.png")
+          Start-Sleep 5
+          [Screen2]::Take("$PWD\out\cat-sit.png")
+          Start-Sleep 25
+          [Screen2]::Take("$PWD\out\cat-nap.png")
+          Start-Process $pet 'wear fox.arctic.scarf.176' -Wait
+          Start-Process $pet 'settings' -Wait
+          Start-Sleep 15
+          [Windows.Forms.SendKeys]::SendWait('{F5}')
+          Start-Sleep 8
+          Glide 800 520 1500 700 40
+          Start-Sleep 6
+          [Screen2]::Take("$PWD\out\settings.png")
+          Get-ChildItem out | Out-Host
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: pictures
+          path: out
