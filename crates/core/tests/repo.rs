@@ -253,12 +253,18 @@ fn workflows_use_exact_actions_and_may_only_read_by_default() {
 }
 
 #[test]
-fn publishing_the_site_can_be_tried_again() {
+fn publishing_the_site_waits_for_its_files_and_can_be_tried_again() {
     let site = read(".github/workflows/site.yml");
-    for name in [" name", "artifact_name"] {
-        let line = format!("{name}: github-pages-${{{{ github.run_attempt }}}}\n");
-        assert_eq!(site.matches(&line).count(), 1, "a second try trips over the first one without {line}");
+    let (pack, deploy) = site.split_once("\n  deploy:\n").expect("the site has its own deploy job");
+    let numbered = "github-pages-${{ github.run_attempt }}\n";
+    for line in ["NAME: ", "name: "].map(|key| format!(" {key}{numbered}")) {
+        assert!(pack.contains(&line), "a second try trips over the first one without {line}");
     }
+    let given = "artifact_name: ${{ needs.pack.outputs.name }}\n";
+    assert!(deploy.contains(given), "deploying again alone needs the name that pack gave");
+    let sent = pack.find("upload-pages-artifact@").expect("pack sends the site");
+    let wait = pack.find("Wait until GitHub lists").expect("GitHub may not find a file it just got");
+    assert!(sent < wait);
 }
 
 #[test]
@@ -274,12 +280,14 @@ fn the_site_is_built_with_exact_tools_and_never_touches_the_install_scripts() {
     assert!(site.contains(&shrink), "site.yml and Trunk.toml should use the same wasm-opt, {shrink}");
     assert!(site.contains("TRUNK_OFFLINE: \"true\""), "trunk fetches tools without checking them");
     assert!(site.contains("sha256sum -c -"), "wasm-opt is checked before it is unpacked");
-    let (build, deploy) = site.split_once("\n  deploy:\n").expect("the site has its own deploy job");
+    let (build, pack) = site.split_once("\n  pack:\n").expect("the site has its own pack job");
+    let (pack, deploy) = pack.split_once("\n  deploy:\n").expect("the site has its own deploy job");
     let scripts = |text: &str| text.contains("install.sh") || text.contains("install.ps1");
-    assert!(!scripts(build) && !scripts(&read("crates/web/index.html")), "only deploy adds the scripts");
-    let copy = deploy.find("run: cp install.sh install.ps1 site/").expect("deploy adds the scripts");
-    assert!(deploy.find("download-artifact@").is_some_and(|at| at < copy), "the scripts go on top");
-    assert_eq!(deploy.matches("run:").count(), 1, "deploy runs nothing but that copy");
+    assert!(!scripts(build) && !scripts(&read("crates/web/index.html")), "only pack adds the scripts");
+    let copy = pack.find("run: cp install.sh install.ps1 site/").expect("pack adds the scripts");
+    assert!(pack.find("download-artifact@").is_some_and(|at| at < copy), "the scripts go on top");
+    assert!(!pack.contains("write"), "the job that runs commands can publish nothing");
+    assert_eq!(deploy.matches("run:").count(), 0, "the job that can publish runs no commands");
 }
 
 #[test]
