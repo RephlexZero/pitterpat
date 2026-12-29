@@ -14,7 +14,7 @@ A Microsoft Store version is being prepared, because Smart App Control blocks pr
 
 ## Next, in order
 
-1. Put the Store's values in the repository, as `AGENTS.md` lists them, and send in the first version by hand.
+1. Send the first Store version in by hand. Once it is live, add the values that `AGENTS.md` lists, so that releases go there by themselves.
 2. Send the program to Microsoft as a false positive, through the form on their website. It has no command line.
 3. Look at the website on a real phone, above all for the black box around the live animal.
 4. Try the settings page in Safari.

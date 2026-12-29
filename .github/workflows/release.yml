@@ -68,23 +68,14 @@ jobs:
       - if: runner.os == 'Windows'
         name: Pack it for the Microsoft Store
         shell: pwsh
-        env:
-          IDENTITY: ${{ vars.STORE_IDENTITY || 'RephlexZero.Pitterpat' }}
-          PUBLISHER_ID: ${{ vars.STORE_PUBLISHER_ID || 'CN=Pitterpat test' }}
-          PUBLISHER_NAME: ${{ vars.STORE_PUBLISHER_NAME || 'RephlexZero' }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           $kit = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64" | Where-Object { Test-Path "$_\makeappx.exe" } | Sort-Object { [version] $_.Parent.Name } | Select-Object -Last 1
           $version = ((Select-String '^version = "(.+)"' Cargo.toml).Matches[0].Groups[1].Value -split '\.') -as [int[]]
-          $env:PACKAGE_VERSION = "$($version[0] + 1).$($version[1]).$($version[2]).0"
+          $packed = "$($version[0] + 1).$($version[1]).$($version[2]).0"
           New-Item -ItemType Directory pack, store | Out-Null
           Copy-Item LICENSE, assets/store/*.png, target/${{ matrix.targets }}/release/pitterpat.exe pack
-          $manifest = Get-Content -Raw assets/store/AppxManifest.xml
-          foreach ($name in 'IDENTITY', 'PUBLISHER_ID', 'PUBLISHER_NAME', 'PACKAGE_VERSION') {
-            $value = [Security.SecurityElement]::Escape([Environment]::GetEnvironmentVariable($name))
-            $manifest = $manifest -creplace "(?<=[`">])$name(?=[`"<])", $value.Replace('$', '$$')
-          }
-          Set-Content pack/AppxManifest.xml $manifest
+          (Get-Content -Raw assets/store/AppxManifest.xml).Replace('PACKAGE_VERSION', $packed) | Set-Content pack/AppxManifest.xml
           & $kit\makepri.exe createconfig /cf priconfig.xml /dq en-US /o
           (Get-Content -Raw priconfig.xml) -replace '(?s)<packaging>.*?</packaging>' | Set-Content priconfig.xml
           & $kit\makepri.exe new /pr pack /cf priconfig.xml /of pack/resources.pri /o
@@ -94,11 +85,10 @@ jobs:
       - if: runner.os == 'Windows'
         name: Install the Store package and try it
         shell: pwsh
-        env:
-          PUBLISHER_ID: ${{ vars.STORE_PUBLISHER_ID || 'CN=Pitterpat test' }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          $maker = New-SelfSignedCertificate -Type CodeSigningCert -Subject $env:PUBLISHER_ID -CertStoreLocation Cert:\CurrentUser\My
+          $identity = ([xml] (Get-Content -Raw pack/AppxManifest.xml)).Package.Identity
+          $maker = New-SelfSignedCertificate -Type CodeSigningCert -Subject $identity.Publisher -CertStoreLocation Cert:\CurrentUser\My
           Export-Certificate -Cert $maker -FilePath test.cer | Out-Null
           Import-Certificate -FilePath test.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
           Copy-Item store/Pitterpat.msix test.msix
@@ -114,7 +104,8 @@ jobs:
           Ask 'sound on'
           Ask 'updates on' 1
           Ask 'autostart on'
-          $family = (Get-AppxPackage | Where-Object InstallLocation -Like '*Pitterpat*').PackageFamilyName
+          $family = (Get-AppxPackage $identity.Name).PackageFamilyName
+          if ($family -ne 'Rephlex.Pitterpat_vwwm4pqrgm1v2') { throw "the Store knows this program by another name than $family" }
           $task = "HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData\$family\Pitterpat"
           if ((Get-ItemProperty $task).State -ne 2) { throw 'Windows does not list it as starting with the computer' }
           Ask 'autostart off'
@@ -126,7 +117,7 @@ jobs:
           Start-Sleep 3
           if (Get-Process pitterpat -ErrorAction SilentlyContinue) { throw 'the animal did not leave' }
           Get-ChildItem "$env:LOCALAPPDATA\Packages\$family\LocalCache\Roaming\pitterpat" | Out-Host
-          Get-AppxPackage | Where-Object PackageFamilyName -EQ $family | Remove-AppxPackage
+          Get-AppxPackage $identity.Name | Remove-AppxPackage
       - if: runner.os == 'Windows'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

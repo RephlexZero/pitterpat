@@ -64,14 +64,11 @@ Running the app with a cursor style changes your real cursor. `pitterpat cursor 
 
 ## The Microsoft Store
 
-`release.yml` also packs the Windows program as `Pitterpat.msix` from `assets/store`, installs it and tries it, also for a pull request that changes either. The package's first number is one higher than ours, because the Store refuses a 0. The `store` job sends it for review after a release, and only runs once the repository has these:
+`release.yml` also packs the Windows program as `Pitterpat.msix` from `assets/store`, installs it and tries it, also for a pull request that changes either. The package's first number is one higher than ours, because the Store refuses a 0. The `store` job sends it for review after a release, and only runs once the repository has the values below. Set the variable last, and only after the first version is live, because it switches the job on:
 
 | Kind | Name | Where it is in Partner Center |
 |---|---|---|
-| Variable | `STORE_IDENTITY` | Product identity, `Package/Identity/Name` |
-| Variable | `STORE_PUBLISHER_ID` | Product identity, `Package/Identity/Publisher` |
-| Variable | `STORE_PUBLISHER_NAME` | Product identity, `Package/Properties/PublisherDisplayName` |
-| Variable | `STORE_PRODUCT_ID` | Product identity, Store ID. Set it last: it switches the job on |
+| Variable | `STORE_PRODUCT_ID` | Product identity, Store ID: 9PDSW1P0888D |
 | Secret | `SELLER_ID` | Account settings |
 | Secret | `AZURE_AD_TENANT_ID` | Microsoft Entra |
 | Secret | `AZURE_AD_APPLICATION_CLIENT_ID` | Microsoft Entra |
