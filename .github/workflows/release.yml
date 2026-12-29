@@ -3,6 +3,8 @@ name: release
 on:
   push:
     tags: ["v*"]
+  pull_request:
+    paths: [".github/workflows/release.yml", "assets/store/**"]
   workflow_dispatch:
 
 permissions:

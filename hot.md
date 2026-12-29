@@ -10,11 +10,14 @@ Version 0.6.2 adds a sea otter from an outside pull request, which makes fifty a
 
 Version 0.7.0 adds OBS mode for Windows, from an outside pull request. It was filmed with OBS 33 on GitHub's Windows machine, not yet with a game on somebody's PC.
 
+A Microsoft Store version is being prepared, because Smart App Control blocks programs without a signature and the Store signs what it delivers. The zip stays.
+
 ## Next, in order
 
-1. Send the program to Microsoft as a false positive, through the form on their website. It has no command line.
-2. Look at the website on a real phone, above all for the black box around the live animal.
-3. Try the settings page in Safari.
+1. Put the Store's values in the repository, as `AGENTS.md` lists them, and send in the first version by hand.
+2. Send the program to Microsoft as a false positive, through the form on their website. It has no command line.
+3. Look at the website on a real phone, above all for the black box around the live animal.
+4. Try the settings page in Safari.
 
 ## Not tried on a real machine yet
 

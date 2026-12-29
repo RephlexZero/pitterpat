@@ -64,7 +64,7 @@ Running the app with a cursor style changes your real cursor. `pitterpat cursor 
 
 ## The Microsoft Store
 
-`release.yml` also packs the Windows program as `Pitterpat.msix` from `assets/store`, installs it and tries it. The package's first number is one higher than ours, because the Store refuses a 0. The `store` job sends it for review after a release, and only runs once the repository has these:
+`release.yml` also packs the Windows program as `Pitterpat.msix` from `assets/store`, installs it and tries it, also for a pull request that changes either. The package's first number is one higher than ours, because the Store refuses a 0. The `store` job sends it for review after a release, and only runs once the repository has these:
 
 | Kind | Name | Where it is in Partner Center |
 |---|---|---|
