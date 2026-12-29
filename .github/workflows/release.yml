@@ -86,7 +86,9 @@ jobs:
           }
           Set-Content pack/AppxManifest.xml $manifest
           & $kit\makepri.exe createconfig /cf priconfig.xml /dq en-US /o
+          (Get-Content -Raw priconfig.xml) -replace '(?s)<packaging>.*?</packaging>' | Set-Content priconfig.xml
           & $kit\makepri.exe new /pr pack /cf priconfig.xml /of pack/resources.pri /o
+          if ((Get-ChildItem pack/*.pri).Count -ne 1) { throw 'the sharp icons went into a package of their own' }
           & $kit\makeappx.exe pack /d pack /p store/Pitterpat.msix /o
           "KIT=$kit" >> $env:GITHUB_ENV
       - if: runner.os == 'Windows'
@@ -135,7 +137,7 @@ jobs:
           app=Pitterpat.app/Contents
           mkdir -p $app/MacOS $app/Resources
           lipo -create target/*-apple-darwin/release/pitterpat -output $app/MacOS/pitterpat
-          sed "s/VERSION/${GITHUB_REF_NAME#v}/" assets/mac/Info.plist > $app/Info.plist
+          sed "s|VERSION|${GITHUB_REF_NAME#v}|" assets/mac/Info.plist > $app/Info.plist
           cp assets/mac/pitterpat.icns LICENSE $app/Resources/
           codesign --force --sign - Pitterpat.app
           $app/MacOS/pitterpat version
