@@ -97,8 +97,8 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           $maker = New-SelfSignedCertificate -Type CodeSigningCert -Subject $env:PUBLISHER_ID -CertStoreLocation Cert:\CurrentUser\My
-          Export-Certificate $maker -FilePath test.cer | Out-Null
-          Import-Certificate test.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          Export-Certificate -Cert $maker -FilePath test.cer | Out-Null
+          Import-Certificate -FilePath test.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
           Copy-Item store/Pitterpat.msix test.msix
           & $env:KIT\signtool.exe sign /fd SHA256 /sha1 $maker.Thumbprint test.msix
           Add-AppxPackage test.msix
