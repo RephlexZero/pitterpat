@@ -4,7 +4,7 @@ As of 2026-12-30 (log.md to 2026-12-30).
 
 ## In progress
 
-The settings page moves from the website into the app. Versions up to 0.7.2 still open the website, so its settings stay until the next version is out and the Store has approved it. After that a note there asks people to update.
+Version 0.8.0 moves the settings page from the website into the app, keeps a damaged settings file, and shows one tray icon after Explorer restarts. Versions up to 0.7.2 still open the website, so its settings stay until the Store has approved 0.8.0. After that a note there asks people to update.
 
 A user reported that Windows Defender calls the 0.6.0 download a trojan. The exact name it gave is not known yet. Version 0.6.1 answered with what is in our hands: the program now says who it is, and it updates itself on Windows without PowerShell. It also adds a bear and a monkey, which makes forty-nine animals.
 
