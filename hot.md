@@ -14,7 +14,7 @@ Version 0.7.1 adds a switch to ignore dragging and scrolling (issue 7) and a new
 
 The Microsoft Store version went live on 2026-12-30, because Smart App Control blocks programs without a signature and the Store signs what it delivers. The website and the README offer it first on Windows. The zip stays.
 
-Clicks and the cursor setting did nothing on KDE under Wayland (issues 13 and 14). Both are fixed on a branch and work in KWin 6.6, still to be tried on somebody's real KDE desktop and released.
+Version 0.7.2 fixes KDE under Wayland: clicks and the cursor setting did nothing there (issues 13 and 14). Both work in KWin 6.6, still to be tried on somebody's real KDE desktop.
 
 ## Next, in order
 
