@@ -1,6 +1,6 @@
 # Hot: what's in progress
 
-As of 2026-12-29 (log.md to 2026-12-29).
+As of 2026-12-30 (log.md to 2026-12-29).
 
 ## In progress
 
@@ -12,11 +12,11 @@ Version 0.7.0 adds OBS mode for Windows, from an outside pull request. It was fi
 
 Version 0.7.1 adds a switch to ignore dragging and scrolling (issue 7) and a new way to notice full screen on a Mac (issue 8), which the reporter still has to confirm on macOS 27.3.
 
-The Microsoft Store version was sent in for review by hand on 2026-12-29, because Smart App Control blocks programs without a signature and the Store signs what it delivers. The zip stays.
+The Microsoft Store version went live on 2026-12-30, because Smart App Control blocks programs without a signature and the Store signs what it delivers. The website and the README offer it first on Windows. The zip stays.
 
 ## Next, in order
 
-1. Once the Store version is live, set `STORE_PRODUCT_ID` as `AGENTS.md` says, so that releases go there by themselves.
+1. Watch the first release that goes to the Store by itself, because only that tests the values `AGENTS.md` lists.
 2. Send the program to Microsoft as a false positive, through the form on their website. It has no command line.
 3. Look at the website on a real phone, above all for the black box around the live animal.
 4. Try the settings page in Safari.
