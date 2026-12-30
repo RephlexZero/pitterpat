@@ -219,17 +219,19 @@ impl Stage for X11 {
     }
 
     fn pointer(&mut self) -> Option<(f64, f64)> {
-        let relayed = self.heard().pointer;
-        let (at, down) = if let Some(r) = relayed {
-            let (w, h) = self.stretch(relayed);
-            ((r.x * w, r.y * h), r.pressed)
-        } else {
-            let p = self.conn.query_pointer(self.root).ok()?.reply().ok()?;
-            ((p.root_x.into(), p.root_y.into()), p.mask.contains(KeyButMask::BUTTON1))
-        };
+        let heard = self.heard();
+        let (w, h) = self.stretch(heard.pointer);
+        let told = heard.pointer.map(|r| (r.x * w, r.y * h));
+        if heard.pointer.is_some_and(|r| r.stage.is_some()) {
+            self.pressed |= self.relay.as_ref().is_some_and(relay::take_click);
+            self.held = heard.held() == Some(true);
+            return told;
+        }
+        let p = self.conn.query_pointer(self.root).ok()?.reply().ok()?;
+        let down = p.mask.contains(KeyButMask::BUTTON1);
         self.pressed |= down && !self.held;
         self.held = down;
-        Some(at)
+        told.or(Some((p.root_x.into(), p.root_y.into())))
     }
 
     fn clicked(&mut self) -> bool {

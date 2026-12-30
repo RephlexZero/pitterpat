@@ -51,7 +51,7 @@ uninstall() {
         rm -rf "$HOME/Applications/Pitterpat.app" "$HOME/Library/Application Support/pitterpat"
     else
         rm -f "$DATA/applications/$ID.desktop" "$DATA/icons/hicolor/512x512/apps/$ID.png"
-        rm -rf "$DATA/gnome-shell/extensions/pitterpat@rephlexzero.github.io" "${XDG_CONFIG_HOME:-$HOME/.config}/pitterpat"
+        rm -rf "$DATA/gnome-shell/extensions/pitterpat@rephlexzero.github.io" "$DATA/kwin/effects/pitterpat" "${XDG_CONFIG_HOME:-$HOME/.config}/pitterpat"
     fi
     echo "Pitterpat is gone. Bye!"
 }

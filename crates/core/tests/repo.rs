@@ -7,12 +7,13 @@ const TEXT: [&str; 13] =
     ["rs", "js", "css", "html", "toml", "yml", "sh", "ps1", "md", "txt", "plist", "lock", "xml"];
 const PICTURES_AND_DATA: [&str; 11] =
     ["png", "jpg", "webp", "svg", "ico", "icns", "woff2", "gait", "wav", "ogg", "stl"];
-const SCRIPTS: [&str; 5] = [
+const SCRIPTS: [&str; 6] = [
     "install.sh",
     "install.ps1",
     "crates/web/worker.js",
     "crates/app/src/platform/linux/gnome.js",
     "crates/app/src/platform/linux/kwin.js",
+    "crates/app/src/platform/linux/kwin-button.js",
 ];
 const OTHER_GUIDES: [&str; 5] =
     ["CLAUDE.md", "CLAUDE.local.md", "GEMINI.md", "copilot-instructions.md", ".cursorrules"];

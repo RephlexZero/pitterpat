@@ -408,11 +408,16 @@ impl Stage for Wayland {
     }
 
     fn clicked(&mut self) -> bool {
-        self.mice.clicked()
+        let own = self.mice.clicked();
+        match &self.relay {
+            Some(r) if r.lock().is_ok_and(|h| h.held().is_some()) => relay::take_click(r),
+            _ => own,
+        }
     }
 
     fn held(&self) -> bool {
-        self.mice.held()
+        let heard = self.relay.as_ref().and_then(|r| r.lock().ok().and_then(|h| h.held()));
+        heard.unwrap_or_else(|| self.mice.held())
     }
 
     fn scrolled(&mut self) -> f32 {

@@ -1,10 +1,37 @@
 const NAME = "io.github.rephlexzero.Pitterpat";
 
+const DOWN = "pitterpat-down";
+const UP = "pitterpat-up";
+let button = "";
+
 function tell() {
   const p = workspace.cursorPos;
-  callDBus(NAME, "/Pointer", NAME, "Moved", `${p.x},${p.y}`);
+  callDBus(NAME, "/Pointer", NAME, "Moved", `${p.x},${p.y}${button}`);
 }
 workspace.cursorPosChanged.connect(tell);
+
+const noted = new Set();
+
+function read(desktop) {
+  if (desktop.objectName !== DOWN && desktop.objectName !== UP)
+    return;
+  button = desktop.objectName === DOWN ? ",1" : ",0";
+  tell();
+}
+
+function listen() {
+  const desktop = workspace.desktops[0];
+  if (noted.has(desktop.id))
+    return;
+  noted.add(desktop.id);
+  desktop.objectNameChanged.connect(() => read(desktop));
+  read(desktop);
+}
+
+if (workspace.desktops) {
+  workspace.desktopsChanged.connect(listen);
+  listen();
+}
 tell();
 
 function look() {
