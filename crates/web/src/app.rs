@@ -136,6 +136,9 @@ pub fn news(
         Outcome::Updated => return (format!("All done. You now have Pitterpat {mine}."), None),
         Outcome::Unknown => {}
     }
+    if app.is_on("store") {
+        return (format!("You have Pitterpat {mine}. The Microsoft Store keeps it up to date."), None);
+    }
     match (app.get("update"), newest, app.get("looked")) {
         ("working", Some(v), _) => {
             (format!("Updating to {v}. Pitterpat closes for a moment and comes back."), None)
@@ -211,6 +214,15 @@ mod tests {
         assert!(old.is_busy());
         old.hear("update = failed\n");
         assert_eq!(step(&old, HERE), Some(Step::Update));
+    }
+
+    #[test]
+    fn a_copy_from_the_store_is_updated_by_the_store() {
+        for refused in [false, true] {
+            let site = Version([0, 3, 0]);
+            let (text, button) = news(&app("store=true&update=none"), Outcome::Unknown, refused, site);
+            assert!(text.contains("Microsoft Store") && button.is_none());
+        }
     }
 
     #[test]

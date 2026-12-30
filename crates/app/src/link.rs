@@ -35,6 +35,7 @@ pub struct Status {
     pub settings: Settings,
     pub starts: bool,
     pub installed: bool,
+    pub store: bool,
     pub cursors: bool,
     pub update: Update,
     pub looked: Looked,
@@ -43,7 +44,10 @@ pub struct Status {
 impl Status {
     fn render(&self) -> String {
         let settings = self.settings.render();
-        let mut out: String = allowed(&settings).map(|(k, v)| format!("{k} = {v}\n")).collect();
+        let mut out: String = allowed(&settings)
+            .filter(|(key, _)| !self.store || *key != "updates")
+            .map(|(k, v)| format!("{k} = {v}\n"))
+            .collect();
         let (update, newest) = match self.update {
             Update::None => ("none", None),
             Update::Ready(v) => ("ready", Some(v)),
@@ -63,6 +67,7 @@ impl Status {
             ("cursors", self.cursors.to_string()),
             ("starts", self.starts.to_string()),
             ("installed", self.installed.to_string()),
+            ("store", self.store.to_string()),
             ("looked", looked.into()),
             ("update", update.into()),
         ] {

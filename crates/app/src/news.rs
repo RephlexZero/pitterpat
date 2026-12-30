@@ -94,6 +94,9 @@ impl News {
     }
 
     pub fn look_for(&mut self, wanted: Wanted, now: Instant) {
+        if from_store() {
+            return;
+        }
         self.next_look = now + HOUR;
         self.wanted = wanted;
         if self.looked == Looked::Looking {
@@ -233,6 +236,13 @@ fn home() -> PathBuf {
     std::env::var_os(if cfg!(windows) { "LOCALAPPDATA" } else { "HOME" })
         .map(PathBuf::from)
         .unwrap_or_default()
+}
+
+pub fn from_store() -> bool {
+    #[cfg(windows)]
+    return platform::from_store();
+    #[cfg(not(windows))]
+    false
 }
 
 pub fn installed_here() -> bool {

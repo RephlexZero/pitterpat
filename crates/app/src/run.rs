@@ -86,6 +86,7 @@ pub fn run(stage: &mut dyn Stage) -> Result<Ending, Failure> {
                 Order::Wear(look) => fresh.look = look,
                 Order::Point(cursor) => fresh.cursor = cursor,
                 Order::Follow(speed) => fresh.speed = speed,
+                Order::Steady(on) => fresh.steady = on,
                 Order::Sound(on) => fresh.sound = on,
                 Order::Pause(on) => fresh.paused = on,
                 Order::Film(on) => fresh.obs = on,
@@ -321,7 +322,7 @@ fn hatch(s: &Settings, seed: u32) -> Pet {
 }
 
 fn temper(s: &Settings) -> Temper {
-    Temper { speed: s.speed, nap_after: s.nap_after }
+    Temper { speed: s.speed, nap_after: s.nap_after, steady: s.steady }
 }
 
 fn adopt(pet: &mut Pet, old: &Settings, new: &Settings, seed: u32) {
@@ -351,6 +352,7 @@ fn status(s: &Settings, news: &News) -> Status {
         settings: s.clone(),
         starts: autostart::enabled(),
         installed: news::installed_here(),
+        store: news::from_store(),
         cursors: pointer::SUPPORTED,
         update: news.update,
         looked: news.looked,

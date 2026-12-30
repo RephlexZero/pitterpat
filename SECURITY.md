@@ -22,6 +22,8 @@ The install commands do not check the attestation, because that needs the GitHub
 
 **Online.** When it starts and once an hour, it asks GitHub which release is the newest. The request says only that it comes from `pitterpat`, though GitHub sees your network address, as any website does. "Check for updates" in the tray, or `pitterpat updates off`, stops it. When you agree to an update, it downloads exactly the version you agreed to, from GitHub and only over HTTPS. On Mac and Linux the install script that came with your version does that. On Windows the program does it itself: it compares the checksum, tries the new version, puts it in place of the old one and starts it. There are no accounts, no statistics and no crash reports.
 
+**From the Microsoft Store.** That copy never looks for a new version or downloads one. The Store does both.
+
 **Mouse.** It reads where the pointer is, whether the main button is down and how far the wheel turns. On Wayland the button and the wheel come from the mouse devices in `/dev/input`, if your account may read them, and the kernel is asked to leave out everything else. None of it is saved or sent.
 
 **Windows.** To hide from full screen, it looks at which windows cover a screen. It does not read their titles or contents and takes no pictures of the screen.
@@ -57,6 +59,7 @@ Every outside package comes from crates.io at an exact version with a checksum. 
 | | `%APPDATA%\pitterpat` | Settings |
 | | Start menu, and `Path` for your account | A shortcut, and the program's folder |
 | | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` | Only if it starts with the computer |
+| Microsoft Store | `%LOCALAPPDATA%\Packages`, in a folder of its own | Settings, which Windows removes with the program |
 | Mac | `~/Applications/Pitterpat.app`, `~/.local/bin/pitterpat` | The program, and a link to it |
 | | `~/Library/Application Support/pitterpat` | Settings, and the update script |
 | | `~/Library/LaunchAgents` | One file, only if it starts with the computer |

@@ -73,6 +73,7 @@ pub struct Mac {
     main: MainThreadMarker,
     app: Retained<NSApplication>,
     window: Retained<NSWindow>,
+    lookouts: Vec<Retained<NSWindow>>,
     view: Retained<NSImageView>,
     status: Retained<NSStatusItem>,
     picker: Retained<Picker>,
@@ -93,27 +94,7 @@ impl Mac {
             app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
             app.finishLaunching();
             let area = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(1.0, 1.0));
-            let window = unsafe {
-                NSWindow::initWithContentRect_styleMask_backing_defer(
-                    NSWindow::alloc(main),
-                    area,
-                    NSWindowStyleMask::Borderless,
-                    NSBackingStoreType::Buffered,
-                    false,
-                )
-            };
-            unsafe { window.setReleasedWhenClosed(false) };
-            window.setOpaque(false);
-            window.setBackgroundColor(Some(&NSColor::clearColor()));
-            window.setHasShadow(false);
-            window.setIgnoresMouseEvents(true);
-            window.setLevel(NSStatusWindowLevel);
-            window.setCollectionBehavior(
-                NSWindowCollectionBehavior::CanJoinAllSpaces
-                    | NSWindowCollectionBehavior::Stationary
-                    | NSWindowCollectionBehavior::IgnoresCycle
-                    | NSWindowCollectionBehavior::FullScreenAuxiliary,
-            );
+            let window = glass(main, area, NSWindowCollectionBehavior::FullScreenAuxiliary);
             let view = NSImageView::initWithFrame(NSImageView::alloc(main), area);
             view.setImageScaling(NSImageScaling::ScaleAxesIndependently);
             window.setContentView(Some(&view));
@@ -126,6 +107,7 @@ impl Mac {
                 main,
                 app,
                 window,
+                lookouts: Vec::new(),
                 view,
                 status,
                 picker: Picker::new(main),
@@ -190,6 +172,51 @@ impl Mac {
         }
         menu
     }
+}
+
+fn glass(
+    main: MainThreadMarker,
+    area: NSRect,
+    in_full_screen: NSWindowCollectionBehavior,
+) -> Retained<NSWindow> {
+    let window = unsafe {
+        NSWindow::initWithContentRect_styleMask_backing_defer(
+            NSWindow::alloc(main),
+            area,
+            NSWindowStyleMask::Borderless,
+            NSBackingStoreType::Buffered,
+            false,
+        )
+    };
+    unsafe { window.setReleasedWhenClosed(false) };
+    window.setOpaque(false);
+    window.setBackgroundColor(Some(&NSColor::clearColor()));
+    window.setHasShadow(false);
+    window.setIgnoresMouseEvents(true);
+    window.setLevel(NSStatusWindowLevel);
+    window.setCollectionBehavior(
+        NSWindowCollectionBehavior::CanJoinAllSpaces
+            | NSWindowCollectionBehavior::Stationary
+            | NSWindowCollectionBehavior::IgnoresCycle
+            | in_full_screen,
+    );
+    window
+}
+
+fn lookout(main: MainThreadMarker) -> Retained<NSWindow> {
+    let speck = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(1.0, 1.0));
+    let window = glass(main, speck, NSWindowCollectionBehavior::FullScreenNone);
+    window.orderFrontRegardless();
+    window
+}
+
+fn is_sent_away(lookout: &NSWindow, screen: NSRect) -> bool {
+    let post = NSPoint::new(screen.origin.x + 10.0, screen.origin.y + 300.0);
+    if lookout.frame().origin != post {
+        lookout.setFrameOrigin(post);
+        return false;
+    }
+    !lookout.isOnActiveSpace() && !lookout.occlusionState().contains(NSWindowOcclusionState::Visible)
 }
 
 fn image(pixels: &[u32], width: usize, height: usize, size: NSSize) -> Option<Retained<NSImage>> {
@@ -268,11 +295,11 @@ fn covered(screen: &Screen, panes: &[Pane]) -> bool {
     const NOTCH: f64 = 40.0;
     let on = |p: &&Pane| (p.x - screen.x).abs() < 1.0 && p.w >= screen.w - 1.0;
     let bar = panes.iter().filter(on).any(|p| p.layer == MENU_BAR_LAYER && (p.y - screen.y).abs() < 1.0);
-    let full = panes
-        .iter()
-        .filter(on)
-        .any(|p| p.layer == 0.0 && p.y <= screen.y + NOTCH && p.y + p.h >= screen.y + screen.h - 1.0);
-    full && !bar
+    let full_below = |edge: f64| {
+        let reaches = |p: &Pane| p.y <= screen.y + edge && p.y + p.h >= screen.y + screen.h - 1.0;
+        panes.iter().filter(on).any(|p| p.layer == 0.0 && reaches(p))
+    };
+    full_below(1.0) || (full_below(NOTCH) && !bar)
 }
 
 impl Stage for Mac {
@@ -281,10 +308,12 @@ impl Stage for Mac {
             let screens = NSScreen::screens(self.main);
             self.top = screens.iter().next().map_or(0.0, |s| s.frame().size.height);
             let panes = panes();
+            self.lookouts.resize_with(screens.len(), || lookout(self.main));
             Desk::new(
                 screens
                     .iter()
-                    .map(|s| {
+                    .zip(&self.lookouts)
+                    .map(|(s, lookout)| {
                         let f = s.frame();
                         let screen = Screen {
                             x: f.origin.x,
@@ -295,7 +324,8 @@ impl Stage for Mac {
                             density: s.backingScaleFactor(),
                             covered: false,
                         };
-                        Screen { covered: covered(&screen, &panes), ..screen }
+                        let covered = is_sent_away(lookout, f) || covered(&screen, &panes);
+                        Screen { covered, ..screen }
                     })
                     .collect(),
             )
@@ -412,5 +442,15 @@ mod tests {
         assert!(covered(&screen, &[film]));
         assert!(!covered(&screen, &[bar, film]));
         assert!(!covered(&screen, &[Pane { w: 900.0, ..film }]));
+    }
+
+    #[test]
+    fn a_window_over_the_menu_bar_covers_the_screen_even_while_the_bar_is_still_listed() {
+        let screen =
+            Screen { x: 0.0, y: 0.0, w: 1710.0, h: 1112.0, scale: 1.0, density: 2.0, covered: false };
+        let film = Pane { layer: 0.0, x: 0.0, y: 0.0, w: 1710.0, h: 1112.0 };
+        let bar = Pane { layer: MENU_BAR_LAYER, h: 38.0, ..film };
+        assert!(covered(&screen, &[bar, film]));
+        assert!(!covered(&screen, &[bar, Pane { y: 38.0, h: 1074.0, ..film }]));
     }
 }

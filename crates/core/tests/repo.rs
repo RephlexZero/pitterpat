@@ -253,6 +253,21 @@ fn workflows_use_exact_actions_and_may_only_read_by_default() {
 }
 
 #[test]
+fn publishing_the_site_waits_for_its_files_and_can_be_tried_again() {
+    let site = read(".github/workflows/site.yml");
+    let (pack, deploy) = site.split_once("\n  deploy:\n").expect("the site has its own deploy job");
+    let numbered = "github-pages-${{ github.run_attempt }}\n";
+    for line in ["NAME: ", "name: "].map(|key| format!(" {key}{numbered}")) {
+        assert!(pack.contains(&line), "a second try trips over the first one without {line}");
+    }
+    let given = "artifact_name: ${{ needs.pack.outputs.name }}\n";
+    assert!(deploy.contains(given), "deploying again alone needs the name that pack gave");
+    let sent = pack.find("upload-pages-artifact@").expect("pack sends the site");
+    let wait = pack.find("Wait until GitHub lists").expect("GitHub may not find a file it just got");
+    assert!(sent < wait);
+}
+
+#[test]
 fn the_site_is_built_with_exact_tools_and_never_touches_the_install_scripts() {
     let site = read(".github/workflows/site.yml");
     let lock = read("Cargo.lock");
@@ -265,12 +280,14 @@ fn the_site_is_built_with_exact_tools_and_never_touches_the_install_scripts() {
     assert!(site.contains(&shrink), "site.yml and Trunk.toml should use the same wasm-opt, {shrink}");
     assert!(site.contains("TRUNK_OFFLINE: \"true\""), "trunk fetches tools without checking them");
     assert!(site.contains("sha256sum -c -"), "wasm-opt is checked before it is unpacked");
-    let (build, deploy) = site.split_once("\n  deploy:\n").expect("the site has its own deploy job");
+    let (build, pack) = site.split_once("\n  pack:\n").expect("the site has its own pack job");
+    let (pack, deploy) = pack.split_once("\n  deploy:\n").expect("the site has its own deploy job");
     let scripts = |text: &str| text.contains("install.sh") || text.contains("install.ps1");
-    assert!(!scripts(build) && !scripts(&read("crates/web/index.html")), "only deploy adds the scripts");
-    let copy = deploy.find("run: cp install.sh install.ps1 site/").expect("deploy adds the scripts");
-    assert!(deploy.find("download-artifact@").is_some_and(|at| at < copy), "the scripts go on top");
-    assert_eq!(deploy.matches("run:").count(), 1, "deploy runs nothing but that copy");
+    assert!(!scripts(build) && !scripts(&read("crates/web/index.html")), "only pack adds the scripts");
+    let copy = pack.find("run: cp install.sh install.ps1 site/").expect("pack adds the scripts");
+    assert!(pack.find("download-artifact@").is_some_and(|at| at < copy), "the scripts go on top");
+    assert!(!pack.contains("write"), "the job that runs commands can publish nothing");
+    assert_eq!(deploy.matches("run:").count(), 0, "the job that can publish runs no commands");
 }
 
 #[test]
@@ -297,12 +314,28 @@ fn every_file_of_a_release_is_attested_before_it_is_published() {
 }
 
 #[test]
+fn the_store_package_is_only_sent_to_the_store_and_only_when_switched_on() {
+    let release = read(".github/workflows/release.yml");
+    let (before, store) = release.split_once("\n  store:\n").expect("the Store has its own job");
+    assert!(store.starts_with("    if: github.ref_type == 'tag' && vars.STORE_PRODUCT_ID != ''\n"));
+    let (_, publish) = before.split_once("\n  publish:\n").expect("releases have their own job");
+    assert!(
+        publish.contains("pattern: \"{linux,macos,windows}-*\""),
+        "it is unsigned, so nobody could use it"
+    );
+}
+
+#[test]
 fn every_download_carries_the_licence() {
     assert!(read("LICENSE").contains("GNU GENERAL PUBLIC LICENSE"));
     assert!(read("Cargo.toml").contains("license = \"GPL-3.0-only\""));
     let release = read(".github/workflows/release.yml");
-    let packs =
-        ["tar -czf out/pitterpat-${{ matrix.name }}.tar.gz -C", "7z a ", "cp assets/mac/pitterpat.icns"];
+    let packs = [
+        "tar -czf out/pitterpat-${{ matrix.name }}.tar.gz -C",
+        "7z a ",
+        "cp assets/mac/pitterpat.icns",
+        "assets/store/*.png",
+    ];
     for pack in packs {
         let line = release.lines().find(|l| l.contains(pack)).unwrap_or_else(|| panic!("no line has {pack}"));
         assert!(line.contains("LICENSE"), "add LICENSE to: {}", line.trim());

@@ -11,7 +11,8 @@ const KEPT: &str = "pitterpat-app";
 const KEPT_DIRECT: &str = "pitterpat-app-direct";
 const SETTLE: i32 = 900;
 const LONGEST_UPDATE: f64 = 90_000.0;
-const SWITCHES: [(&str, &str); 5] = [
+const SWITCHES: [(&str, &str); 6] = [
+    ("steady", "Ignore dragging and scrolling"),
     ("sound", "Sounds"),
     ("paused", "Paused"),
     ("updates", "Look for updates"),

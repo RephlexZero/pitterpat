@@ -33,6 +33,7 @@ Pitterpat, a tiny animal that follows your cursor
   pitterpat cursor off          your usual cursor
   pitterpat pause | resume      hide or bring back
   pitterpat sound on | off
+  pitterpat steady on | off     ignore dragging and scrolling
   pitterpat obs on | off        let OBS record it by itself (Windows)
   pitterpat autostart on | off  start with the computer
   pitterpat updates on | off    look for a new version every hour
@@ -94,9 +95,14 @@ fn command(words: &[&str]) -> Result<(), Failure> {
         ["resume"] => edit(&|s| s.paused = false),
         ["sound", "on"] => edit(&|s| s.sound = true),
         ["sound", "off"] => edit(&|s| s.sound = false),
+        ["steady", "on"] => edit(&|s| s.steady = true),
+        ["steady", "off"] => edit(&|s| s.steady = false),
         ["obs", "on" | "off"] if !stage::FILMS => Err("OBS mode only works on Windows".into()),
         ["obs", "on"] => edit(&|s| s.obs = true),
         ["obs", "off"] => edit(&|s| s.obs = false),
+        ["updates", "on" | "off"] if news::from_store() => {
+            Err("the Microsoft Store keeps this copy up to date".into())
+        }
         ["updates", "on"] => edit(&|s| s.updates = true),
         ["updates", "off"] => edit(&|s| s.updates = false),
         ["autostart", "on"] => Ok(autostart::set(true)?),

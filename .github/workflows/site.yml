@@ -50,17 +50,17 @@ jobs:
           name: site
           path: crates/web/dist
 
-  deploy:
+  pack:
     if: github.event_name == 'push'
     needs: check
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      NAME: github-pages-${{ github.run_attempt }}
+    outputs:
+      name: github-pages-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -73,6 +73,32 @@ jobs:
         run: cp install.sh install.ps1 site/
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
+          name: ${{ env.NAME }}
           path: site
+      - name: Wait until GitHub lists the finished site
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LIST: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts?name=${{ env.NAME }}
+        run: |
+          seen=0
+          for _ in $(seq 60); do
+            if [ "$(gh api "$LIST" --jq .total_count)" = 1 ]; then seen=$((seen + 1)); else seen=0; fi
+            [ $seen = 5 ] && exit 0
+            sleep 2
+          done
+          exit 1
+
+  deploy:
+    needs: pack
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       - id: deploy
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: ${{ needs.pack.outputs.name }}
