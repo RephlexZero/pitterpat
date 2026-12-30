@@ -359,6 +359,18 @@ fn the_readme_and_the_site_count_and_name_every_animal() {
 }
 
 #[test]
+fn the_readme_and_the_site_send_windows_to_the_same_store_page_first() {
+    let store = "https://apps.microsoft.com/detail/";
+    let page = |file: &str| {
+        let text = read(file);
+        let (before, after) = text.split_once(store).unwrap_or_else(|| panic!("{file} links to the Store"));
+        assert!(!before.contains("install.ps1 | iex"), "{file} should name the Store before the command");
+        after.chars().take_while(char::is_ascii_alphanumeric).collect::<String>()
+    };
+    assert_eq!(page("README.md"), page("crates/web/index.html"));
+}
+
+#[test]
 fn a_new_picture_gets_a_new_address_so_nobody_shows_the_old_one() {
     let page = read("crates/web/index.html");
     for name in ["card.png", "icon.png"] {
