@@ -104,9 +104,11 @@ In this mode the animal keeps going while something is full screen. It stays beh
 
 Hiding from full-screen windows works on all of them. OBS mode is only for Windows.
 
-Wayland hides the cursor from other programs. On GNOME, Pitterpat adds a small shell extension that tells it where the cursor is; on KDE it loads a KWin script. On other desktops it uses a transparent layer that passes clicks through.
+Wayland hides the cursor from other programs. On GNOME, Pitterpat adds a small shell extension that tells it where the cursor is; on KDE it loads a KWin script and a small effect that notices the main mouse button. On other desktops it uses a transparent layer that passes clicks through.
 
-Tested so far: COSMIC, GNOME and the Windows build under Wine. The Mac build and the other desktops compile but nobody has reported back yet, so [please do](https://github.com/RephlexZero/pitterpat/issues).
+On COSMIC, Hyprland and Sway, clicks and scrolling reach the animal only if your account may read `/dev/input`. On KDE and GNOME clicks need nothing.
+
+Tested so far: COSMIC, GNOME, KDE Plasma 6.6 and the Windows build under Wine. The Mac build and the other desktops compile but nobody has reported back yet, so [please do](https://github.com/RephlexZero/pitterpat/issues).
 
 ## How it moves
 

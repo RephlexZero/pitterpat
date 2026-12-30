@@ -47,6 +47,9 @@ mod theme {
     const SIDES: [usize; 6] = [24, 32, 40, 48, 64, 96];
     const NAMES: [&str; 4] = ["default", "left_ptr", "arrow", "top_left_arrow"];
 
+    const KDE_THEME: &str = "breeze_cursors";
+    const KDE_PATHS: &str = "/usr/share/icons:/usr/share/pixmaps";
+
     fn variable(name: &str) -> Option<String> {
         std::env::var(name).ok().filter(|v| !v.is_empty())
     }
@@ -57,6 +60,15 @@ mod theme {
 
     fn icons() -> PathBuf {
         home().join(".local/share/icons")
+    }
+
+    fn where_kde_should_look(home: &Path, usual: Option<String>) -> String {
+        let usual = usual.unwrap_or_else(|| KDE_PATHS.into());
+        format!("{0}/.local/share/icons:{0}/.icons:{usual}", home.display())
+    }
+
+    fn known_to_kde(name: &str) -> &str {
+        if name == "default" { KDE_THEME } else { name }
     }
 
     fn login_file() -> PathBuf {
@@ -118,7 +130,9 @@ mod theme {
         let desktop = desktop();
         let size = variable("XCURSOR_SIZE").unwrap_or_else(|| "24".into());
         if desktop.contains("kde") {
-            return tell(&["plasma-apply-cursortheme", name]);
+            let paths = where_kde_should_look(&home(), variable("XCURSOR_PATH"));
+            let paths = format!("XCURSOR_PATH={paths}");
+            return tell(&["env", &paths, "plasma-apply-cursortheme", known_to_kde(name)]);
         }
         if desktop.contains("xfce") {
             return tell(&["xfconf-query", "-c", "xsettings", "-p", "/Gtk/CursorThemeName", "-s", name]);
@@ -131,7 +145,7 @@ mod theme {
         if desktop.contains("sway") {
             return tell(&["swaymsg", "seat", "*", "xcursor_theme", name, &size]);
         }
-        told
+        told || desktop.contains("cosmic")
     }
 
     pub fn put_on(cursor: Cursor) -> io::Result<()> {
@@ -210,6 +224,21 @@ mod theme {
     #[cfg(test)]
     mod tests {
         use super::*;
+
+        #[test]
+        fn kde_is_told_to_look_where_the_cursor_is_saved() {
+            let home = Path::new("/den");
+            let usual = where_kde_should_look(home, None);
+            assert!(usual.starts_with("/den/.local/share/icons:/den/.icons:/usr/share/icons"));
+            let own = where_kde_should_look(home, Some("/opt/icons".into()));
+            assert_eq!(own, "/den/.local/share/icons:/den/.icons:/opt/icons");
+        }
+
+        #[test]
+        fn kde_goes_back_to_a_theme_it_knows() {
+            assert_eq!(known_to_kde("default"), "breeze_cursors");
+            assert_eq!(known_to_kde("Bibata"), "Bibata");
+        }
 
         #[test]
         fn every_size_is_where_the_table_says_it_is() {

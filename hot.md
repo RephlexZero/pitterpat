@@ -1,6 +1,6 @@
 # Hot: what's in progress
 
-As of 2026-12-30 (log.md to 2026-12-29).
+As of 2026-12-30 (log.md to 2026-12-30).
 
 ## In progress
 
@@ -14,6 +14,8 @@ Version 0.7.1 adds a switch to ignore dragging and scrolling (issue 7) and a new
 
 The Microsoft Store version went live on 2026-12-30, because Smart App Control blocks programs without a signature and the Store signs what it delivers. The website and the README offer it first on Windows. The zip stays.
 
+Version 0.7.2 fixes KDE under Wayland: clicks and the cursor setting did nothing there (issues 13 and 14). Both work in KWin 6.6, still to be tried on somebody's real KDE desktop.
+
 ## Next, in order
 
 1. Watch the first release that goes to the Store by itself, because only that tests the values `AGENTS.md` lists.
@@ -23,7 +25,7 @@ The Microsoft Store version went live on 2026-12-30, because Smart App Control b
 
 ## Not tried on a real machine yet
 
-Windows, macOS, KDE, Hyprland, Sway and a plain X11 session. The README lists what has been tested.
+Windows, macOS, KDE on real hardware, Hyprland, Sway and a plain X11 session. The README lists what has been tested.
 
 ## Questions for the owner
 
