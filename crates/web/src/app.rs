@@ -1,3 +1,4 @@
+use crate::SITE;
 use pitterpat_core::link::{Address, IDLE_MINUTES, MARK, PROTOCOL, Version, pairs, query};
 
 pub const NAPS: [(&str, f32); 5] =
@@ -98,6 +99,7 @@ impl App {
 
 pub fn status(reach: Reach) -> &'static str {
     match reach {
+        Reach::Trying if !SITE => "Connecting to Pitterpat on this computer.",
         Reach::Trying => {
             "Connecting to Pitterpat on this computer. If your browser asks about your local network or apps on this device, choose Allow."
         }

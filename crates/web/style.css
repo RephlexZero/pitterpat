@@ -155,6 +155,7 @@ section { padding: calc(var(--gap) * 1.3) var(--gap); display: grid; gap: 2rem; 
 .connected .hero { min-height: 0; align-items: start; }
 .connected .panel-end { display: grid; gap: .5rem; }
 .connected .ask { max-width: none; }
+.connected.closed :is(#controls, #news, #stage, .ask, .choose, .panel-end) { display: none; }
 .connected h1 { font-size: clamp(2.6rem, 5vw, 4.5rem); }
 
 .race { border-radius: 50% / clamp(1.5rem, 5vw, 5rem); padding-block: calc(var(--gap) * 1.8); }

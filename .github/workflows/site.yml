@@ -40,9 +40,11 @@ jobs:
           cargo fetch --locked
       - run: cargo fmt --check
       - run: trunk build --config crates/web/Trunk.toml
+      - run: trunk build --config crates/web/Settings.toml
       - run: cargo test --workspace --locked
       - run: cargo clippy --workspace --all-targets --locked
       - run: cargo clippy -p pitterpat-web --locked --target wasm32-unknown-unknown
+      - run: cargo clippy -p pitterpat-web --no-default-features --locked --target wasm32-unknown-unknown
       - run: cargo clippy -p pitterpat --locked --target x86_64-pc-windows-gnu --target aarch64-apple-darwin
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'push'

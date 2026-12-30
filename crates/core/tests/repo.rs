@@ -274,13 +274,18 @@ fn the_site_is_built_with_exact_tools_and_never_touches_the_install_scripts() {
     let lock = read("Cargo.lock");
     let bindgen = lock.split_once("name = \"wasm-bindgen\"\nversion = \"").expect("wasm-bindgen is used").1;
     let bindgen = format!("wasm-bindgen@{}\n", bindgen.split('"').next().unwrap_or_default());
-    assert!(site.contains(&bindgen), "site.yml should install the version in Cargo.lock, {bindgen}");
     let trunk = read("crates/web/Trunk.toml");
     let shrink = trunk.split_once("wasm_opt = \"").expect("Trunk.toml names a wasm-opt").1;
     let shrink = format!("WASM_OPT: {}\n", shrink.split('"').next().unwrap_or_default());
-    assert!(site.contains(&shrink), "site.yml and Trunk.toml should use the same wasm-opt, {shrink}");
-    assert!(site.contains("TRUNK_OFFLINE: \"true\""), "trunk fetches tools without checking them");
-    assert!(site.contains("sha256sum -c -"), "wasm-opt is checked before it is unpacked");
+    let release = read(".github/workflows/release.yml");
+    for (name, flow) in [("site.yml", &site), ("release.yml", &release)] {
+        assert!(flow.contains(&bindgen), "{name} should install the version in Cargo.lock, {bindgen}");
+        assert!(flow.contains(&shrink), "{name} and Trunk.toml should use the same wasm-opt, {shrink}");
+        assert!(flow.contains("TRUNK_OFFLINE: \"true\""), "trunk fetches tools without checking them");
+        assert!(flow.contains("sha256sum -c -"), "wasm-opt is checked before it is unpacked");
+    }
+    let tools = |file: &str| read(file).split_once("[tools]").map(|(_, tools)| tools.to_string());
+    assert_eq!(tools("crates/web/Trunk.toml"), tools("crates/web/Settings.toml"));
     let (build, pack) = site.split_once("\n  pack:\n").expect("the site has its own pack job");
     let (pack, deploy) = pack.split_once("\n  deploy:\n").expect("the site has its own deploy job");
     let scripts = |text: &str| text.contains("install.sh") || text.contains("install.ps1");
@@ -300,6 +305,16 @@ fn tools_come_with_a_checksum_and_updates_wait_two_weeks() {
     let bot = read(".github/dependabot.yml");
     let kinds = bot.matches("package-ecosystem:").count();
     assert_eq!(bot.matches("default-days: 14").count(), kinds, "a bad release is usually found within days");
+}
+
+#[test]
+fn the_settings_page_looks_like_the_website() {
+    let (site, page) = (read("crates/web/index.html"), read("crates/web/settings.html"));
+    let known: BTreeSet<&str> = site.lines().map(str::trim).collect();
+    let body = page.split_once("<canvas").expect("the page has a body").1;
+    let own = body.lines().skip(1).map(str::trim).filter(|l| !known.contains(l));
+    let own = own.filter(|l| !["id=\"panel\"", "id=\"reach\""].iter().any(|id| l.contains(id)));
+    none(own.map(String::from).collect(), "index.html has these lines differently");
 }
 
 #[test]

@@ -32,7 +32,7 @@ The install commands do not check the attestation, because that needs the GitHub
 
 **Starting with the computer.** It asks once, and does it only if you say yes. You can change it in the tray.
 
-**Settings page.** "Settings…" in the tray opens the website in your browser. While that page is in use, Pitterpat listens on `127.0.0.1`, which other computers can't reach. It answers only requests that carry a random key made for that visit, and stops after half an hour without one. The website runs only its own files, contacts nothing but itself and that address, and won't show the settings inside another site's page.
+**Settings page.** "Settings…" in the tray opens a page in your browser that Pitterpat itself hands out. While that page is in use, Pitterpat listens on `127.0.0.1`, which other computers can't reach. It hands out only the files built into it and never opens one on your disk. The address holds a random key to the page and a ticket that works once; with the ticket the page gets the key that changes settings, which never appears in an address you can see. Requests from any other website are refused, and it stops listening after half an hour without use. The page runs only its own files, contacts nothing but Pitterpat, and can't be shown inside another page. Up to version 0.7.2 this page was part of the website.
 
 **Other programs.** It runs `curl` to look for a new version and, on Windows, to fetch it. It updates with `tar` on Windows and your system's shell elsewhere, and uses your desktop's own tools to open a page, play a sound or change the cursor. On Windows it takes `curl` and `tar` from the system folder, so a file left in your downloads can't stand in for them.
 
@@ -42,13 +42,13 @@ It never reads the keyboard, the clipboard, your documents or your browser.
 
 ## What it is made from
 
-Every outside package comes from crates.io at an exact version with a checksum. New versions wait two weeks before they are suggested here, except security fixes. A scan looks for known problems on every push and once a week. The tools that build the website have fixed versions and checksums too, and the install scripts are published straight from this repository, by a job that runs none of those tools.
+Every outside package comes from crates.io at an exact version with a checksum. New versions wait two weeks before they are suggested here, except security fixes. A scan looks for known problems on every push and once a week. The tools that build the website and the settings page have fixed versions and checksums too, and the install scripts are published straight from this repository, by a job that runs none of those tools.
 
 ## What it can't protect you from
 
 - **A bad package that nobody has noticed yet.** Some packages run code while the program is built, so one could change a download, and the attestation would still be valid.
 - **A break-in at GitHub.** The checksum comes from the same place as the download, so someone who took over this repository could change both. The attestation shows which workflow built a file, but the updater doesn't check it.
-- **Other people logged in to the same computer.** While the settings page opens, they may be able to see its key in the list of running programs. With it they could change your settings or start the official update, and nothing else.
+- **Other people logged in to the same computer.** While the settings page opens, they may be able to see its address in the list of running programs. The ticket in it works once, so they would have to be quicker than your browser, and the page would then say that it can't connect. They could change your settings or start the official update, and nothing else.
 - **Other programs that run as you.** On GNOME and KDE, one could take Pitterpat's place on the desktop's message bus and be told where the pointer is. Such a program can already do far more than that.
 
 ## What it writes

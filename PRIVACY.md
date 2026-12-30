@@ -1,6 +1,6 @@
 # Privacy policy
 
-As of 2026-12-29. This covers the Pitterpat program, wherever you got it, and its website.
+As of 2026-12-30. This covers the Pitterpat program, wherever you got it, and its website.
 
 **Pitterpat collects nothing about you.** There are no accounts, no statistics, no advertising and no crash reports, and its maker receives nothing from your computer.
 
@@ -16,7 +16,7 @@ It never reads the keyboard, the clipboard, your documents or your browser.
 
 - **The Microsoft Store version** does not go online by itself. Microsoft delivers and updates it under [its own privacy statement](https://privacy.microsoft.com/privacystatement).
 - **Every other version** asks GitHub for the newest version when it starts and once an hour, and downloads it when you agree. You can turn this off with "Check for updates" in the tray menu.
-- **The settings page** is a website that opens in your browser when you choose "Settings…". Your choices go from that page to Pitterpat on your own computer, not to a server. The page keeps the connection in your browser until you close the tab.
+- **The settings page** opens in your browser when you choose "Settings…". It comes from Pitterpat on your own computer, and your choices go back there, not to a server. Up to version 0.7.2 it was part of the website. The page keeps the connection in your browser until you close the tab.
 
 GitHub hosts the downloads and the website. Like any host, it sees your network address when you use them, under [its own privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 

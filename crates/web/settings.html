@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pitterpat settings</title>
+<meta name="theme-color" content="#e2f3f7">
+<link data-trunk rel="css" href="style.css">
+<link data-trunk rel="copy-dir" href="fonts">
+<link data-trunk rel="copy-file" href="../../assets/store/StoreLogo.png">
+<link data-trunk rel="copy-file" href="worker.js">
+<link rel="icon" href="StoreLogo.png">
+<link data-trunk rel="rust" data-bin="pitterpat-web" data-cargo-no-default-features data-wasm-opt="3" data-wasm-opt-params="--all-features">
+</head>
+<body class="connected closed">
+<canvas id="pet" aria-hidden="true"></canvas>
+
+<header class="hero">
+  <div class="intro">
+    <h1><span class="sticker" data-text="Pitterpat">Pitterpat</span></h1>
+    <div class="panel" id="panel">
+      <h2>Settings</h2>
+      <p id="reach" role="status">Choose Settings… from Pitterpat’s tray menu to open this page.</p>
+      <button class="button" id="retry" type="button" hidden>Try again</button>
+      <div class="options" id="controls">
+        <div><h3>Follow speed</h3><div class="stack"><div class="row" id="paces" role="group" aria-label="Follow speed"></div><p class="small">Instant stays right with the cursor.</p></div></div>
+        <div><h3>Nap after</h3><div class="row" id="naps" role="group" aria-label="Nap after"></div></div>
+        <div><h3>Frame limit</h3><div class="row" id="frames" role="group" aria-label="Frame limit, in frames a second"></div></div>
+        <div class="switches" id="switches"></div>
+      </div>
+      <div class="news" id="news"><p id="news-text" role="status"></p><button id="step" type="button" hidden></button></div>
+    </div>
+    <div class="ask">
+      <h2 id="ask-title">Ask it to</h2>
+      <div class="row" id="moods" role="group" aria-labelledby="ask-title"></div>
+    </div>
+    <div class="panel-end">
+      <p class="small">Your settings go straight from this page to the app on this computer. Nothing goes to a server.</p>
+      <p><button class="quiet" id="leave" type="button">Close settings and see the website</button></p>
+    </div>
+  </div>
+  <div id="stage"><canvas id="big" role="img" aria-label="The animal you have chosen"></canvas></div>
+</header>
+
+<main>
+<section class="choose" aria-labelledby="choose-title">
+  <h2 id="choose-title">Pick your animal</h2>
+  <div class="sheet" id="animals" role="group" aria-label="Animal"></div>
+  <div class="options">
+    <div><h3>Coat</h3><div class="row" id="coats" role="group" aria-label="Coat"></div></div>
+    <div><h3>Wearing</h3><div class="row" id="wears" role="group" aria-label="Wearing"></div></div>
+    <div><h3>Size</h3><div class="row" id="sizes" role="group" aria-label="Size"></div></div>
+    <div><h3>Outline</h3><div class="row" id="outlines" role="group" aria-label="Outline"></div></div>
+    <div><h3>Cursor</h3><div class="stack"><div class="row" id="cursors" role="group" aria-label="Cursor"></div><div class="row" id="colours" role="group" aria-label="Cursor colour"></div><p class="small" id="no-cursors" hidden>macOS doesn’t let apps change the cursor, so this only shows here.</p></div></div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <p>Pitterpat is free software under the <a href="https://github.com/RephlexZero/pitterpat/blob/main/LICENSE">GNU GPL, version 3</a>. <a href="https://github.com/RephlexZero/pitterpat">Read the source, or add an animal</a>.</p>
+  <p>The idea of a pet that chases your cursor goes back to Neko in the 1980s.</p>
+</footer>
+</body>
+</html>

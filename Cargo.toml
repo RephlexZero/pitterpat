@@ -12,7 +12,7 @@ homepage = "https://rephlexzero.github.io/pitterpat/"
 
 [workspace.dependencies]
 glam = "0.34"
-pitterpat-core = { path = "crates/core" }
+pitterpat-core = { path = "crates/core", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

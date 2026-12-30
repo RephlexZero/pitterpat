@@ -56,7 +56,7 @@ If Microsoft Defender calls it a trojan, that may be a mistake: new programs wit
 
 ## Use
 
-**Settings…** in the tray menu opens the website connected to your Pitterpat, and what you change there shows on your desktop at once: animal, coat, accessory, size, outline, cursor, follow speed, nap delay, frame limit, dragging and scrolling, sounds, updates and starting with the computer. The page talks straight to the app on your own computer and sends nothing to a server. Your browser may ask whether the page can reach apps on this device; choose Allow.
+**Settings…** in the tray menu opens a page in your browser, and what you change there shows on your desktop at once: animal, coat, accessory, size, outline, cursor, follow speed, nap delay, frame limit, dragging and scrolling, sounds, updates and starting with the computer. The page comes from the app on your own computer, works without the internet and sends nothing to a server.
 
 Most of it is in the tray menu too, along with tricks and pause. The same from a terminal:
 
@@ -120,16 +120,19 @@ cargo run --release -p pitterpat-gym -- fox 2600
 
 Naps, tricks and stretches are posed by hand and blended in with springs. Ears, tails and bellies hang from springs of their own, so they carry on when the animal stops.
 
-The models are not meshes in files. Each is a few dozen rounded shapes in [`animals/`](crates/core/src/animals), melted together, skinned to 33 bones laid out like the real skeleton, with elbows, hocks, a spine and a jaw where they belong, and painted with soft gradients and an ink outline by a small software renderer. The app and the website share all of it.
+The models are not meshes in files. Each is a few dozen rounded shapes in [`animals/`](crates/core/src/animals), melted together, skinned to 33 bones laid out like the real skeleton, with elbows, hocks, a spine and a jaw where they belong, and painted with soft gradients and an ink outline by a small software renderer. The app, its settings page and the website share all of it.
 
 It uses about 11 MB of memory on Linux and, on a Ryzen 5800X, up to 10% of one core while running or flying, 2% while napping and nothing while paused or hidden. It never reads your keyboard, and only goes online to ask GitHub for a newer version.
 
 ## Build
 
 ```sh
+trunk build --config crates/web/Settings.toml
 cargo run --release -p pitterpat
 cd crates/web && trunk serve
 ```
+
+The first line needs [trunk](https://trunkrs.dev) and builds the settings page that goes inside the program. Without it everything works but Settings….
 
 [AGENTS.md](AGENTS.md) explains the layout and how to add an animal.
 

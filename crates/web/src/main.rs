@@ -13,6 +13,8 @@ mod view;
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 mod words;
 
+const SITE: bool = cfg!(feature = "site");
+
 #[cfg(target_arch = "wasm32")]
 fn main() {
     if web_sys::window().is_some() {

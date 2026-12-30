@@ -1,4 +1,4 @@
-use pitterpat_core::link::{Address, PROTOCOL, pairs};
+use pitterpat_core::link::{Address, ENTER, PROTOCOL, pairs};
 use pitterpat_core::look::Look;
 use pitterpat_core::raster::Canvas;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -71,6 +71,8 @@ const SCREENS: [Screen; 2] = [
     Screen { name: "desktop", size: "1440,5000", density: "1", race_in_view: true },
 ];
 
+const TICKET: &str = "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3";
+
 struct FakeApp {
     address: Address,
     heard: Arc<Mutex<Vec<String>>>,
@@ -113,6 +115,40 @@ fn settings_reach_the_app_and_an_older_app_is_offered_an_update() {
     assert!(visit.page.contains("doesn’t know that one yet") && visit.page.contains("Update Pitterpat"));
     let look = format!("POST set look={fox}");
     app.expect(&["GET state ", "POST set speed=1.5", "POST do perform=", &look]);
+}
+
+#[test]
+fn the_page_in_the_app_trades_its_ticket_for_the_key_and_draws_every_animal() {
+    let (site, browser) = match (built("dist-settings"), browser()) {
+        (Ok(site), Ok(browser)) => (site, browser),
+        (site, browser) => {
+            let missing = [site.err(), browser.err()].into_iter().flatten().collect::<Vec<_>>().join(", ");
+            assert!(std::env::var_os("CI").is_none(), "CI has to open the settings, but {missing}");
+            return println!("skipped: {missing}");
+        }
+    };
+    let app = FakeApp::start(true);
+    let hash = app.hash().replace(&app.address.token, TICKET);
+    let visit = open(&site, &browser, &SCREENS[1], CHOOSING_TAKES, &hash, CHOOSING);
+    let broken: Vec<&str> = visit.log.lines().filter(|l| is_failure(l)).collect();
+    assert!(broken.is_empty(), "the page failed:\n{}", broken.join("\n"));
+    assert!(!visit.page.contains(&app.address.token) && !visit.page.contains(TICKET), "a key is on show");
+    assert!(visit.page.contains("Connected. Every change"), "{}", tag_with(&visit.page, "id=\"reach\""));
+    assert!(drawn_size(&tag_with(&visit.page, "id=\"big\"")).is_some(), "the animal was not drawn");
+    let look = format!("POST set look={}", Look::parse("fox").unwrap().code());
+    app.expect(&["POST enter ", "GET state ", "POST set speed=1.5", "POST do perform=", &look]);
+}
+
+#[test]
+fn the_page_in_the_app_explains_itself_without_a_ticket() {
+    let (Ok(site), Ok(browser)) = (built("dist-settings"), browser()) else {
+        return println!("skipped, see the other test");
+    };
+    let visit = open(&site, &browser, &SCREENS[1], PATIENCE[0], "", "");
+    assert!(!visit.log.lines().any(is_failure), "{}", visit.log);
+    assert!(
+        visit.page.contains("<body class=\"connected closed\">") && visit.page.contains("tray menu to open")
+    );
 }
 
 #[test]
@@ -173,7 +209,8 @@ impl FakeApp {
         let head: Vec<String> =
             reader.by_ref().lines().map_while(Result::ok).take_while(|l| !l.is_empty()).collect();
         let mut words = head.first()?.split(' ');
-        let (method, what) = (words.next()?, words.next()?.strip_prefix(start)?);
+        let (method, what) = (words.next()?, words.next()?);
+        let what = what.strip_prefix(start).or(what.strip_prefix(&format!("/{TICKET}/")))?;
         let length =
             head.iter().find_map(|l| l.to_lowercase().strip_prefix("content-length: ")?.parse().ok());
         let mut body = vec![0; length.unwrap_or(0)];
@@ -185,7 +222,12 @@ impl FakeApp {
         let welcome = if answers { "Access-Control-Allow-Origin: *\r\n" } else { "" };
         let speed = pairs(&body).find(|(key, _)| *key == "speed").map_or("1", |(_, value)| value);
         let state = format!("{}speed = {speed}\n", FakeApp::STATE);
-        let state = if leaves_it_there { "" } else { &state };
+        let key = format!("{PROTOCOL}.{}.{}", stream.local_addr().ok()?.port(), start.trim_matches('/'));
+        let state = match what {
+            ENTER => &key,
+            _ if leaves_it_there => "",
+            _ => &state,
+        };
         write!(stream, "HTTP/1.1 {status}\r\n{welcome}Connection: close\r\n\r\n{state}").ok()
     }
 }
@@ -322,17 +364,30 @@ fn is_failure(line: &str) -> bool {
 }
 
 fn built_site() -> Result<PathBuf, String> {
+    built("dist")
+}
+
+fn built(folder: &str) -> Result<PathBuf, String> {
     let web = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let site = web.join("dist");
+    let site = web.join(folder);
     let built = site
         .join("index.html")
         .metadata()
         .and_then(|m| m.modified())
-        .map_err(|_| "crates/web/dist is missing, run trunk build".to_string())?;
-    let sources =
-        ["src", "index.html", "Trunk.toml", "style.css", "worker.js", "../core/src", "../../assets/gaits"];
+        .map_err(|_| format!("crates/web/{folder} is missing, run trunk build"))?;
+    let sources = [
+        "src",
+        "index.html",
+        "Trunk.toml",
+        "settings.html",
+        "Settings.toml",
+        "style.css",
+        "worker.js",
+        "../core/src",
+        "../../assets/gaits",
+    ];
     match sources.iter().any(|s| newest(&web.join(s)) > built) {
-        true => Err("crates/web/dist is older than its sources, run trunk build".into()),
+        true => Err(format!("crates/web/{folder} is older than its sources, run trunk build")),
         false => Ok(site),
     }
 }

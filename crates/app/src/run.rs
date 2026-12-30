@@ -1,5 +1,5 @@
 use crate::desk::Desk;
-use crate::link::{self, Link, Status, Wish};
+use crate::link::{self, Before, Link, Status, Wish};
 use crate::menu::{self, Order};
 use crate::news::{self, News, Update, Wanted};
 use crate::settings::{Settings, folder};
@@ -55,7 +55,11 @@ pub fn run(stage: &mut dyn Stage) -> Result<Ending, Failure> {
     stage.film(settings.obs);
     let mut desk = stage.desk();
     let mut at = start(&desk, stage.pointer());
-    let mut link = Link::resume(status(&settings, &news));
+    let mut link = match link::before_the_update() {
+        Before::Nothing => None,
+        Before::OnTheWebsite => open_settings(status(&settings, &news)),
+        Before::Here { address, shelf } => Link::resume(address, shelf, status(&settings, &news)),
+    };
     refresh_tray(stage, &settings, &news);
     let mut last = Instant::now();
     let mut next = last;
