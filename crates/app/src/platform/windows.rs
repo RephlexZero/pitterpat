@@ -51,6 +51,7 @@ struct Desktop {
     orders: Vec<Order>,
     icon: Option<HICON>,
     taskbar_created: u32,
+    owner: Option<HWND>,
 }
 
 thread_local! {
@@ -289,6 +290,7 @@ impl Windows {
             SetPropW(window, wide("NonRudeHWND").as_ptr(), 1 as HANDLE);
             DESKTOP.with_borrow_mut(|d| {
                 d.taskbar_created = RegisterWindowMessageW(wide("TaskbarCreated").as_ptr());
+                d.owner = Some(owner);
             });
             let mut timer = CreateWaitableTimerExW(
                 null(),
@@ -551,8 +553,8 @@ fn notice(owner: HWND) -> NOTIFYICONDATAW {
     n
 }
 
-fn put_icon(owner: HWND) {
-    let Some(icon) = DESKTOP.with_borrow(|d| d.icon) else {
+fn put_icon() {
+    let Some((owner, icon)) = DESKTOP.with_borrow(|d| d.owner.zip(d.icon)) else {
         return;
     };
     let mut n = notice(owner);
@@ -622,7 +624,7 @@ unsafe extern "system" fn hear(window: HWND, message: u32, w: WPARAM, l: LPARAM)
             0
         }
         m if m == taskbar && m != 0 => {
-            put_icon(window);
+            put_icon();
             0
         }
         _ => unsafe { DefWindowProcW(window, message, w, l) },
@@ -824,7 +826,7 @@ impl Stage for Windows {
             d.menu = items;
             std::mem::replace(&mut d.icon, made)
         });
-        put_icon(self.owner);
+        put_icon();
         if let Some(old) = old {
             unsafe { DestroyIcon(old) };
         }
@@ -915,6 +917,22 @@ mod tests {
         assert_eq!(turned(&records, 4), 1.5);
         assert_eq!(turned(&records, 5), -0.5);
         assert_eq!(turned(&records[..size_of::<RAWINPUT>() / 8], 5), 1.0);
+    }
+
+    #[test]
+    fn a_new_taskbar_gets_one_icon_although_both_windows_hear_of_it() {
+        let mut stage = Windows::open().unwrap();
+        stage.tray(Vec::new(), vec![0xFF_FF_FF_FF; 256], 16);
+        let has_icon = |window| unsafe { Shell_NotifyIconW(NIM_MODIFY, &notice(window)) } != 0;
+        if !has_icon(stage.owner) {
+            return;
+        }
+        let taskbar = DESKTOP.with_borrow(|d| d.taskbar_created);
+        for window in [stage.window, stage.owner] {
+            unsafe { SendMessageW(window, taskbar, 0, 0) };
+        }
+        assert!(has_icon(stage.owner));
+        assert!(!has_icon(stage.window), "there are two icons in the tray");
     }
 
     #[test]

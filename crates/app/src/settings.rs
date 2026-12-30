@@ -59,7 +59,11 @@ fn file() -> PathBuf {
 
 impl Settings {
     pub fn load() -> Settings {
-        std::fs::read_to_string(file()).map(|t| Settings::parse(&t)).unwrap_or_default()
+        std::fs::read(file()).map(|bytes| Settings::salvage(&bytes)).unwrap_or_default()
+    }
+
+    fn salvage(bytes: &[u8]) -> Settings {
+        Settings::parse(&String::from_utf8_lossy(bytes))
     }
 
     pub fn save(&self) -> std::io::Result<()> {
@@ -166,6 +170,13 @@ mod tests {
         assert_eq!(s.look, Look::default());
         assert_eq!(s.speed, 1.0);
         assert_eq!(s.max_fps, 240.0);
+    }
+
+    #[test]
+    fn a_broken_byte_costs_only_its_own_line() {
+        let s = Settings::salvage(b"look = fox.arctic\nsound = true\nspeed = \xff\nupdates = false\n");
+        let look = Look::parse("fox.arctic").unwrap();
+        assert_eq!(s, Settings { look, sound: true, updates: false, ..Settings::default() });
     }
 
     #[test]
