@@ -751,6 +751,38 @@ impl Painter {
                 };
                 light.lerp(fur, worn)
             }
+            Pattern::LeopardCat => {
+                let line = |off: f32, wide: f32| 1.0 - step(wide, 0.035, off.abs());
+                let dots = |u: f32, v: f32, gap: f32, r: f32| {
+                    let row = (v / gap).round();
+                    let across = u / gap + 0.5 * row.rem_euclid(2.0);
+                    let wobble = (across.round() * 17.31 + row * 43.17).sin() * 0.12;
+                    let off = vec2((across - across.round() - wobble) * 0.8, v / gap - row + wobble);
+                    1.0 - step(r * (1.0 + wobble), 0.009, off.length() * gap)
+                };
+                let marks = if head {
+                    let front = step(-0.2, 0.2, local.x);
+                    let crown = line(local.y, 0.07).max(line(local.y.abs() - 0.42, 0.08));
+                    let cheek = line(local.z + 0.12 + 0.25 * (local.y.abs() - 0.6), 0.07);
+                    (crown * step(0.30, 0.10, local.z.max(-local.x * 0.9)))
+                        .max(cheek * step(0.62, 0.08, local.y.abs()) * front)
+                } else if tail {
+                    step(0.15, 0.5, (along * 26.0).cos()).max(step(0.90, 0.08, along))
+                } else if torso {
+                    let round = (p.z - self.centre.z).atan2(p.y.abs()) * 0.15;
+                    let above = step(0.70, 0.12, n.z);
+                    let flank = dots(p.x, round, 0.108, 0.030);
+                    flank + (dots(p.x, p.y, 0.108, 0.030) - flank) * above
+                } else if leg {
+                    dots(p.x, p.z, 0.085, 0.026) * step(0.4, 0.2, n.y.abs())
+                } else {
+                    0.0
+                };
+                let pale = belly.max(muzzle).max(sock(0.035) * 0.7);
+                fur.lerp(light, pale)
+                    .lerp(dark, marks * (1.0 - pale))
+                    .lerp(accent, if ear { 0.9 } else { 0.0 })
+            }
             Pattern::Leopard => {
                 let near = |dots: &[(f32, f32, f32)], from: Vec3| {
                     let d =
