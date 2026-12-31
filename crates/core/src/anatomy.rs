@@ -95,6 +95,7 @@ pub enum Pattern {
     Belt,
     Ape,
     Bear,
+    Teddy,
     Moon,
     Otter,
     Underside,
@@ -165,6 +166,7 @@ pub struct GaitStyle {
     pub wriggle: f32,
     pub sway: f32,
     pub flutter: f32,
+    pub toddle: f32,
     pub max_speed: f32,
     pub max_turn: f32,
     pub thrust: f32,
@@ -179,6 +181,7 @@ impl GaitStyle {
         wriggle: 0.0,
         sway: 0.0,
         flutter: 0.0,
+        toddle: 0.0,
         max_speed: 3.0,
         max_turn: 4.5,
         thrust: 12.0,
@@ -520,6 +523,8 @@ pub const WADDLE: Stride = Stride {
     bounce: 0.1,
     ..WALK
 };
+pub const SCAMPER: Stride =
+    Stride { froude: 0.36, tempo: [0.31, 0.37], stance: [0.42, 0.42], lift: 1.35, bounce: 0.55, ..WADDLE };
 pub const PERCH_HOP: Stride =
     Stride { lands: [0.0; 4], tempo: [0.34, 0.40], rock: 0.10, arch: 0.0, rest: 0.45, ..HOP };
 

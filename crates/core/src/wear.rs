@@ -76,6 +76,10 @@ impl Accessory {
         Accessory::ALL.into_iter().find(|a| a.id().eq_ignore_ascii_case(id.trim()))
     }
 
+    pub fn is_collar(self) -> bool {
+        matches!(self, Accessory::Scarf | Accessory::Bell)
+    }
+
     pub fn parts(self, b: &Blueprint) -> Vec<Part> {
         let crown = b.head_centre + vec3(-0.02, 0.0, b.head_radius.z * 0.94);
         let neck = b.spine.neck.lerp(b.spine.atlas, 0.32);

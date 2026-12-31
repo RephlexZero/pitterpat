@@ -119,6 +119,9 @@ impl Model {
         }
         let mut layers = face_layers(&blueprint, &coat);
         layers.extend(prop_layers(species, &blueprint, &coat));
+        if accessory.is_collar() {
+            layers.retain(|l| l.kind != LayerKind::Fixed || l.bone != THORAX);
+        }
         let meshes = [&mut body, &mut worn].into_iter().chain(layers.iter_mut().map(|l| &mut l.mesh));
         let snout = flatten_snout(&blueprint, meshes);
         let ink = outline_colour(&coat);
@@ -995,6 +998,7 @@ impl Painter {
                 };
                 fur.lerp(dark, sleeve).lerp(light, moon)
             }
+            Pattern::Teddy => fur.lerp(light, belly * 0.75),
             Pattern::Otter => {
                 let face = if head { step(-0.55, 0.75, local.x - local.z * 0.45) } else { 0.0 };
                 let throat = if bone == NECK { step(-0.10, 0.60, n.x - n.z * 0.6) } else { 0.0 };
@@ -1717,6 +1721,36 @@ fn prop_layers(species: Species, b: &Blueprint, coat: &Coat) -> Vec<Layer> {
             let run = [rim + drip, c + drip * 1.12 + Vec3::Z * 0.030, c + drip * 1.16];
             join(&mut pot, tube(&run, 0.013, rgb(0xFFCF6B)));
             vec![prop(LayerKind::Prop, HEAD, c, n, pot)]
+        }
+        Species::Teddy => {
+            let c = vec3(0.215, 0.0, 0.375);
+            let mut heart = blob(c, [Vec3::X * 0.040, Vec3::Y * 0.098, Vec3::Z * 0.086], rgb(0xFF8FA6));
+            for v in &mut heart.vertices {
+                let across = (v.pos.y - c.y).abs() / 0.098;
+                v.pos.z += 0.062 * across.sqrt() - 0.030;
+            }
+            let trunk = [THORAX, LUMBAR, PELVIS, NECK, HEAD];
+            let front: Vec<Part> = b.parts.iter().filter(|p| trunk.contains(&p.bone)).copied().collect();
+            let knot = Skin { parts: &front, at: vec3(0.080, 0.0, 0.450), out: Vec3::X }.touch(Vec3::ZERO);
+            let ribbon = rgb(coat.accent);
+            let mut bow = blob(knot, [Vec3::X * 0.030, Vec3::Y * 0.030, Vec3::Z * 0.030], ribbon);
+            for s in [1.0f32, -1.0] {
+                let mut wing = blob(
+                    knot + vec3(-0.006, 0.066 * s, 0.0),
+                    [Vec3::X * 0.026, Vec3::Y * 0.062, Vec3::Z * 0.052],
+                    ribbon,
+                );
+                for v in &mut wing.vertices {
+                    let out = ((v.pos.y - knot.y).abs() / 0.128).clamp(0.0, 1.0);
+                    v.pos.z = knot.z + (v.pos.z - knot.z) * (0.45 + 0.85 * out);
+                    v.pos.x -= 0.045 * out * out;
+                }
+                join(&mut bow, wing);
+            }
+            vec![
+                prop(LayerKind::Fixed, THORAX, knot, Vec3::X, bow),
+                prop(LayerKind::Prop, THORAX, c, Vec3::X, heart),
+            ]
         }
         Species::Monkey => {
             let (p, n) = on_head(b, 0.0, b.face.mouth_el - 5.0);

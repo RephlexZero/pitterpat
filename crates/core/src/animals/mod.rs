@@ -55,6 +55,7 @@ mod shiba;
 mod squid;
 mod stoat;
 mod tang;
+mod teddy;
 mod tortoise;
 mod turtle;
 mod whaleshark;
@@ -94,6 +95,7 @@ pub enum Species {
     Orangutan,
     Monkey,
     Bear,
+    Teddy,
     WhaleShark,
     Shark,
     Dolphin,
@@ -116,7 +118,7 @@ pub enum Species {
 }
 
 impl Species {
-    pub const ALL: [Species; 50] = [
+    pub const ALL: [Species; 51] = [
         Species::Cat,
         Species::Shiba,
         Species::Fox,
@@ -148,6 +150,7 @@ impl Species {
         Species::Orangutan,
         Species::Monkey,
         Species::Bear,
+        Species::Teddy,
         Species::WhaleShark,
         Species::Shark,
         Species::Dolphin,
@@ -202,6 +205,7 @@ impl Species {
             Species::Orangutan => "orangutan",
             Species::Monkey => "monkey",
             Species::Bear => "bear",
+            Species::Teddy => "teddy",
             Species::WhaleShark => "whaleshark",
             Species::Shark => "shark",
             Species::Dolphin => "dolphin",
@@ -265,6 +269,7 @@ impl Species {
             Species::Orangutan => orangutan::blueprint(),
             Species::Monkey => monkey::blueprint(),
             Species::Bear => bear::blueprint(),
+            Species::Teddy => teddy::blueprint(),
             Species::WhaleShark => whaleshark::blueprint(),
             Species::Shark => shark::blueprint(),
             Species::Dolphin => dolphin::blueprint(),
@@ -294,7 +299,7 @@ impl Species {
     }
 
     pub fn is_winged(self) -> bool {
-        self.is_bird() || self.swim().is_some()
+        self.is_bird() || self == Species::Teddy || self.swim().is_some()
     }
 
     pub fn walkers() -> impl Iterator<Item = Species> {
@@ -407,6 +412,7 @@ impl Species {
             Species::Orangutan => &orangutan::HABITS,
             Species::Monkey => &monkey::HABITS,
             Species::Bear => &bear::HABITS,
+            Species::Teddy => &teddy::HABITS,
             Species::WhaleShark => &whaleshark::HABITS,
             Species::Shark => &shark::HABITS,
             Species::Dolphin => &dolphin::HABITS,

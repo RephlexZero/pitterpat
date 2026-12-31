@@ -22,6 +22,8 @@ Version 0.7.2 fixes KDE under Wayland: clicks and the cursor setting did nothing
 
 Ten more accessories, among them two capes that lift on the run, are in review.
 
+A teddy bear that walks on two feet, asked for in issue 18, makes fifty-one animals. It comes with the next release.
+
 ## Next, in order
 
 1. Watch the first release that goes to the Store by itself, because only that tests the values `AGENTS.md` lists.

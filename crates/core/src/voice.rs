@@ -246,6 +246,15 @@ fn note(species: Species, sound: Sound) -> Note {
         (Species::Bear, Sound::Happy) => {
             Note::new(0.30, [0.90, 1.15, 1.10, 0.85]).times(3, 0.10).trill(16.0).breath(0.20)
         }
+        (Species::Teddy, Sound::Call) => {
+            Note::new(0.55, [0.90, 1.30, 1.15, 0.75]).times(2, 0.14).trill(15.0).breath(0.22)
+        }
+        (Species::Teddy, Sound::Greet | Sound::Play) => {
+            Note::new(0.09, [1.60, 2.10, 2.20, 1.80]).times(2, 0.07).breath(0.10)
+        }
+        (Species::Teddy, Sound::Happy) => {
+            Note::new(0.16, [1.0, 1.35, 1.30, 1.05]).times(4, 0.07).breath(0.16)
+        }
         (_, Sound::Greet) => Note::new(0.24, [1.0, 1.25, 1.35, 1.0]),
         (_, Sound::Play) => Note::new(0.17, [1.0, 1.3, 1.5, 1.55]),
         (_, Sound::Happy) => Note::new(0.80, [1.0, 1.05, 1.05, 0.98]).trill(24.0).breath(0.10),

@@ -1335,7 +1335,7 @@ impl Pet {
         let mut act = match self.state {
             State::Act(mood) => perform(self.species, mood, self.cue()),
             State::Gone => perform(self.species, Mood::Hide, Cue { t: HIDING, ..self.cue() }),
-            _ if self.airy > 0.0 => leap(self.species.is_bird(), self.bound, self.airy),
+            _ if self.airy > 0.0 => leap(self.species.is_winged(), self.bound, self.airy),
             _ => Act::STAND,
         };
         match self.mood() {
@@ -1621,7 +1621,43 @@ impl Pet {
         let nod = -s.velocity.z * 0.05;
         pose.head = Quat::from_rotation_z(heading + self.look[0].at * 0.7)
             * Quat::from_rotation_y((self.look[1].at * 0.6 + nod).clamp(-0.5, 0.5));
+        if self.body.gait.toddle > 0.0 {
+            self.toddle(&mut pose, pace.min(1.0) * self.body.gait.toddle);
+        }
         pose
+    }
+
+    fn toddle(&self, pose: &mut Pose, pace: f32) {
+        let beat = |late: f32| ((self.sim.phase - late) * TAU).sin();
+        let step = |late: f32| ((self.sim.phase - late) * 2.0 * TAU).sin();
+        let going = smooth(pace * 4.0);
+        let running = smooth(pace * 1.8 - 0.35);
+        for foot in &mut pose.feet {
+            foot.z = 0.085 * (foot.z / 0.085).tanh();
+        }
+        let facing = Quat::from_rotation_z(self.sim.heading());
+        let rock = facing * Quat::from_rotation_x(-0.09 * beat(0.0) * going) * facing.inverse();
+        let lean = facing * Quat::from_rotation_y(0.17 * running) * facing.inverse();
+        pose.rotation = lean * rock * pose.rotation;
+        pose.twist += 0.16 * beat(0.10) * going;
+        pose.stretch *= 1.0 + 0.045 * step(0.08) * going;
+        pose.head = pose.head
+            * Quat::from_rotation_x(0.13 * beat(0.12) * going)
+            * Quat::from_rotation_y(-0.10 * running + 0.05 * step(0.16) * going);
+        let (open, raise) = (0.24 + 0.22 * going + 0.54 * running, 0.30 * running);
+        for (side, tilt) in [(0, 1.0), (1, -1.0)] {
+            let swing = tilt * beat(0.06) * (0.06 * going + 0.20 * running);
+            let bob = 0.13 * step(0.14) * running;
+            pose.wings[side] = vec2(raise + swing + bob, open + 0.10 * tilt * beat(0.0) * (going - running));
+            pose.reaching[side] =
+                0.10 * going + 0.46 * running - tilt * beat(0.04) * (0.55 * going - 0.15 * running);
+            pose.tips[side] = 0.30 * running + 0.26 * step(0.26) * running + 0.20 * tilt * beat(0.16) * going;
+        }
+        for (side, ear) in pose.ears.iter_mut().enumerate() {
+            let tilt = if side == 0 { 1.0 } else { -1.0 };
+            *ear += vec2(-0.16 * running + 0.16 * step(0.22) * running, 0.07 * tilt * step(0.18) * going);
+        }
+        pose.mouth = pose.mouth.max(0.55 * running);
     }
 
     fn resting_pose(&self) -> Pose {
@@ -1654,6 +1690,7 @@ impl Pet {
         let fins = b.swim.map_or(0.0, |s| s.fins);
         pose.wings = [0, 1].map(|i| vec2(p.wings[i], fins + (1.0 - fins) * p.spread[i].clamp(0.0, 1.0)));
         pose.tips = p.tips;
+        pose.reaching = p.reaching;
         for (i, arm) in pose.arms.iter_mut().enumerate() {
             *arm = vec2(p.open, p.coil);
             if let Some(side) = [1, 6].iter().position(|front| *front == i) {
