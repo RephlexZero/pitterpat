@@ -601,3 +601,71 @@ fn a_leashed_animal_rests_at_the_edge_of_the_screen() {
         assert!(stage.at.distance(hand(4.0).at + vec2(3.0, 0.0)) < 1.6);
     }
 }
+
+#[test]
+fn every_move_happens_by_itself_even_when_the_pointer_keeps_moving() {
+    for every in [4.0, 9.0] {
+        for s in Species::ALL {
+            let mut stage = Stage::new(s, 60.0);
+            let mut left: Vec<Mood> = s.habits().whims().map(|m| m.mood).collect();
+            let far = (stage.pet.body.gait.max_speed * 1.2).clamp(1.0, 3.0);
+            let path = |t: f32| hover(NEAR + Vec2::from_angle((t / every).floor() * 2.4) * far);
+            stage.watch(200.0, path, |stage, _| left.retain(|m| stage.pet.mood() != Some(*m)));
+            assert!(left.is_empty(), "{} never does {left:?} by itself", s.id());
+        }
+    }
+}
+
+#[test]
+fn every_whim_has_its_turn_before_one_comes_back() {
+    for s in Species::ALL {
+        let mut stage = Stage::new(s, 60.0);
+        stage.pet.temper.nap_after = f32::INFINITY;
+        let count = s.habits().whims().count();
+        let mut order = Vec::new();
+        let mut last = Mood::Idle;
+        stage.watch(
+            count as f32 * 32.0,
+            |_| hover(NEAR),
+            |stage, _| {
+                let now = stage.pet.mood().unwrap_or_default();
+                if now != last && now != Mood::Idle {
+                    order.push(now);
+                }
+                last = now;
+            },
+        );
+        assert!(order.len() >= 2 * count, "{} is too quiet: {order:?}", s.id());
+        for round in order.chunks_exact(count) {
+            assert!(
+                (1..count).all(|i| !round[..i].contains(&round[i])),
+                "{} repeats itself: {round:?}",
+                s.id()
+            );
+        }
+        assert!(order.windows(2).all(|w| w[0] != w[1]), "{} does the same twice: {order:?}", s.id());
+    }
+}
+
+#[test]
+fn a_click_interrupts_a_game_it_started_itself_but_not_one_you_asked_for() {
+    for s in Species::ALL {
+        for wait in [0.4, 0.8, 1.2] {
+            for whim in [true, false] {
+                let mut stage = Stage::new(s, 60.0);
+                stage.pet.begin(Mood::Play);
+                stage.pet.whim = whim.then_some(Whim { mood: Mood::Play, retry: false });
+                stage.play(wait, |_| hover(NEAR));
+                if stage.pet.mood() != Some(Mood::Play) {
+                    continue;
+                }
+                stage.worst = 0.0;
+                stage.click(NEAR);
+                let answers = stage.pet.mood() == Some(Mood::Tap) || stage.pet.errand.is_some();
+                assert_eq!(answers, whim, "{} after {wait}", s.id());
+                stage.play(1.0, |_| hover(NEAR));
+                stage.assert_smooth(0.3, "clicked while it plays");
+            }
+        }
+    }
+}
