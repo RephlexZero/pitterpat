@@ -35,6 +35,9 @@ const LEAVE: f32 = 1.25;
 const DRAGGED: f32 = 0.07;
 const HELD_FOR: f32 = 0.4;
 const DOUBLE: f32 = 0.35;
+const SETTLED: f32 = 1.0;
+const NOTICED: f32 = 1.5;
+const LED: f32 = 0.3;
 const BODY_WIDE: f32 = 0.52;
 const SNAKING: [f32; 5] = [0.75, 0.55, -0.45, -0.85, -0.75];
 const POUNCE: f32 = 1.25;
@@ -112,6 +115,12 @@ impl Press {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+struct Whim {
+    mood: Mood,
+    retry: bool,
+}
+
 struct Dice(u32);
 
 impl Dice {
@@ -154,7 +163,11 @@ pub struct Pet {
     scatter_wait: f32,
     blink: f32,
     still: f32,
-    until_trick: f32,
+    until_whim: f32,
+    whim: Option<Whim>,
+    whims: Vec<Whim>,
+    last_whim: Option<Mood>,
+    pointer_at_start: Option<Vec2>,
     petting: f32,
     petted: f32,
     thrill: f32,
@@ -257,7 +270,11 @@ impl Pet {
             scatter_wait: 0.0,
             blink: 2.0,
             still: 0.0,
-            until_trick: 6.0,
+            until_whim: 6.0,
+            whim: None,
+            whims: Vec::new(),
+            last_whim: None,
+            pointer_at_start: None,
             petting: 0.0,
             petted: 0.0,
             thrill: 0.0,
@@ -531,7 +548,7 @@ impl Pet {
         self.leash.shift(by);
         self.daze.shift(by);
         self.swat.shift(by);
-        let moved = [&mut self.pointer, &mut self.pointer_was, &mut self.errand];
+        let moved = [&mut self.pointer, &mut self.pointer_was, &mut self.pointer_at_start, &mut self.errand];
         moved.into_iter().flatten().for_each(|p| *p -= by);
         if let Some(press) = &mut self.press {
             press.from -= by;
@@ -583,9 +600,9 @@ impl Pet {
         self.since_click = 0.0;
         self.still = 0.0;
         match self.state {
+            State::Act(Mood::Play) if self.whim.is_none() => {}
             State::Act(
-                Mood::Play
-                | Mood::Hide
+                Mood::Hide
                 | Mood::Emerge
                 | Mood::Held
                 | Mood::Fall
@@ -633,7 +650,9 @@ impl Pet {
 
     fn begin(&mut self, mood: Mood) {
         let was = self.state;
+        self.put_back_unseen_whim();
         self.state = State::Act(mood);
+        self.pointer_at_start = self.pointer;
         self.clock = 0.0;
         self.length = seconds(self.species, mood);
         self.variant = (self.dice.unit() * 12.0) as u32;
@@ -646,20 +665,51 @@ impl Pet {
         self.left = if across.abs() < 0.2 { toward < 0.0 } else { across < 0.0 };
         let toward = if self.left { -1.0 } else { 1.0 };
         self.turn = wrap(toward * view - PI * 0.5 - self.sim.heading());
+        if known.is_some() {
+            self.until_whim = self.dice.range(4.0, 10.0);
+        }
         let heard = known.and_then(|m| m.sound);
         self.sounds.extend(heard);
         match mood {
             Mood::Play => self.puff(Glyph::Spark, 0.15),
             Mood::Held => self.sounds.push(Sound::Call),
             Mood::Wake => self.sounds.push(Sound::Yawn),
-            Mood::Idle => {
-                self.until_trick = self.dice.range(4.0, 10.0);
-                if !matches!(was, State::Act(_)) {
-                    self.sounds.push(Sound::Greet);
-                }
-            }
+            Mood::Idle if !matches!(was, State::Act(_)) => self.sounds.push(Sound::Greet),
             _ => {}
         }
+    }
+
+    fn follow_whim(&mut self) {
+        if self.whims.is_empty() {
+            let last = self.last_whim;
+            self.whims.extend(self.species.habits().whims().map(|m| Whim { mood: m.mood, retry: false }));
+            for i in (1..self.whims.len()).rev() {
+                let other = (self.dice.unit() * (i + 1) as f32) as usize;
+                self.whims.swap(i, other);
+            }
+            if self.whims.last().map(|w| w.mood) == last {
+                self.whims.rotate_right(1);
+            }
+        }
+        if let Some(whim) = self.whims.pop() {
+            self.begin(whim.mood);
+            self.whim = Some(whim);
+            self.last_whim = Some(whim.mood);
+        }
+    }
+
+    fn put_back_unseen_whim(&mut self) {
+        let unseen = self.clock < NOTICED.min(self.length);
+        if let Some(whim) = self.whim.take().filter(|w| unseen && !w.retry) {
+            self.whims.insert(0, Whim { retry: true, ..whim });
+        }
+    }
+
+    fn wander_off(&mut self, mood: Mood) {
+        self.finish(mood);
+        self.put_back_unseen_whim();
+        self.state = State::Travel;
+        self.clock = 0.0;
     }
 
     fn scatter(&mut self, glyph: Glyph) {
@@ -769,6 +819,11 @@ impl Pet {
         let gap = self.gap();
         let roaming = self.leash.taut && self.leash.roam > STROLLING;
         let far = if self.leash.taut { roaming } else { gap.is_some_and(|g| g.length() > LEAVE) };
+        let led_away = match (self.pointer, self.pointer_at_start) {
+            (Some(now), Some(then)) => now.distance(then) > LED,
+            _ => true,
+        };
+        let left_behind = far && led_away;
         let stroked = gap.is_some_and(|g| {
             let up = self.model.blueprint.head_centre.z * 0.55;
             let on = vec2(g.x, (g.y - up / PITCH.tan()) * 0.5);
@@ -784,6 +839,9 @@ impl Pet {
         }
         if !self.away && self.is_upset() {
             return;
+        }
+        if matches!(self.state, State::Travel | State::Face(_) | State::Act(Mood::Idle)) {
+            self.until_whim -= TICK;
         }
         match self.state {
             State::Gone => {
@@ -844,9 +902,7 @@ impl Pet {
                     Mood::Hide | Mood::Emerge | Mood::Held | Mood::Fall | Mood::Tumble | Mood::Dizzy
                 );
                 if roaming && (!committed || (mood == Mood::Dizzy && self.clock > 0.9)) {
-                    self.finish(mood);
-                    self.state = State::Travel;
-                    self.clock = 0.0;
+                    self.wander_off(mood);
                     return;
                 }
                 match mood {
@@ -859,22 +915,11 @@ impl Pet {
                         }
                     }
                     Mood::Nap if far && self.still < 0.5 => self.begin(Mood::Wake),
-                    Mood::Idle | Mood::Trick(_) | Mood::Happy if far => {
-                        self.finish(mood);
-                        self.state = State::Travel;
-                        self.clock = 0.0;
-                    }
+                    Mood::Idle if far => self.wander_off(mood),
+                    Mood::Trick(_) | Mood::Happy if left_behind => self.wander_off(mood),
+                    Mood::Play if left_behind && self.whim.is_some() => self.wander_off(mood),
                     Mood::Idle if self.still > self.nap_delay() => self.begin(Mood::Nap),
-                    Mood::Idle => {
-                        self.until_trick -= TICK;
-                        if self.until_trick < 0.0 {
-                            let habits = self.species.habits();
-                            let pick = self.dice.unit() * habits.tricks().count() as f32;
-                            if let Some(trick) = habits.tricks().nth(pick as usize) {
-                                self.begin(trick.mood);
-                            }
-                        }
-                    }
+                    Mood::Idle if self.until_whim < 0.0 && self.clock > SETTLED => self.follow_whim(),
                     _ => {}
                 }
                 if self.puff_wait < 0.0 {
@@ -1855,7 +1900,7 @@ mod tests {
     fn a_new_target_is_followed_at_once_and_without_a_jolt() {
         for s in Species::ALL {
             let tricks = s.habits().tricks().map(|m| m.mood);
-            for mood in tricks.chain([Mood::Idle, Mood::Happy]) {
+            for mood in tricks.chain([Mood::Idle, Mood::Happy, Mood::Play]) {
                 for wait in [12, 40, 75, 110, 150] {
                     let mut pet = Pet::new(s, 0, Accessory::None, 7);
                     let jolt = |p: &Pet| {
@@ -1864,6 +1909,7 @@ mod tests {
                     };
                     let mut worst = 0.0f32;
                     pet.begin(mood);
+                    pet.whim = (mood == Mood::Play).then_some(Whim { mood, retry: false });
                     for _ in 0..wait {
                         pet.update(
                             TICK,
@@ -1878,9 +1924,13 @@ mod tests {
                     }
                     let name = format!("{} {mood:?} {wait}", s.id());
                     let begun = (s.blueprint().gait.max_speed * 0.12).min(0.265);
-                    let far = if matches!(mood, Mood::Trick(_)) { 3.2 } else { 2.915 - begun };
+                    let far = if matches!(mood, Mood::Trick(_) | Mood::Play) { 3.2 } else { 2.915 - begun };
                     assert!(left.length() < far, "{name} is still {} away", left.length());
-                    let most = if matches!(mood, Mood::Trick(_)) { 0.26 } else { 0.2 };
+                    let most = match mood {
+                        Mood::Play => 0.32,
+                        Mood::Trick(_) => 0.26,
+                        _ => 0.2,
+                    };
                     assert!(worst < most, "{name} jumps by {worst}");
                 }
             }

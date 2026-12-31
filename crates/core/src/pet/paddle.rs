@@ -98,6 +98,7 @@ mod tests {
 
     fn travel(s: Species, to: Vec2, fps: f32, mut see: impl FnMut(&Pet)) -> (Vec2, f32) {
         let mut pet = Pet::with_grain(s, 0, Accessory::None, 7, 0.06);
+        pet.until_whim = f32::INFINITY;
         let (mut at, mut came) = (Vec2::ZERO, 0.0);
         for i in 0..(9.0 * fps) as usize {
             at += pet.update(1.0 / fps, Input { pointer: Some(to - at), ..Input::default() });

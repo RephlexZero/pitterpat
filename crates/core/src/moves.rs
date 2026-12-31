@@ -123,6 +123,10 @@ impl Habits {
     pub fn tricks(&self) -> impl Iterator<Item = &'static Move> {
         self.moves.iter().filter(|m| matches!(m.mood, Mood::Trick(_)))
     }
+
+    pub fn whims(&self) -> impl Iterator<Item = &'static Move> {
+        self.moves.iter().filter(|m| m.mood != Mood::Nap)
+    }
 }
 
 pub const FACING: f32 = 0.62;
