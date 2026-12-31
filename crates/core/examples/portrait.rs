@@ -11,7 +11,7 @@ fn main() {
     };
     let look = Look::parse(code).expect("a look code");
     let side: usize = side.parse().expect("a size in pixels");
-    let pet = Pet::with_grain(look.species, look.coat, look.accessory, 1, 0.014);
+    let pet = Pet::of(&look, 1, 0.014);
     let mut canvas = Canvas::default();
     pet.draw_portrait(&mut canvas, side as f32 * 0.9, look.outline);
     let [_, top, _, bottom] = canvas.solid_bounds();

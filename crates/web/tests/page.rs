@@ -32,6 +32,11 @@ const CHOOSING: &str = "
 const press = (which, after) => setTimeout(() => document.querySelector(which).click(), after);
 press('#paces [data-value=\"1.5\"]', 1500);
 press('#moods button', 2000);
+setTimeout(() => {
+  const main = document.getElementById('dye-main');
+  main.value = '#7ec8e8';
+  ['input', 'change'].forEach(e => main.dispatchEvent(new Event(e)));
+}, 1750);
 press('#animals [data-id=fox]', 2500);
 setInterval(() => { document.body.dataset.at = location.href; }, 100);
 ";
@@ -114,7 +119,8 @@ fn settings_reach_the_app_and_an_older_app_is_offered_an_update() {
     assert!(!visit.page.contains(&app.address.token), "the token is still in the page or its address");
     assert!(visit.page.contains("doesn’t know that one yet") && visit.page.contains("Update Pitterpat"));
     let look = format!("POST set look={fox}");
-    app.expect(&["GET state ", "POST set speed=1.5", "POST do perform=", &look]);
+    let dyed = format!("POST set look={}.main-7ec8e8", Look::default().code());
+    app.expect(&["GET state ", "POST set speed=1.5", "POST do perform=", &look, &dyed]);
 }
 
 #[test]
@@ -136,7 +142,8 @@ fn the_page_in_the_app_trades_its_ticket_for_the_key_and_draws_every_animal() {
     assert!(visit.page.contains("Connected. Every change"), "{}", tag_with(&visit.page, "id=\"reach\""));
     assert!(drawn_size(&tag_with(&visit.page, "id=\"big\"")).is_some(), "the animal was not drawn");
     let look = format!("POST set look={}", Look::parse("fox").unwrap().code());
-    app.expect(&["POST enter ", "GET state ", "POST set speed=1.5", "POST do perform=", &look]);
+    let dyed = format!("POST set look={}.main-7ec8e8", Look::default().code());
+    app.expect(&["POST enter ", "GET state ", "POST set speed=1.5", "POST do perform=", &look, &dyed]);
 }
 
 #[test]

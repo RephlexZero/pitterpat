@@ -56,7 +56,7 @@ If Microsoft Defender calls it a trojan, that may be a mistake: new programs wit
 
 ## Use
 
-**Settings…** in the tray menu opens a page in your browser, and what you change there shows on your desktop at once: animal, coat, accessory, size, outline, cursor, follow speed, nap delay, frame limit, dragging and scrolling, sounds, updates and starting with the computer. The page comes from the app on your own computer, works without the internet and sends nothing to a server.
+**Settings…** in the tray menu opens a page in your browser, and what you change there shows on your desktop at once: animal, coat, accessory, any colour you like for both, size, outline, cursor, follow speed, nap delay, frame limit, dragging and scrolling, sounds, updates and starting with the computer. The page comes from the app on your own computer, works without the internet and sends nothing to a server.
 
 Most of it is in the tray menu too, along with tricks and pause. The same from a terminal:
 
@@ -64,6 +64,7 @@ Most of it is in the tray menu too, along with tricks and pause. The same from a
 pitterpat settings                    # open the settings page
 pitterpat wear fox.arctic.scarf.120   # animal, coat, accessory, size
 pitterpat cursor chevron.sky          # or dot.coral, or off
+pitterpat wear cat.main-7ec8e8        # your own colour
 pitterpat list                        # everything it can wear
 pitterpat pause
 pitterpat steady on                   # dragging and scrolling leave it alone

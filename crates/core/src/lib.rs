@@ -4,6 +4,7 @@ mod contour;
 pub mod cursor;
 mod daze;
 pub mod den;
+pub mod dye;
 mod flesh;
 pub mod gaits;
 pub mod glide;

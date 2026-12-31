@@ -6,6 +6,7 @@ use crate::gaits::trained;
 use crate::glide::Glider;
 use crate::leash::Leash;
 use crate::loft::{Bob, Loft};
+use crate::look::Look;
 use crate::model::{CELL, Model};
 use crate::moves::{
     Act, CHANNELS, Cue, FACING, Grip, HIDING, Mood, Posture, Sound, TURNS, Tap, YAW, leap, perform, scrabble,
@@ -214,7 +215,11 @@ impl Pet {
     }
 
     pub fn with_grain(species: Species, coat: usize, accessory: Accessory, seed: u32, grain: f32) -> Pet {
-        Pet::with_model(species, Arc::new(Model::build_at(species, coat, accessory, grain)), seed)
+        Pet::of(&Look { species, coat, accessory, ..Look::default() }, seed, grain)
+    }
+
+    pub fn of(look: &Look, seed: u32, grain: f32) -> Pet {
+        Pet::with_model(look.species, Arc::new(Model::of(look, grain)), seed)
     }
 
     pub fn with_model(species: Species, model: Arc<Model>, seed: u32) -> Pet {
@@ -312,8 +317,8 @@ impl Pet {
         pet
     }
 
-    pub fn dress(&mut self, coat: usize, accessory: Accessory) {
-        self.wear(Arc::new(Model::build(self.species, coat, accessory)));
+    pub fn dress(&mut self, look: &Look) {
+        self.wear(Arc::new(Model::of(look, CELL)));
     }
 
     pub fn wear(&mut self, model: Arc<Model>) {

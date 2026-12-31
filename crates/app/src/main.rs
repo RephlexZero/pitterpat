@@ -29,6 +29,9 @@ Pitterpat, a tiny animal that follows your cursor
   pitterpat                     start (it lives in your tray)
   pitterpat settings            open the settings page in your browser
   pitterpat wear fox.arctic     change animal, coat, accessory, size and outline
+  pitterpat wear cat.main-7ec8e8.bow.wear-ff8800
+                                your own colours: main, pale, marks and detail
+                                for the animal, wear and trim for the accessory
   pitterpat list                show every animal, coat and accessory
   pitterpat cursor dot.sky      a dot or chevron in coral, sun, leaf, sky, grape or pink
   pitterpat cursor off          your usual cursor
@@ -113,7 +116,7 @@ fn command(words: &[&str]) -> Result<(), Failure> {
                 [code] => Look::parse(code)?,
                 _ => Settings::load().look,
             };
-            let model = Model::build_at(look.species, look.coat, look.accessory, 0.012);
+            let model = Model::of(&look, 0.012);
             std::fs::write(file, model.stl(60.0))?;
             println!("saved {file}, 60 mm tall");
             Ok(())
