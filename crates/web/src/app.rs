@@ -1,16 +1,13 @@
-use crate::SITE;
-use pitterpat_core::link::{Address, IDLE_MINUTES, MARK, PROTOCOL, Version, pairs, query};
+use pitterpat_core::link::{Address, MARK, PROTOCOL, Version, pairs, query};
 
 pub const NAPS: [(&str, f32); 5] =
     [("10 sec", 10.0), ("25 sec", 25.0), ("1 min", 60.0), ("5 min", 300.0), ("1 hour", 3600.0)];
 pub const FRAMES: [(&str, f32); 4] = [("30", 30.0), ("60", 60.0), ("120", 120.0), ("240", 240.0)];
-pub const IDLE: f64 = IDLE_MINUTES as f64 * 60_000.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reach {
     Trying,
     Direct,
-    OneWay,
     Lost,
 }
 
@@ -99,14 +96,8 @@ impl App {
 
 pub fn status(reach: Reach) -> &'static str {
     match reach {
-        Reach::Trying if !SITE => "Connecting to Pitterpat on this computer.",
-        Reach::Trying => {
-            "Connecting to Pitterpat on this computer. If your browser asks about your local network or apps on this device, choose Allow."
-        }
+        Reach::Trying => "Connecting to Pitterpat on this computer.",
         Reach::Direct => "Connected. Every change shows on your desktop straight away.",
-        Reach::OneWay => {
-            "Your changes reach the desktop, but this browser won’t let the page hear back. If it asked about your local network, allow that and try again. If it says it can’t connect, go back and choose Settings… from the tray again."
-        }
         Reach::Lost => {
             "Pitterpat isn’t answering any more. Choose Settings… from its tray menu to connect again."
         }

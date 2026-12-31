@@ -6,7 +6,7 @@ use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, SystemTime};
 
 const BROWSERS: [&str; 7] = [
     "google-chrome",
@@ -35,6 +35,7 @@ press('#moods button', 2000);
 press('#animals [data-id=fox]', 2500);
 setInterval(() => { document.body.dataset.at = location.href; }, 100);
 ";
+const STAYING: &str = "setInterval(() => { document.body.dataset.at = location.href; }, 100);";
 const SWIMMING: &str = "
 setTimeout(() => document.querySelector('#animals [data-id=octopus]').click(), 1500);
 setInterval(() => {
@@ -101,20 +102,26 @@ fn the_built_page_draws_every_animal_in_its_true_shape() {
 }
 
 #[test]
-fn settings_reach_the_app_and_an_older_app_is_offered_an_update() {
+fn an_older_app_that_opens_the_website_is_asked_to_update() {
     let (Ok(site), Ok(browser)) = (built_site(), browser()) else {
         return println!("skipped, see the other test");
     };
-    let fox = Look::parse("fox").unwrap().code();
-    let app = FakeApp::start(true);
-    let visit = open(&site, &browser, &SCREENS[1], CHOOSING_TAKES, &app.hash(), CHOOSING);
-    let broken: Vec<&str> = visit.log.lines().filter(|l| is_failure(l)).collect();
-    assert!(broken.is_empty(), "the page failed:\n{}", broken.join("\n"));
-    assert!(!tag_with(&visit.page, "id=\"panel\"").contains("hidden"), "the settings are not shown");
-    assert!(!visit.page.contains(&app.address.token), "the token is still in the page or its address");
-    assert!(visit.page.contains("doesn’t know that one yet") && visit.page.contains("Update Pitterpat"));
-    let look = format!("POST set look={fox}");
-    app.expect(&["GET state ", "POST set speed=1.5", "POST do perform=", &look]);
+    let store = "apps.microsoft.com";
+    for (more, says, leads_to_the_store) in
+        [("", "Check for updates", false), ("&store=true", "Microsoft Store brings", true)]
+    {
+        let app = FakeApp::start();
+        let hash = app.hash() + more;
+        let visit = open(&site, &browser, &SCREENS[1], CHOOSING_TAKES, &hash, STAYING);
+        let broken: Vec<&str> = visit.log.lines().filter(|l| is_failure(l)).collect();
+        assert!(broken.is_empty(), "the page failed:\n{}", broken.join("\n"));
+        assert!(!tag_with(&visit.page, "id=\"moved\"").contains("hidden"), "nobody says what happened");
+        let how = visit.page.split_once("id=\"moved-how\"").and_then(|(_, r)| r.split_once("</p>"));
+        assert!(how.is_some_and(|(how, _)| how.contains(says)), "{how:?}");
+        assert_eq!(tag_with(&visit.page, "id=\"moved-go\"").contains(store), leads_to_the_store);
+        assert!(!visit.page.contains(&app.address.token), "the token is still in the page or its address");
+        assert!(app.heard.lock().unwrap().is_empty(), "the website may not talk to the app");
+    }
 }
 
 #[test]
@@ -127,7 +134,7 @@ fn the_page_in_the_app_trades_its_ticket_for_the_key_and_draws_every_animal() {
             return println!("skipped: {missing}");
         }
     };
-    let app = FakeApp::start(true);
+    let app = FakeApp::start();
     let hash = app.hash().replace(&app.address.token, TICKET);
     let visit = open(&site, &browser, &SCREENS[1], CHOOSING_TAKES, &hash, CHOOSING);
     let broken: Vec<&str> = visit.log.lines().filter(|l| is_failure(l)).collect();
@@ -151,27 +158,6 @@ fn the_page_in_the_app_explains_itself_without_a_ticket() {
     );
 }
 
-#[test]
-fn settings_reach_the_app_even_when_the_browser_hides_its_answers() {
-    let (Ok(site), Ok(browser)) = (built_site(), browser()) else {
-        return println!("skipped, see the other test");
-    };
-    let fox = Look::parse("fox").unwrap().code();
-    let app = FakeApp::start(false);
-    let (mut command, profile) = visit(&site, &browser, &SCREENS[1], 0, &app.hash(), CHOOSING);
-    let mut running =
-        command.arg("--remote-debugging-port=0").stderr(Stdio::null()).spawn().expect("it starts");
-    let look = format!("GET set?speed=1.5&look={fox} ");
-    let begun = Instant::now();
-    while !app.has(&look) && begun.elapsed() < Duration::from_secs(PATIENCE[2]) {
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    let _ = running.kill();
-    let _ = running.wait();
-    let _ = std::fs::remove_dir_all(profile);
-    app.expect(&["GET set?speed=1.5 ", "GET do?perform=", &look]);
-}
-
 impl FakeApp {
     const STATE: &str = "version = 0.0.1\nlook = cat.ginger\ncursor = off\ncursors = true\nspeed = 1\n";
 
@@ -189,7 +175,7 @@ impl FakeApp {
         }
     }
 
-    fn start(answers: bool) -> FakeApp {
+    fn start() -> FakeApp {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
         let address = Address::new(listener.local_addr().expect("an address").port(), [0x5A; 16]);
         assert_eq!(address.protocol, PROTOCOL);
@@ -198,13 +184,13 @@ impl FakeApp {
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
                 let (heard, start) = (heard.clone(), format!("/{}/", address.token));
-                std::thread::spawn(move || FakeApp::answer(stream, &start, &heard, answers));
+                std::thread::spawn(move || FakeApp::answer(stream, &start, &heard));
             }
         });
         app
     }
 
-    fn answer(mut stream: TcpStream, start: &str, heard: &Mutex<Vec<String>>, answers: bool) -> Option<()> {
+    fn answer(mut stream: TcpStream, start: &str, heard: &Mutex<Vec<String>>) -> Option<()> {
         let mut reader = BufReader::new(stream.try_clone().ok()?);
         let head: Vec<String> =
             reader.by_ref().lines().map_while(Result::ok).take_while(|l| !l.is_empty()).collect();
@@ -219,7 +205,7 @@ impl FakeApp {
         heard.lock().ok()?.push(format!("{method} {what} {body}"));
         let leaves_it_there = method == "GET" && what != "state";
         let status = if leaves_it_there { "204 No Content" } else { "200 OK" };
-        let welcome = if answers { "Access-Control-Allow-Origin: *\r\n" } else { "" };
+        let welcome = "Access-Control-Allow-Origin: *\r\n";
         let speed = pairs(&body).find(|(key, _)| *key == "speed").map_or("1", |(_, value)| value);
         let state = format!("{}speed = {speed}\n", FakeApp::STATE);
         let key = format!("{PROTOCOL}.{}.{}", stream.local_addr().ok()?.port(), start.trim_matches('/'));
@@ -233,7 +219,7 @@ impl FakeApp {
 }
 
 #[test]
-fn the_page_runs_only_its_own_files_and_talks_only_to_this_computer() {
+fn the_page_runs_only_its_own_files_and_talks_only_to_its_own_server() {
     let Ok(site) = built_site() else {
         return println!("skipped, see the other test");
     };
@@ -242,7 +228,7 @@ fn the_page_runs_only_its_own_files_and_talks_only_to_this_computer() {
     for rule in [
         "default-src 'none';",
         "script-src 'self' 'wasm-unsafe-eval';",
-        "connect-src 'self' http://127.0.0.1:*;",
+        "connect-src 'self';",
         "base-uri 'none';",
     ] {
         assert!(policy.contains(rule), "{rule} is missing from {policy}");
@@ -304,8 +290,8 @@ fn check(site: &Path, browser: &Path, screen: &Screen) {
         }
     }
     let visit = visit.expect("the page was opened");
-    let ordinary = tag_with(&visit.page, "id=\"panel\"").contains("hidden");
-    assert!(ordinary && !visit.page.contains("connected"), "{name}: a visitor without the app sees settings");
+    let ordinary = tag_with(&visit.page, "id=\"moved\"").contains("hidden");
+    assert!(ordinary, "{name}: somebody without the app is asked to update it");
     assert!(visit.page.contains(RETURNED), "{name}: the animals never came back after leaving the page");
     let truth = picture_ratio();
     for (which, tag) in canvases(&visit.page, screen) {

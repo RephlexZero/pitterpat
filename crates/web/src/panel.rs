@@ -1,5 +1,4 @@
-use crate::SITE;
-use crate::app::{App, FRAMES, IDLE, NAPS, Outcome, Pairs, Reach, Step, news, status};
+use crate::app::{App, FRAMES, NAPS, Outcome, Pairs, Reach, Step, news, status};
 use crate::page::{Shared, document, find, make, on, press, refresh, window};
 use pitterpat_core::cursor::Cursor;
 use pitterpat_core::link::{Address, ENTER, NOW, PACES, Version};
@@ -9,7 +8,6 @@ use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{Element, HtmlElement, RequestCache, RequestCredentials, RequestInit, Storage};
 
 const KEPT: &str = "pitterpat-app";
-const KEPT_DIRECT: &str = "pitterpat-app-direct";
 const WEBSITE: &str = env!("CARGO_PKG_HOMEPAGE");
 const SETTLE: i32 = 900;
 const LONGEST_UPDATE: f64 = 90_000.0;
@@ -33,7 +31,6 @@ pub struct Panel {
     turn: u32,
     watching: bool,
     wants_update: bool,
-    last_told: f64,
     has_ticket: bool,
 }
 
@@ -49,9 +46,6 @@ impl Panel {
         let kept = || App::parse(&storage()?.get_item(KEPT).ok()??);
         let is_fresh = fresh.is_some();
         let app = fresh.or_else(kept)?;
-        if is_fresh {
-            keep(KEPT_DIRECT, "");
-        }
         let look = Look::parse(app.get("look")).unwrap_or_default();
         let cursor = cursor_of(&app);
         let mut panel = Panel {
@@ -65,8 +59,7 @@ impl Panel {
             turn: 0,
             watching: false,
             wants_update: false,
-            last_told: js_sys::Date::now(),
-            has_ticket: is_fresh && !SITE,
+            has_ticket: is_fresh,
         };
         panel.keep();
         Some(panel)
@@ -126,8 +119,7 @@ pub fn open(page: &Shared) {
         if let Some(s) = storage() {
             let _ = s.remove_item(KEPT);
         }
-        let location = window().location();
-        let _ = if SITE { location.reload() } else { location.assign(WEBSITE) };
+        let _ = window().location().assign(WEBSITE);
     });
     let p = page.clone();
     on(&window(), "focus", move |_: web_sys::Event| {
@@ -205,7 +197,7 @@ fn draw(page: &Shared) {
     let lost = p.reach == Reach::Lost;
     let restarting = p.outcome == Outcome::Restarting && !lost;
     say("reach", if restarting { "One moment, this page reconnects by itself." } else { status(p.reach) });
-    show("retry", matches!(p.reach, Reach::OneWay | Reach::Lost));
+    show("retry", lost);
     show("news", !lost);
     let (text, step) = news(&p.app, p.outcome, p.refused, Version::running());
     say("news-text", &text);
@@ -273,11 +265,7 @@ pub fn dress(page: &Shared) {
 }
 
 fn tell(page: &Shared, what: &'static str, text: String) {
-    let Some((reach, url, quiet_for)) = with(page, |p| {
-        let now = js_sys::Date::now();
-        let quiet_for = now - std::mem::replace(&mut p.last_told, now);
-        (p.reach, p.app.address.url(what), quiet_for)
-    }) else {
+    let Some((reach, url)) = with(page, |p| (p.reach, p.app.address.url(what))) else {
         return;
     };
     match reach {
@@ -295,11 +283,7 @@ fn tell(page: &Shared, what: &'static str, text: String) {
                 }
             });
         }
-        Reach::OneWay if quiet_for > IDLE => lose(page),
-        Reach::Trying | Reach::OneWay if SITE => {
-            let _ = window().location().assign(&format!("{url}?{text}"));
-        }
-        Reach::Trying | Reach::OneWay | Reach::Lost => {}
+        Reach::Trying | Reach::Lost => {}
     }
 }
 
@@ -345,18 +329,10 @@ fn connect(page: &Shared) {
     spawn_local(async move {
         let url = enter(&page).await.unwrap_or(url);
         let state = talk(&url, None).await;
-        let was_direct = storage().and_then(|s| s.get_item(KEPT_DIRECT).ok()?).is_some_and(|v| !v.is_empty());
-        with(&page, |p| {
-            p.reach = match (&state, was_direct) {
-                (Some(_), _) => Reach::Direct,
-                (None, false) if SITE => Reach::OneWay,
-                (None, _) => Reach::Lost,
-            }
-        });
+        with(&page, |p| p.reach = if state.is_some() { Reach::Direct } else { Reach::Lost });
         let Some(state) = state else {
             return draw(&page);
         };
-        keep(KEPT_DIRECT, "yes");
         let waiting = with(&page, |p| p.changed.render());
         match waiting.filter(|w| !w.is_empty()) {
             Some(changes) => tell(&page, "set", changes),

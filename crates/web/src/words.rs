@@ -46,6 +46,19 @@ pub const SYSTEMS: [System; 3] = [
     },
 ];
 
+pub fn moved(from_store: bool) -> (&'static str, Option<(&'static str, &'static str)>) {
+    match from_store {
+        true => (
+            "The settings now live inside Pitterpat itself, and your copy is from before that. The Microsoft Store brings you the new version by itself. If its page has an Update button, you can have it now. Until then, most settings are in the tray menu too.",
+            Some(("Open the Microsoft Store", "https://apps.microsoft.com/detail/9PDSW1P0888D")),
+        ),
+        false => (
+            "The settings now live inside Pitterpat itself, and your copy is from before that. Choose Update at the top of its tray menu. If that isn’t there, tick “Check for updates” in the same menu and wait a moment, or install it again as shown below, which keeps your settings.",
+            None,
+        ),
+    }
+}
+
 pub const STAGES: [&str; 5] = ["Round 0", "Round 130", "Round 433", "Round 1,300", "Round 2,600"];
 
 pub const SIZES: [(&str, u32); 5] =

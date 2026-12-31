@@ -13,6 +13,7 @@ mod view;
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 mod words;
 
+#[cfg(target_arch = "wasm32")]
 const SITE: bool = cfg!(feature = "site");
 
 #[cfg(target_arch = "wasm32")]

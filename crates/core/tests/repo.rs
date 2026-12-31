@@ -311,9 +311,8 @@ fn tools_come_with_a_checksum_and_updates_wait_two_weeks() {
 fn the_settings_page_looks_like_the_website() {
     let (site, page) = (read("crates/web/index.html"), read("crates/web/settings.html"));
     let known: BTreeSet<&str> = site.lines().map(str::trim).collect();
-    let body = page.split_once("<canvas").expect("the page has a body").1;
-    let own = body.lines().skip(1).map(str::trim).filter(|l| !known.contains(l));
-    let own = own.filter(|l| !["id=\"panel\"", "id=\"reach\""].iter().any(|id| l.contains(id)));
+    let shared = page.split_once("<main>").expect("the page has a main part").1;
+    let own = shared.lines().map(str::trim).filter(|l| !known.contains(l));
     none(own.map(String::from).collect(), "index.html has these lines differently");
 }
 
