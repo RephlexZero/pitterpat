@@ -4,6 +4,8 @@ As of 2026-12-31 (log.md to 2026-12-31).
 
 ## In progress
 
+Version 0.9.0 makes sixty-three animals: six fish, six birds, and a teddy bear that walks on two feet (issue 18). It redraws the eel and the jellyfish, lets squid, octopus and jellyfish thrust, adds a leopard coat for the cat, two kitsune coats for the fox and ten accessories, and lets every animal do all of its moves by itself.
+
 Version 0.8.0 moves the settings page from the website into the app, keeps a damaged settings file, and shows one tray icon after Explorer restarts. Versions up to 0.7.2 still open the website, which now asks them to update.
 
 Animals and accessories can take colours of your own, picked on the settings page. Not tried yet in Firefox, in Safari, or on Windows and macOS.
@@ -19,10 +21,6 @@ Version 0.7.1 adds a switch to ignore dragging and scrolling (issue 7) and a new
 The Microsoft Store version went live on 2026-12-30, because Smart App Control blocks programs without a signature and the Store signs what it delivers. The website and the README offer it first on Windows. The zip stays.
 
 Version 0.7.2 fixes KDE under Wayland: clicks and the cursor setting did nothing there (issues 13 and 14). Both work in KWin 6.6, still to be tried on somebody's real KDE desktop.
-
-Ten more accessories, among them two capes that lift on the run, are in review.
-
-A teddy bear that walks on two feet, asked for in issue 18, makes fifty-one animals. It comes with the next release.
 
 ## Next, in order
 

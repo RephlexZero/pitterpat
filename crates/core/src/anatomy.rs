@@ -111,6 +111,15 @@ pub enum Pattern {
     Clover,
     Bands,
     LeopardCat,
+    Trout,
+    Barred,
+    Lateral,
+    Scaled,
+    Kingfisher,
+    Eagle,
+    Owl,
+    Heron,
+    Peacock,
 }
 
 #[derive(Clone, Copy, Debug)]

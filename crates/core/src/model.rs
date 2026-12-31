@@ -6,7 +6,7 @@ use crate::look::Look;
 use crate::rig::Pose;
 use crate::sdf::{Points, Shape, smooth_min};
 use crate::wear::Accessory;
-use glam::{Vec3, vec2, vec3};
+use glam::{FloatExt, Vec3, vec2, vec3};
 use std::ops::Range;
 
 fn greatest<const N: usize>(of: &[f32]) -> [usize; N] {
@@ -415,6 +415,7 @@ struct Painter {
     head: Vec3,
     head_r: Vec3,
     neck: Vec3,
+    atlas: Vec3,
     top: f32,
     eyes: [Vec3; 2],
     cheeks: [Vec3; 2],
@@ -510,6 +511,7 @@ impl Painter {
             head: b.head_centre,
             head_r: b.head_radius,
             neck: b.spine.neck,
+            atlas: b.spine.atlas,
             top: b.bulk.iter().filter(|l| l.bone < NECK).fold(0.1, |a, l| a.max(l.centre.z + l.radius.z)),
             eyes: [1.0, -1.0].map(|s| on_head(b, b.face.eye_az * s, b.face.eye_el).0),
             cheeks: [1.0, -1.0].map(|s| on_head(b, b.face.cheek.x * s, b.face.cheek.y).0),
@@ -541,6 +543,23 @@ impl Painter {
             return step(0.05, 0.25, -n.z);
         }
         step(0.20, 0.20, (self.centre.z - p.z) * 3.2 - n.z * 0.35)
+    }
+
+    fn train(&self, p: Vec3) -> Vec3 {
+        let along = p.distance(self.tail[0].with_y(p.y)) / 0.118;
+        let row = along.floor();
+        let across = p.y / 0.105 + if row.rem_euclid(2.0) < 0.5 { 0.0 } else { 0.5 };
+        let off = vec2(along - row - 0.5, across - across.round()).length();
+        let [fur, light, _, accent] = self.tones;
+        accent.lerp(light, 1.0 - step(0.36, 0.10, off)).lerp(fur, 1.0 - step(0.21, 0.10, off))
+    }
+
+    fn lattice(&self, p: Vec3, [long, round]: [f32; 2], wide: f32) -> (f32, f32) {
+        let turn = p.y.atan2(p.z - self.centre.z + 0.10) / round;
+        let row = (p.x / long).floor();
+        let turn = turn + if row.rem_euclid(2.0) < 0.5 { 0.0 } else { 0.5 };
+        let off = vec2(p.x / long - row - 0.5, turn - turn.round());
+        (row.rem_euclid(3.0) - 1.0, 1.0 - step(wide, 0.14, off.length()))
     }
 
     fn quill(&self, shape: &Shape, p: Vec3) -> Vec3 {
@@ -1121,13 +1140,114 @@ impl Painter {
                 let clover =
                     if head && n.z > 0.0 { 1.0 - step(0.055, 0.05, (lobe - 0.22).abs()) } else { 0.0 };
                 let rim = if head { 1.0 - step(-0.30, 0.25, local.z) } else { 0.0 };
-                fur.lerp(light, rim.max(if arm { 0.55 } else { 0.0 })).lerp(accent, clover * 0.8)
+                let rib = step(0.35, 0.5, (local.y.atan2(local.x) * 10.0).cos());
+                let rib = if head {
+                    rib * step(0.45, 0.25, local.truncate().length()) * step(0.05, 0.2, -local.x)
+                } else {
+                    0.0
+                };
+                fur.lerp(light, rim.max(rib * 0.45).max(if arm { 0.45 } else { 0.0 }))
+                    .lerp(accent, clover * 0.9)
             }
             Pattern::Bands => {
                 let front = if torso { step(0.35, 0.3, n.x) } else { 0.0 };
                 let every = if tail { (along * 20.0).cos() } else { (p.z * 68.0).cos() };
                 let band = if torso || tail { step(0.35, 0.5, every) } else { 0.0 };
                 fur.lerp(dark, band * 0.55 * (1.0 - front)).lerp(light, front.max(muzzle * 0.5))
+            }
+            Pattern::Trout => {
+                let (row, spot) = self.lattice(p, [0.078, 0.36], 0.30);
+                let high = step(0.045, 0.04, p.z - self.centre.z + 0.01 * row);
+                let spot = if limb { 0.0 } else { spot * high };
+                let flank = 1.0 - step(0.036, 0.024, (p.z - self.centre.z + 0.004).abs());
+                let flank =
+                    if limb || head && local.x > 0.45 { 0.0 } else { flank * step(0.3, 0.4, n.y.abs()) };
+                fur.lerp(light, self.underside(bone, p, n)).lerp(accent, flank * 0.9).lerp(dark, spot * 0.85)
+            }
+            Pattern::Barred => {
+                let bar = step(0.25, 0.5, ((p.x - self.centre.x) * 58.0 + 0.8 * (p.z * 21.0).sin()).cos());
+                let on = if limb || head && local.x > -0.1 { 0.0 } else { bar };
+                let under = self.underside(bone, p, n);
+                fur.lerp(light, under).lerp(dark, on * 0.62 * (1.0 - under))
+            }
+            Pattern::Lateral => {
+                let jag = 0.030 + 0.012 * (p.x * 74.0).cos();
+                let line = 1.0 - step(jag, 0.014, (p.z - self.centre.z - 0.012).abs());
+                let line =
+                    if limb || head && local.x > 0.72 { 0.0 } else { line * step(0.2, 0.3, n.y.abs()) };
+                fur.lerp(light, self.underside(bone, p, n)).lerp(dark, line * 0.80)
+            }
+            Pattern::Scaled => {
+                let on = if limb || head && local.x > -0.2 { 0.0 } else { 1.0 };
+                let (u, v) = (p.x / 0.076, (p.z - self.centre.z) / 0.066);
+                let column = u.floor();
+                let v = v + if column.rem_euclid(2.0) < 0.5 { 0.0 } else { 0.5 };
+                let off = vec2(u - column, (v - v.round()) * 1.5).length();
+                let edge = (1.0 - step(0.15, 0.16, (off - 0.82).abs())) * step(0.3, 0.4, n.y.abs());
+                fur.lerp(light, self.underside(bone, p, n)).lerp(dark, edge * on * 0.55)
+            }
+            Pattern::Kingfisher => {
+                let back = step(-0.10, 0.10, local.z - 0.30 * local.x);
+                let cheek = if head { (1.0 - back) * step(-0.35, 0.10, local.x) } else { 0.0 };
+                let bib = if head { step(0.62, 0.12, -local.z) * step(0.0, 0.2, local.x) } else { 0.0 };
+                let nape = if head { (1.0 - back) * (1.0 - step(-0.35, 0.10, local.x)) } else { 0.0 };
+                let front = if torso { step(0.10, 0.16, n.x * 0.9 - n.z * 0.25) } else { 0.0 };
+                let bars = if head { step(0.45, 0.5, (local.x * 13.0).cos()) * back * 0.35 } else { 0.0 };
+                fur.lerp(dark, bars.max(if wing { 0.75 } else { 0.0 }))
+                    .lerp(accent, cheek.max(front))
+                    .lerp(light, bib.max(nape))
+            }
+            Pattern::Eagle => {
+                let ragged = 0.018 * (p.y.atan2(p.x) * 9.0).cos();
+                let brink = (self.neck.z + 0.035).max(self.neck.z.lerp(self.atlas.z, 0.35));
+                let hood = step(brink + ragged, 0.018, p.z);
+                let hood = if head {
+                    1.0
+                } else if bone <= NECK {
+                    hood
+                } else {
+                    0.0
+                };
+                let flecks = if torso {
+                    step(0.45, 0.5, (p.z * 70.0).cos() * (p.y * 60.0).cos()) * belly
+                } else {
+                    0.0
+                };
+                fur.lerp(dark, if wing { 0.75 } else { flecks * 0.35 })
+                    .lerp(light, hood.max(if tail { 1.0 } else { 0.0 }))
+            }
+            Pattern::Owl => {
+                let disc = near_eye / 0.112;
+                let front = step(0.25, 0.2, local.x);
+                let face = if head { (1.0 - step(1.0, 0.10, disc)) * front } else { 0.0 };
+                let rim = if head { (1.0 - step(0.10, 0.12, (disc - 1.06).abs())) * front } else { 0.0 };
+                let row = (p.z / 0.058).floor();
+                let across = p.y / 0.066 + if row.rem_euclid(2.0) < 0.5 { 0.0 } else { 0.5 };
+                let dot = vec2(across - across.round(), (p.z / 0.058 - row - 0.5) * 0.8).length();
+                let fleck = if torso { (1.0 - step(0.24, 0.14, dot)) * belly } else { 0.0 };
+                let bars = if wing { step(0.3, 0.5, (p.y.abs() * 62.0).cos()) * 0.45 } else { 0.0 };
+                fur.lerp(light, (belly * 0.9).max(face))
+                    .lerp(dark, rim.max(fleck * 0.75).max(if wing { 0.55 } else { 0.0 }))
+                    .lerp(light, bars)
+            }
+            Pattern::Heron => {
+                let line = self.eyes[0].z + 0.034 - 0.05 * local.x;
+                let brow = if head { 1.0 - step(0.022, 0.014, (p.z - line).abs()) } else { 0.0 };
+                let brow = brow * (1.0 - step(0.70, 0.12, local.x));
+                let pale = if head || bone == NECK { 0.9 } else { belly * 0.8 };
+                let dash = if bone == NECK { step(0.4, 0.5, (p.z * 78.0).cos()) } else { 0.0 };
+                let dash = dash * step(0.0, 0.012, 0.022 - p.y.abs()) * step(0.2, 0.3, n.x);
+                let tips = if wing { step(0.24, 0.05, p.y.abs()) } else { 0.0 };
+                fur.lerp(light, pale).lerp(dark, brow.max(dash * 0.7).max(tips))
+            }
+            Pattern::Peacock => {
+                let mask = if head { 1.0 - step(0.060, 0.022, near_eye) } else { 0.0 };
+                let bars = if wing { step(0.2, 0.5, (p.y.abs() * 60.0).cos()) * 0.5 } else { 0.0 };
+                let low = if torso { step(0.05, 0.12, self.neck.z - 0.06 - p.z) } else { 0.0 };
+                fur.lerp(accent, low * 0.55)
+                    .lerp(light, mask.max(if wing { 0.8 } else { 0.0 }))
+                    .lerp(dark, bars)
+                    .lerp(self.train(p), if tail { 1.0 } else { 0.0 })
             }
             Pattern::Mask if self.biped => {
                 let face = if head {
@@ -1310,7 +1430,7 @@ fn face_layers(b: &Blueprint, coat: &Coat) -> Vec<Layer> {
     let around_eye = rgb(match coat.pattern {
         Pattern::Panda => coat.dark,
         Pattern::Fleece => coat.accent,
-        Pattern::Ape | Pattern::Orca => coat.light,
+        Pattern::Ape | Pattern::Orca | Pattern::Eagle | Pattern::Owl => coat.light,
         _ => coat.fur,
     });
     let bright = |c: Vec3| luminance(c) > 0.42;
@@ -1582,6 +1702,36 @@ fn prop_layers(species: Species, b: &Blueprint, coat: &Coat) -> Vec<Layer> {
             let c = b.foot(2).with_y(0.0) - Vec3::Z * 0.020;
             let perch = tube(&[c - Vec3::Y * 0.24, c, c + Vec3::Y * 0.24], 0.024, rgb(0xDDB892));
             vec![prop(LayerKind::Prop, PELVIS, c, Vec3::X, perch)]
+        }
+        Species::Kingfisher | Species::Heron => {
+            let tip =
+                b.parts.iter().filter(|p| p.bone == HEAD).map(|p| p.shape.bounds().1.x).fold(0.0, f32::max);
+            let c = vec3(tip - 0.090, 0.0, b.spine.jaw.z);
+            let mut fish = blob(c, [Vec3::X * 0.032, Vec3::Y * 0.086, Vec3::Z * 0.040], rgb(0xB9CBE6));
+            for up in [1.0, -1.0] {
+                let axes = [Vec3::X * 0.016, vec3(0.0, 0.036, 0.024 * up), vec3(0.0, -0.012, 0.022 * up)];
+                join(&mut fish, blob(c + vec3(0.0, 0.100, 0.020 * up), axes, rgb(0x8FA9D2)));
+            }
+            vec![prop(LayerKind::Prop, HEAD, c, Vec3::X, fish)]
+        }
+        Species::Peacock => {
+            let c = vec3(-0.190, 0.0, 0.370);
+            let [fur, light, _, accent] = [coat.fur, coat.light, coat.dark, coat.accent].map(rgb);
+            let mut fan = blob(c, [Vec3::X * 0.016, Vec3::Y * 0.330, Vec3::Z * 0.330], accent * 0.90);
+            for (count, long, wide) in [(7, 0.300, 0.050), (11, 0.455, 0.058)] {
+                for i in 0..count {
+                    let turn = std::f32::consts::PI * (0.02 + 0.96 * i as f32 / (count - 1) as f32);
+                    let out = vec3(0.0, turn.cos(), turn.sin());
+                    let front = Vec3::X * if count == 7 { 0.022 } else { 0.004 };
+                    let end = c + out * long + front;
+                    join(&mut fan, tube(&[c + out * 0.12, end], 0.020, accent));
+                    for (r, near, tone) in [(1.0, 0.0, accent), (0.70, 0.014, light), (0.42, 0.028, fur)] {
+                        let axes = [Vec3::X * 0.018, out.cross(Vec3::X) * wide * r, out * wide * 1.15 * r];
+                        join(&mut fan, blob(end + Vec3::X * near, axes, tone));
+                    }
+                }
+            }
+            vec![prop(LayerKind::Prop, PELVIS, c, Vec3::X, fan)]
         }
         Species::Frog => {
             let c = b.spine.jaw + vec3(0.115, 0.0, -0.055);

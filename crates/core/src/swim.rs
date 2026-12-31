@@ -16,6 +16,10 @@ const SQUEEZE: f32 = 0.38;
 const SPRINT: f32 = 1.6;
 const WHIPS: f32 = 13.0;
 const PRIMES: f32 = 2.6;
+const THRUSTS: f32 = 1.50;
+const SPENDS: f32 = 0.36;
+const KICKS: f32 = 13.0;
+const DRAGS: f32 = 2.3;
 
 pub const ARMS: usize = 8;
 pub const ARM_BONES: usize = 3;
@@ -97,6 +101,7 @@ pub struct Swimmer {
     pub effort: f32,
     pub phase: f32,
     pub sleek: f32,
+    curl: f32,
     kicking: bool,
 }
 
@@ -109,6 +114,7 @@ impl Swimmer {
         effort: IDLES,
         phase: 0.0,
         sleek: 0.0,
+        curl: 0.0,
         kicking: true,
     };
 
@@ -146,10 +152,12 @@ impl Swimmer {
         let speed = self.velocity.length();
         let share = (speed / s.speed).min(SPRINT);
         self.sleek += (share.min(1.0) - self.sleek) * (1.0 - (-dt * STREAMS).exp());
+        self.curl += ((self.spin * 0.10).clamp(-0.42, 0.42) - self.curl) * (1.0 - (-dt * STREAMS).exp());
         let gained = ((speed - was) / dt).clamp(-12.0, 12.0);
         let hard = IDLES + 0.72 * share + 0.05 * gained.max(0.0) + 0.05 * self.spin.abs();
+        let jets = s.stroke == Stroke::Jet && wish.course.is_some();
         let wanted =
-            if self.kicking || speed < s.speed * 0.3 { hard.min(1.15) } else { IDLES + 0.18 * share };
+            if jets || self.kicking || speed < s.speed * 0.3 { hard.min(1.15) } else { IDLES + 0.18 * share };
         self.effort += (wanted - self.effort) * (1.0 - (-dt * 6.0).exp());
         let caught_out = s.stroke == Stroke::Jet && wish.course.is_some() && speed < wish.speed * 0.45;
         let primes = if caught_out && self.phase.fract() > SQUEEZE { PRIMES } else { 1.0 };
@@ -169,14 +177,10 @@ impl Swimmer {
         } else if ahead < goal * 0.86 {
             self.kicking = true;
         }
-        let beat = if s.stroke == Stroke::Jet {
-            let t = self.phase.fract();
-            if t < SQUEEZE { 2.3 * (PI * t / SQUEEZE).sin() } else { 0.0 }
-        } else {
-            1.0
-        };
-        let ahead = if goal > ahead {
-            let push = s.push * zest * zest.max(1.0) * beat;
+        let ahead = if s.stroke == Stroke::Jet && goal > s.speed * 0.25 {
+            self.thrust(goal, ahead, zest.max(1.0), dt)
+        } else if goal > ahead {
+            let push = s.push * zest * zest.max(1.0);
             let push = if self.kicking || goal > s.speed { push } else { 0.0 };
             let drag = if push > 0.0 { 0.0 } else { (goal * 0.84 - ahead).min(0.0) * 0.35 * dt };
             (ahead + push * dt + drag).min(goal * 1.05)
@@ -187,13 +191,29 @@ impl Swimmer {
         self.velocity = along * ahead + slip * (-dt * SLIPS * zest.max(1.0)).exp();
     }
 
+    fn refill(&self) -> f32 {
+        let t = self.phase.fract();
+        if t < SQUEEZE { 0.0 } else { (PI * (t - SQUEEZE) / (1.0 - SQUEEZE)).sin() }
+    }
+
+    pub fn power(&self) -> f32 {
+        let t = self.phase.fract();
+        if t < SQUEEZE { (PI * t / SQUEEZE).sin() } else { 0.0 }
+    }
+
+    fn thrust(&self, goal: f32, ahead: f32, zest: f32, dt: f32) -> f32 {
+        let kick = KICKS * self.power() * zest;
+        let (to, rate) = if kick > 0.0 { (goal * THRUSTS, kick) } else { (goal * SPENDS, DRAGS) };
+        to + (ahead - to) * (-dt * rate).exp()
+    }
+
     pub fn wave(&self, s: &Swim, pose: &mut Pose, much: f32) {
         let at = self.phase * TAU;
         let far = s.reach * (0.22 + 0.78 * self.effort) * much;
         let [first, more, lag] =
-            if s.stroke == Stroke::Slither { [0.70, 0.10, 1.05] } else { [0.35, 0.24, 0.65] };
+            if s.stroke == Stroke::Slither { [0.62, 0.17, 1.15] } else { [0.35, 0.24, 0.65] };
         let links = |i: usize| (first + more * i as f32, at - lag * (i as f32 + 1.0));
-        let turning = (self.spin * 0.10).clamp(-0.42, 0.42) * much;
+        let turning = self.curl * much;
         pose.bend.y += turning;
         for link in &mut pose.tail {
             link.y -= turning * 0.45;
@@ -230,13 +250,17 @@ impl Swimmer {
                 pose.position.z -= 0.05 * far * at.sin();
             }
             Stroke::Jet => {
-                let shut = self.squeeze();
-                let (thin, lag) = (far * (shut - 0.4), far * (self.squeeze() - 0.5));
-                pose.stretch *= 1.0 + 0.16 * thin;
+                let shut = far * (self.squeeze() - 0.45);
+                let whip = far * (self.power() - 0.7 * self.refill());
+                pose.stretch *= 1.0 + 0.30 * shut;
+                pose.position.z += 0.07 * shut * (1.0 - self.effort).max(0.2);
+                for (i, ear) in pose.ears.iter_mut().enumerate() {
+                    ear.y -= 0.80 * shut * side(i);
+                }
                 for (i, arm) in pose.arms.iter_mut().enumerate() {
                     let ripple = (at + i as f32 * TAU * 0.375).sin();
-                    arm.x += -0.55 * lag + 0.05 * ripple * much;
-                    arm.y += 0.34 * lag + 0.07 * (at - 0.9 + i as f32 * TAU * 0.375).sin() * much;
+                    arm.x += -0.85 * shut + 0.05 * ripple * much;
+                    arm.y += 0.30 * whip + 0.07 * (at - 0.9 + i as f32 * TAU * 0.375).sin() * much;
                 }
             }
             Stroke::Flutter => {
@@ -282,18 +306,37 @@ mod tests {
     fn it_gathers_speed_and_glides_to_a_stop() {
         for s in [FISH, SQUID] {
             let mut fish = Swimmer::STILL;
-            for _ in 0..120 {
+            let mut fast = 0.0;
+            for i in 0..240 {
                 fish.tick(&s, 0.0, ahead(s.speed), DT);
+                fast += if i < 120 { 0.0 } else { fish.velocity.x / 120.0 };
             }
-            let fast = fish.velocity.x;
+            let last = fish.velocity.x;
             assert!(fast > s.speed * 0.75 && fast < s.speed * 1.1, "{:?} swims at {fast}", s.stroke);
             fish.tick(&s, 0.0, Wish::default(), DT);
-            assert!(fish.velocity.x > fast * 0.85, "{:?} stops dead", s.stroke);
+            assert!(fish.velocity.x > last * 0.85, "{:?} stops dead", s.stroke);
             for _ in 0..180 {
                 fish.tick(&s, 0.0, Wish::default(), DT);
             }
             assert!(fish.velocity.length() < 0.05, "{:?} never stops", s.stroke);
         }
+    }
+
+    #[test]
+    fn a_jet_surges_with_each_squeeze_and_coasts_in_between() {
+        let mut squid = Swimmer::STILL;
+        let (mut slow, mut quick) = (f32::MAX, 0.0f32);
+        for i in 0..240 {
+            let (was, power) = (squid.velocity.x, squid.power());
+            squid.tick(&SQUID, 0.0, ahead(3.4), DT);
+            if i < 120 {
+                continue;
+            }
+            slow = slow.min(squid.velocity.x);
+            quick = quick.max(squid.velocity.x);
+            assert!(power > 0.0 || squid.power() > 0.0 || squid.velocity.x < was, "it speeds up on nothing");
+        }
+        assert!(quick > slow * 1.6, "it drifts along at {slow} to {quick}");
     }
 
     #[test]

@@ -1,8 +1,9 @@
-use super::{ARRIVE, Pet, State, TICK, wave, wrap};
+use super::{ARRIVE, Pet, Puff, State, TICK, wave, wrap};
 use crate::moves::{Act, Mood};
+use crate::raster::{Glyph, ground_to_screen};
 use crate::rig::Pose;
 use crate::sim::Sim;
-use crate::swim::{Arm, Swim, Wish};
+use crate::swim::{Arm, Stroke, Swim, Wish};
 use glam::{Quat, Vec2, Vec3, vec2};
 use std::f32::consts::TAU;
 
@@ -23,13 +24,32 @@ impl Pet {
             State::Act(_) => Wish::default(),
         };
         let tied = self.leash.taut.then_some(self.leash.velocity);
+        let spent = self.swimmer.power() == 0.0;
         let heading = self.swimmer.tick(s, self.sim.heading(), Wish { tied, ..wish }, TICK);
         let v = self.swimmer.velocity;
+        let jets = s.stroke == Stroke::Jet && self.state == State::Travel;
+        if jets && spent && self.swimmer.power() > 0.0 {
+            self.leave_bubbles(heading);
+        }
         let drift = Vec2::from_angle(heading) * act.drift;
         let at = self.sim.position + (v + drift).extend(0.0) * TICK;
         self.sim = Sim::new(&self.body, at, heading);
         self.sim.velocity = v.clamp_length_max(s.speed).extend(0.0);
         self.sim.spin = Vec3::Z * self.swimmer.spin;
+    }
+
+    fn leave_bubbles(&mut self, heading: f32) {
+        let behind = -Vec2::from_angle(heading);
+        for i in 0..3 {
+            let wide = self.dice.range(-0.12, 0.12);
+            let at = (behind * 0.26 + behind.perp() * wide).extend(0.24);
+            let drift = ground_to_screen((behind * self.dice.range(0.35, 0.60)).extend(0.12));
+            let size = self.dice.range(0.035, 0.050) + 0.012 * i as f32;
+            if self.puffs.len() < 14 {
+                let at = ground_to_screen(at);
+                self.puffs.push(Puff { glyph: Glyph::Bubble, at, drift, age: 0.0, life: 0.6, size });
+            }
+        }
     }
 
     fn make_for(&self, s: &Swim) -> Wish {

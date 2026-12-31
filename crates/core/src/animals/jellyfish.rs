@@ -1,56 +1,93 @@
 use super::sea::*;
 use super::*;
+use crate::swim::{ARM_BONES, ARMS};
 use glam::{vec2, vec3};
 
-use super::octopus::{arms, clothe};
+const SCALLOPS: usize = 10;
 
 pub const SWIM: Swim = Swim {
     stroke: Stroke::Jet,
     speed: 2.4,
     push: 8.0,
     turn: 5.4,
-    beat: 1.1,
-    reach: 1.15,
-    prone: 0.50,
+    beat: 1.15,
+    reach: 1.30,
+    prone: 0.72,
     fins: 0.0,
 };
 
 pub fn blueprint() -> Blueprint {
     let f = Hull {
-        head: [vec3(0.0, 0.0, 0.560), vec3(0.245, 0.245, 0.190)],
-        thorax: [vec3(0.0, 0.0, 0.480), vec3(0.150, 0.150, 0.080)],
-        belly: [vec3(0.0, 0.0, 0.450), vec3(0.130, 0.130, 0.075)],
-        rump: [vec3(0.0, 0.0, 0.420), vec3(0.110, 0.110, 0.070)],
-        throat: 0.150,
+        head: [vec3(0.0, 0.0, 0.575), vec3(0.270, 0.270, 0.195)],
+        thorax: [vec3(0.0, 0.0, 0.480), vec3(0.130, 0.130, 0.070)],
+        belly: [vec3(0.0, 0.0, 0.450), vec3(0.110, 0.110, 0.065)],
+        rump: [vec3(0.0, 0.0, 0.425), vec3(0.090, 0.090, 0.060)],
+        throat: 0.130,
         tail: [vec3(0.0, 0.0, 0.410), vec3(0.0, 0.0, 0.390)],
         curl: vec2(0.0, 0.0),
         wing: None,
     }
     .frame();
     let mut p = f.trunk();
-    let arms = arms(0.090, 0.420, 0.310, [0.22, 0.10, 0.18]);
-    clothe(&arms, [0.044, 0.036, 0.032, 0.024], 0.012, Paint::Fur, &mut p);
-    for i in 0..8 {
-        let (s, k) = (i as f32 * TAU / 8.0).sin_cos();
-        p.push(ball(HEAD, vec3(0.185 * k, 0.185 * s, 0.470), vec3(0.072, 0.072, 0.052), Paint::Light, 0.03));
+    let arms: Vec<Arm> = (0..ARMS).map(arm).collect();
+    for (i, arm) in arms.iter().enumerate() {
+        let one = |r, paint, p: &mut Vec<Part>| {
+            for j in 0..ARM_BONES {
+                p.push(cone(
+                    TAIL + i * ARM_BONES + j,
+                    [arm.at[j], arm.at[j + 1]],
+                    [r, r * 0.86],
+                    paint,
+                    0.010,
+                ));
+            }
+        };
+        if is_frill(i) {
+            one(0.036, Paint::Accent, &mut p);
+            for (j, share) in [(0, 0.5), (1, 0.1), (1, 0.7), (2, 0.3)] {
+                let at = arm.at[j].lerp(arm.at[j + 1], share);
+                p.push(ball(TAIL + i * ARM_BONES + j, at, Vec3::splat(0.050), Paint::Accent, 0.012));
+            }
+        } else {
+            one(0.024, Paint::Fur, &mut p);
+        }
+    }
+    for i in 0..SCALLOPS {
+        let (s, k) = (i as f32 * TAU / SCALLOPS as f32).sin_cos();
+        let at = vec3(0.236 * k, 0.236 * s, 0.470);
+        p.push(ball(HEAD, at, vec3(0.070, 0.070, 0.046), Paint::Light, 0.022));
     }
     let b = f.finish(
         p,
         Nature {
-            face: fish_face(30.0, -2.0, -17.0),
+            face: fish_face(28.0, 12.0, -3.0),
             coats: COATS,
             gait: DRIFTER,
             temperament: Temperament { sleepy: 0.6, wag: 0.0, floppy: 0.0 },
             voice_hz: 760.0,
         },
     );
-    Blueprint { arms, ..b }.swimming(SWIM)
+    Blueprint { arms, neck_ring: 0.262, ..b }.swimming(SWIM)
+}
+
+fn is_frill(i: usize) -> bool {
+    i % 2 == 1
+}
+
+fn arm(i: usize) -> Arm {
+    let (s, c) = ((i as f32 + 0.5) * TAU / ARMS as f32).sin_cos();
+    if is_frill(i) {
+        Arm::radial(vec3(0.070 * c, 0.070 * s, 0.430), 0.270, [0.16, 0.05, 0.22])
+    } else {
+        Arm::radial(vec3(0.190 * c, 0.190 * s, 0.470), 0.420, [0.10, -0.12, 0.30])
+    }
 }
 
 const COATS: &[Coat] = &[
     coat("moon", [0xC3D4F6, 0xF4F7FF, 0x93A5D6, 0xF3B9DC], Pattern::Clover),
-    coat("peach", [0xFBC7AE, 0xFFF0E4, 0xD8977F, 0xFFF3D0], Pattern::Clover),
-    coat("grape", [0xCDB4EC, 0xF7EFFF, 0xA084CB, 0xFFD6EA], Pattern::Clover),
+    coat("peach", [0xFBC7AE, 0xFFF0E4, 0xD8977F, 0xF99F9A], Pattern::Clover),
+    coat("grape", [0xCDB4EC, 0xF7EFFF, 0xA084CB, 0xFFC4E2], Pattern::Clover),
+    coat("lagoon", [0x9EDDE0, 0xEEFFFA, 0x64A9B8, 0xFFC9B8], Pattern::Clover),
 ];
 
 const BOUNCE: Mood = Mood::Trick(0);
