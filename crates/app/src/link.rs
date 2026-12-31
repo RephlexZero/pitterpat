@@ -35,6 +35,7 @@ pub enum Wish {
 pub struct Status {
     pub settings: Settings,
     pub starts: bool,
+    pub feels: Option<bool>,
     pub installed: bool,
     pub store: bool,
     pub cursors: bool,
@@ -73,6 +74,9 @@ impl Status {
             ("update", update.into()),
         ] {
             out += &format!("{key} = {value}\n");
+        }
+        if let Some(on) = self.feels {
+            out += &format!("feels = {on}\n");
         }
         newest.map_or(out.clone(), |v| format!("{out}newest = {v}\n"))
     }
@@ -428,6 +432,8 @@ impl Room {
             ("perform", name) => trick(name).map(Order::Perform),
             ("starts", "true") => Some(Order::StartWithComputer(true)),
             ("starts", "false") => Some(Order::StartWithComputer(false)),
+            ("feels", "true") => Some(Order::Feel(true)),
+            ("feels", "false") => Some(Order::Feel(false)),
             ("look_for_update", NOW) => Some(Order::LookForUpdate),
             ("update", NOW) => Some(Order::UpdateNow),
             _ => None,

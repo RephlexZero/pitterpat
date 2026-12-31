@@ -54,7 +54,7 @@ impl Pet {
 
     fn make_for(&self, s: &Swim) -> Wish {
         let zest = self.zest();
-        let Some(gap) = self.gap() else {
+        let Some(gap) = self.aim() else {
             return Wish { zest, ..Wish::default() };
         };
         let daze = self.daze.amount();

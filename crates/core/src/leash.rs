@@ -49,6 +49,10 @@ impl Leash {
         vec2(side * BESIDE, 0.06 + 0.45 * (1.0 - side * side))
     }
 
+    pub fn side(&self) -> f32 {
+        self.side.at.clamp(-1.0, 1.0)
+    }
+
     pub fn take(&mut self, anchor: Vec2, pointer: Vec2) {
         self.taut = true;
         self.to = anchor + self.lead - pointer;

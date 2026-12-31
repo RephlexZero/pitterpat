@@ -23,6 +23,7 @@ use glam::{Quat, Vec2, Vec3, vec2, vec3};
 use std::f32::consts::{PI, TAU};
 
 mod paddle;
+mod room;
 mod soar;
 use std::sync::Arc;
 
@@ -75,11 +76,12 @@ pub struct Temper {
     pub speed: f32,
     pub nap_after: f32,
     pub steady: bool,
+    pub distance: f32,
 }
 
 impl Default for Temper {
     fn default() -> Self {
-        Temper { speed: 1.0, nap_after: 25.0, steady: false }
+        Temper { speed: 1.0, nap_after: 25.0, steady: false, distance: 0.0 }
     }
 }
 
@@ -221,6 +223,7 @@ pub struct Pet {
     lunge: [Spring; 2],
     errand: Option<Vec2>,
     since_click: f32,
+    space: room::Room,
 }
 
 impl Pet {
@@ -328,6 +331,7 @@ impl Pet {
             lunge: Default::default(),
             errand: None,
             since_click: f32::INFINITY,
+            space: room::Room::default(),
             model,
         };
         pet.after = pet.compose();
@@ -421,6 +425,7 @@ impl Pet {
 
     pub fn nudge(&mut self, by: Vec2) {
         self.reported += by;
+        self.turn_at_wall(by);
         if self.leash.taut {
             return;
         }
@@ -548,6 +553,7 @@ impl Pet {
         self.leash.shift(by);
         self.daze.shift(by);
         self.swat.shift(by);
+        self.space.shift(by);
         let moved = [&mut self.pointer, &mut self.pointer_was, &mut self.pointer_at_start, &mut self.errand];
         moved.into_iter().flatten().for_each(|p| *p -= by);
         if let Some(press) = &mut self.press {
@@ -586,16 +592,19 @@ impl Pet {
         press.moved |= flattened(at - press.from).length() > DRAGGED;
     }
 
-    fn is_under(&self, at: Vec2) -> bool {
+    fn stature(&self) -> f32 {
         let b = &self.model.blueprint;
-        let tall = (b.head_centre.z + b.head_radius.z * 0.6) * PITCH.cos();
+        ((b.head_centre.z + b.head_radius.z * 0.6) * PITCH.cos()).max(0.2)
+    }
+
+    fn is_under(&self, at: Vec2) -> bool {
         let at = flattened(at - self.reported);
-        let near = at - Vec2::Y * at.y.clamp(0.1, tall.max(0.2));
+        let near = at - Vec2::Y * at.y.clamp(0.1, self.stature());
         near.length() < BODY_WIDE && self.state != State::Gone && !self.after.is_sunk()
     }
 
     fn clicked(&mut self) {
-        let near = self.gap().is_some_and(|g| g.length() < LEAVE);
+        let near = self.gap().is_some_and(|g| !self.is_left_behind(g));
         let quick = self.since_click < DOUBLE;
         self.since_click = 0.0;
         self.still = 0.0;
@@ -816,9 +825,10 @@ impl Pet {
     }
 
     fn think(&mut self) {
+        self.feel_crowded();
         let gap = self.gap();
         let roaming = self.leash.taut && self.leash.roam > STROLLING;
-        let far = if self.leash.taut { roaming } else { gap.is_some_and(|g| g.length() > LEAVE) };
+        let far = if self.leash.taut { roaming } else { gap.is_some_and(|g| self.is_left_behind(g)) };
         let led_away = match (self.pointer, self.pointer_at_start) {
             (Some(now), Some(then)) => now.distance(then) > LED,
             _ => true,
@@ -850,7 +860,7 @@ impl Pet {
                 }
             }
             State::Travel => {
-                let Some(g) = gap else {
+                let Some(g) = self.aim() else {
                     self.state = State::Face(self.camera_side());
                     return;
                 };
@@ -915,6 +925,11 @@ impl Pet {
                         }
                     }
                     Mood::Nap if far && self.still < 0.5 => self.begin(Mood::Wake),
+                    Mood::Nap if self.space.is_crowded() => self.begin(Mood::Wake),
+                    Mood::Idle if self.space.is_crowded() => {
+                        self.wander_off(mood);
+                        self.retreat();
+                    }
                     Mood::Idle if far => self.wander_off(mood),
                     Mood::Trick(_) | Mood::Happy if left_behind => self.wander_off(mood),
                     Mood::Play if left_behind && self.whim.is_some() => self.wander_off(mood),
@@ -1143,7 +1158,7 @@ impl Pet {
             let w = smooth(self.clock / LIFTING);
             self.leash.pull(pointer, self.lifted_from.1.lerp(hung, w), TICK);
         } else {
-            let beside = self.leash.beside(self.pointer_way * TICK, TICK);
+            let beside = self.beside();
             self.leash.reel(pointer, beside, TICK);
         }
     }
@@ -1482,12 +1497,12 @@ impl Pet {
             let v = self.leash.velocity;
             return (v.length() > 0.3).then(|| v.to_angle());
         }
-        self.gap().map(|g| g.to_angle())
+        self.aim().map(|g| g.to_angle())
     }
 
     fn chase(&mut self) -> Command {
         let g = self.body.gait;
-        let (Some(gap), Some(course)) = (self.gap(), self.course()) else {
+        let (Some(gap), Some(course)) = (self.aim(), self.course()) else {
             self.rush = 0.0;
             return Command::default();
         };

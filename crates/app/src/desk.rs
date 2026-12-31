@@ -7,9 +7,23 @@ pub struct Screen {
     pub scale: f64,
     pub density: f64,
     pub covered: bool,
+    pub wide_mm: f64,
 }
 
+const USUAL_PX_PER_MM: f64 = 96.0 / 25.4;
+const BELIEVABLE: std::ops::Range<f64> = 1.0..20.0;
+const MOST_OF_A_SCREEN: f64 = 0.35;
+
 impl Screen {
+    fn px_per_mm(&self) -> f64 {
+        let told = self.w / self.wide_mm;
+        if BELIEVABLE.contains(&told) { told } else { USUAL_PX_PER_MM * self.scale }
+    }
+
+    pub fn radius(&self, mm: f32) -> f64 {
+        (f64::from(mm) * self.px_per_mm()).min(self.w.min(self.h) * MOST_OF_A_SCREEN)
+    }
+
     pub fn contains(&self, x: f64, y: f64) -> bool {
         x >= self.x && y >= self.y && x < self.x + self.w && y < self.y + self.h
     }
@@ -146,7 +160,7 @@ mod tests {
     use super::*;
 
     fn screen(x: f64, y: f64, w: f64, h: f64, scale: f64) -> Screen {
-        Screen { x, y, w, h, scale, density: 1.0, covered: false }
+        Screen { x, y, w, h, scale, density: 1.0, covered: false, wide_mm: 0.0 }
     }
 
     fn journey(desk: &Desk, from: (f64, f64), goal: (f64, f64)) -> (f64, f64) {
@@ -177,6 +191,28 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_millimetre_is_as_long_on_every_screen() {
+        let laptop = Screen { wide_mm: 302.0, ..screen(0.0, 0.0, 1510.0, 944.0, 1.0) };
+        let television = Screen { wide_mm: 1440.0, ..screen(0.0, 0.0, 1920.0, 1080.0, 1.0) };
+        for s in [laptop, television] {
+            assert!((s.radius(25.0) / s.w * s.wide_mm - 25.0).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn a_screen_that_does_not_know_its_size_is_taken_for_a_usual_one() {
+        for wide_mm in [0.0, 16.0, -5.0, f64::NAN] {
+            let s = Screen { wide_mm, ..screen(0.0, 0.0, 3840.0, 2160.0, 2.0) };
+            assert!((s.radius(25.4) - 192.0).abs() < 1e-3, "{wide_mm}");
+        }
+    }
+
+    #[test]
+    fn a_wide_circle_still_fits_on_a_small_screen() {
+        assert!(screen(0.0, 0.0, 800.0, 480.0, 1.0).radius(200.0) < 240.0);
     }
 
     #[test]

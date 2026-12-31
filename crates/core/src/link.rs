@@ -7,10 +7,24 @@ pub const ENTER: &str = "enter";
 pub const GAITS: &str = "gaits";
 pub const HIDE: &str = "hide";
 pub const NOW: &str = "now";
-pub const CHANGEABLE: [&str; 10] =
-    ["look", "cursor", "speed", "nap_after", "max_fps", "steady", "sound", "paused", "updates", "obs"];
+pub const CHANGEABLE: [&str; 11] = [
+    "look",
+    "cursor",
+    "speed",
+    "distance",
+    "nap_after",
+    "max_fps",
+    "steady",
+    "sound",
+    "paused",
+    "updates",
+    "obs",
+];
 pub const PACES: [(&str, f32); 5] =
     [("Dawdle", 0.5), ("Relaxed", 0.75), ("Normal", 1.0), ("Quick", 1.5), ("Instant", INSTANT)];
+pub const FARTHEST_MM: f32 = 200.0;
+pub const DISTANCES: [(&str, f32); 5] =
+    [("Close", 0.0), ("10 mm", 10.0), ("25 mm", 25.0), ("50 mm", 50.0), ("100 mm", 100.0)];
 
 const TOKEN_LETTERS: usize = 32;
 

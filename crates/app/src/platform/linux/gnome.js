@@ -1,3 +1,4 @@
+import Clutter from "gi://Clutter";
 import Gio from "gi://Gio";
 import GLib from "gi://GLib";
 
@@ -32,6 +33,13 @@ export default class Pitterpat {
     this._stop();
     this._full = global.display.connect("in-fullscreen-changed", () => this._look());
     this._look();
+    this._turned = 0;
+    this._tell("Turned", "0");
+    this._wheel = global.stage.connect("captured-event", (_stage, event) => {
+      if (event.type() === Clutter.EventType.SCROLL && event.get_scroll_direction() === Clutter.ScrollDirection.SMOOTH)
+        this._turned += event.get_scroll_delta()[1];
+      return Clutter.EVENT_PROPAGATE;
+    });
     this._timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 16, () => {
       const [x, y, mods] = global.get_pointer();
       const pressed = mods & 256 ? 1 : 0;
@@ -39,6 +47,10 @@ export default class Pitterpat {
       if (now !== this._last) {
         this._last = now;
         this._tell("Moved", now);
+      }
+      if (this._turned !== 0) {
+        this._tell("Turned", `${this._turned}`);
+        this._turned = 0;
       }
       return GLib.SOURCE_CONTINUE;
     });
@@ -49,6 +61,9 @@ export default class Pitterpat {
       GLib.source_remove(this._timer);
     if (this._full)
       global.display.disconnect(this._full);
+    if (this._wheel)
+      global.stage.disconnect(this._wheel);
+    this._wheel = 0;
     this._timer = 0;
     this._full = 0;
     this._last = "";

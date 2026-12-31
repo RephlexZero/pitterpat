@@ -5,6 +5,7 @@ mod mouse;
 mod relay;
 mod tray;
 mod wayland;
+pub mod wheel;
 mod x11;
 
 use crate::stage::{Failure, Stage};

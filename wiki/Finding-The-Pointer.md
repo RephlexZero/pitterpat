@@ -2,7 +2,7 @@
 summary: How the app learns where the pointer is, when it is clicked or held and when the wheel turns on each desktop, and which source wins when there are several
 tags: app, wayland, x11, windows, macos
 related: Hiding-From-Full-Screen.md
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 # Finding the pointer
@@ -23,11 +23,12 @@ Scrolling is counted in notches, positive when the page moves down.
 | Windows | Raw input for the mouse only, read once a frame with `GetRawInputBuffer`. The wait leaves raw input out, so a moving mouse never wakes the program |
 | macOS | A global monitor for scroll events, which needs no permission. It follows natural scrolling; 40 points of a touchpad make a notch |
 | X11 | XInput 2 raw presses of buttons 4 and 5, which touchpads and fine wheels also send, one per notch |
-| Wayland | The wheel in `/dev/input`. The kernel is asked to send nothing but the left button and the wheel |
+| GNOME | The extension listens to `captured-event` on the stage, which sees scrolling over every window and takes nothing away. It adds up the smooth part, because each notch also sends a copy |
+| Other Wayland | The wheel in `/dev/input`, or two fingers on a touchpad, where 8 mm make a notch. The kernel is asked to send nothing else but the left button |
 
 Windows, macOS and X11 listen to the wheel only while the animal can be seen: `show` starts it and `hide` stops it. A nap keeps it on, but reads it at the slow pace of a nap.
 
-What can't be felt: touchpad scrolling and tapping on Wayland, because touchpads report fingers there and not a wheel; natural scrolling on Wayland, which happens after `/dev/input`; anything on GNOME except the button, which its extension reports; and the wheel over Wayland windows from the X11 stage.
+What can't be felt outside GNOME: tapping a touchpad, and natural scrolling, which happens after `/dev/input`. KWin tells neither scripts nor effects about scrolling; its only hook, a wheel shortcut, would take the scroll away from the window.
 
 `linux/mod.rs` picks Wayland when `WAYLAND_DISPLAY` is set and falls back to XWayland when the compositor offers no overlay layers, as GNOME doesn't. `PITTERPAT_BACKEND=x11` or `wayland` forces one.
 
@@ -37,7 +38,9 @@ On Wayland the first source with an answer wins:
 2. `relay.rs`, a D-Bus service that `kwin.js` or `gnome.js` reports to. GNOME needs one logout before it loads its extension.
 3. The pointer seen by `wayland.rs` itself: cursor capture sessions where the compositor has them.
 
-Most accounts may not read `/dev/input`, so two desktops have another source for the button:
+Most accounts may not read `/dev/input`. `wheel.rs` offers to change that with a `udev` rule that gives whoever sits at the computer the mice and touchpads, and never a device that is also a keyboard. `mouse.rs` watches the folder, so a mouse that is plugged in, wakes up or becomes readable is heard within half a second.
+
+Without it, two desktops have another source for the button:
 
 - KDE: `kwin-button.js` is a KWin effect, because only effects are told about buttons. An effect can't use D-Bus and a script can't see buttons, but both see the same virtual desktop objects. The effect writes `pitterpat-down` or `pitterpat-up` into the first desktop's `objectName`, and `kwin.js` hears that and adds it to its report. KWin lists its effects once in its first 20 seconds, so a first start right after login tries again after 25. Plasma 5 has no such objects there and still needs `/dev/input`.
 - GNOME: the extension's report.

@@ -126,6 +126,7 @@ impl X11 {
                 scale: self.scale,
                 density: 1.0,
                 covered: false,
+                wide_mm: m.width_in_millimeters.into(),
             })
             .collect())
     }
@@ -139,6 +140,7 @@ impl X11 {
             scale: self.scale,
             density: 1.0,
             covered: false,
+            wide_mm: 0.0,
         }
     }
 
@@ -243,7 +245,8 @@ impl Stage for X11 {
     }
 
     fn scrolled(&mut self) -> f32 {
-        std::mem::take(&mut self.scroll)
+        let own = std::mem::take(&mut self.scroll);
+        self.relay.as_ref().and_then(relay::take_turns).unwrap_or(own)
     }
 
     fn show(&mut self, f: &Frame) -> Result<(), Failure> {

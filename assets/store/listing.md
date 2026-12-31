@@ -27,6 +27,7 @@ It stays out of your way. Clicks go straight through it, and when something goes
 
 - Sixty-three animals, with coats and accessories
 - Sizes from tiny to huge, and a speed from a dawdle to instant
+- A distance from the cursor that you choose, so it never covers your work
 - Optional cursor styles and sounds
 - OBS mode, to film your animal for a stream or a video
 - Starts with your computer only if you say yes

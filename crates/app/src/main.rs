@@ -13,9 +13,11 @@ mod settings;
 mod stage;
 #[cfg(any(windows, test))]
 mod upgrade;
+mod wheel;
 
 use pitterpat_core::animals::Species;
 use pitterpat_core::cursor::Cursor;
+use pitterpat_core::link::FARTHEST_MM;
 use pitterpat_core::look::Look;
 use pitterpat_core::model::Model;
 use pitterpat_core::wear::Accessory;
@@ -38,6 +40,9 @@ Pitterpat, a tiny animal that follows your cursor
   pitterpat pause | resume      hide or bring back
   pitterpat sound on | off
   pitterpat steady on | off     ignore dragging and scrolling
+  pitterpat distance 25         stay this many millimetres from the cursor, 0 to 200
+  pitterpat scroll on | off     let it feel the mouse on KDE, COSMIC and others
+                                (Wayland only, asks for your password once)
   pitterpat obs on | off        let OBS record it by itself (Windows)
   pitterpat autostart on | off  start with the computer
   pitterpat updates on | off    look for a new version every hour
@@ -101,6 +106,16 @@ fn command(words: &[&str]) -> Result<(), Failure> {
         ["sound", "off"] => edit(&|s| s.sound = false),
         ["steady", "on"] => edit(&|s| s.steady = true),
         ["steady", "off"] => edit(&|s| s.steady = false),
+        ["distance", far] => {
+            let far = far.parse::<f32>().ok().filter(|f| (0.0..=FARTHEST_MM).contains(f));
+            let far = far.ok_or("the distance is a number of millimetres from 0 to 200")?;
+            edit(&|s| s.distance = far)
+        }
+        ["scroll", "on" | "off"] if wheel::state().is_none() => {
+            Err("this desktop needs no permission for that".into())
+        }
+        ["scroll", "on"] => Ok(wheel::set(true)?),
+        ["scroll", "off"] => Ok(wheel::set(false)?),
         ["obs", "on" | "off"] if !stage::FILMS => Err("OBS mode only works on Windows".into()),
         ["obs", "on"] => edit(&|s| s.obs = true),
         ["obs", "off"] => edit(&|s| s.obs = false),

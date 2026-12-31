@@ -1,7 +1,7 @@
 use crate::app::{App, FRAMES, NAPS, Outcome, Pairs, Reach, Step, news, status};
 use crate::page::{Shared, document, find, make, on, press, refresh, window};
 use pitterpat_core::cursor::Cursor;
-use pitterpat_core::link::{Address, ENTER, NOW, PACES, Version};
+use pitterpat_core::link::{Address, DISTANCES, ENTER, NOW, PACES, Version};
 use pitterpat_core::look::Look;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
@@ -11,7 +11,8 @@ const KEPT: &str = "pitterpat-app";
 const WEBSITE: &str = env!("CARGO_PKG_HOMEPAGE");
 const SETTLE: i32 = 900;
 const LONGEST_UPDATE: f64 = 90_000.0;
-const SWITCHES: [(&str, &str); 6] = [
+const SWITCHES: [(&str, &str); 7] = [
+    ("feels", "Feel clicks and scrolling"),
     ("steady", "Ignore dragging and scrolling"),
     ("sound", "Sounds"),
     ("paused", "Paused"),
@@ -105,6 +106,7 @@ pub fn open(page: &Shared) {
     document().set_title("Pitterpat settings");
     let _ = find::<Element>("panel").remove_attribute("hidden");
     offer_numbers(page, "paces", "speed", &PACES);
+    offer_numbers(page, "distances", "distance", &DISTANCES);
     offer_numbers(page, "naps", "nap_after", &NAPS);
     offer_numbers(page, "frames", "max_fps", &FRAMES);
     offer_switches(page);
@@ -159,7 +161,7 @@ fn offer_switches(page: &Shared) {
         let page = page.clone();
         on(&button, "click", move |_: web_sys::Event| {
             let on = !with(&page, |p| p.app.is_on(key)).unwrap_or_default();
-            if key == "starts" {
+            if ["starts", "feels"].contains(&key) {
                 with(&page, |p| p.app.hear(&format!("{key}={on}")));
                 ask_for(&page, key, &on.to_string());
             } else {

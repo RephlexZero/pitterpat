@@ -12,15 +12,13 @@ Animals and accessories can take colours of your own, picked on the settings pag
 
 A user reported that Windows Defender calls the 0.6.0 download a trojan. The exact name it gave is not known yet. Version 0.6.1 answered with what is in our hands: the program now says who it is, and it updates itself on Windows without PowerShell. It also adds a bear and a monkey, which makes forty-nine animals.
 
-Version 0.6.2 adds a sea otter from an outside pull request, which makes fifty animals, and stops the chicken's egg from jumping to its front when it looks round.
-
-Version 0.7.0 adds OBS mode for Windows, from an outside pull request. It was filmed with OBS 33 on GitHub's Windows machine, not yet with a game on somebody's PC.
-
 Version 0.7.1 adds a switch to ignore dragging and scrolling (issue 7) and a new way to notice full screen on a Mac (issue 8), which the reporter still has to confirm on macOS 27.3.
 
 The Microsoft Store version went live on 2026-12-30, because Smart App Control blocks programs without a signature and the Store signs what it delivers. The website and the README offer it first on Windows. The zip stays.
 
 Version 0.7.2 fixes KDE under Wayland: clicks and the cursor setting did nothing there (issues 13 and 14). Both work in KWin 6.6, still to be tried on somebody's real KDE desktop.
+
+Version 0.10.0 adds a distance from the cursor in millimetres (issue 31), puts the animals in seven groups in the tray menu (issue 30), feels scrolling on GNOME, KDE and COSMIC (issue 29) and shows the jellyfish's backpack. Scrolling still has to be tried with a real touchpad and on somebody's real KDE and COSMIC.
 
 ## Next, in order
 

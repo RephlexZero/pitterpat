@@ -9,7 +9,7 @@ use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::{AnyObject, NSObjectProtocol, ProtocolObject};
 use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::*;
-use objc2_core_graphics::{CGWindowListCopyWindowInfo, CGWindowListOption};
+use objc2_core_graphics::{CGDisplayScreenSize, CGWindowListCopyWindowInfo, CGWindowListOption};
 use objc2_foundation::*;
 use std::cell::{Cell, RefCell};
 use std::ptr::NonNull;
@@ -302,6 +302,12 @@ fn covered(screen: &Screen, panes: &[Pane]) -> bool {
     full_below(1.0) || (full_below(NOTCH) && !bar)
 }
 
+fn wide_mm(screen: &NSScreen) -> f64 {
+    let number = screen.deviceDescription().objectForKey(ns_string!("NSScreenNumber"));
+    let id = number.and_then(|n| n.downcast::<NSNumber>().ok()).map(|n| n.unsignedIntValue());
+    id.map_or(0.0, |id| CGDisplayScreenSize(id).width)
+}
+
 impl Stage for Mac {
     fn desk(&mut self) -> Desk {
         autoreleasepool(|_| {
@@ -323,6 +329,7 @@ impl Stage for Mac {
                             scale: 1.0,
                             density: s.backingScaleFactor(),
                             covered: false,
+                            wide_mm: wide_mm(&s),
                         };
                         let covered = is_sent_away(lookout, f) || covered(&screen, &panes);
                         Screen { covered, ..screen }
@@ -436,7 +443,16 @@ mod tests {
 
     #[test]
     fn a_full_screen_window_has_no_menu_bar_above_it() {
-        let screen = Screen { x: 0.0, y: 0.0, w: 1512.0, h: 982.0, scale: 1.0, density: 2.0, covered: false };
+        let screen = Screen {
+            x: 0.0,
+            y: 0.0,
+            w: 1512.0,
+            h: 982.0,
+            scale: 1.0,
+            density: 2.0,
+            covered: false,
+            wide_mm: 0.0,
+        };
         let film = Pane { layer: 0.0, x: 0.0, y: 38.0, w: 1512.0, h: 944.0 };
         let bar = Pane { layer: MENU_BAR_LAYER, x: 0.0, y: 0.0, w: 1512.0, h: 38.0 };
         assert!(covered(&screen, &[film]));
@@ -446,8 +462,16 @@ mod tests {
 
     #[test]
     fn a_window_over_the_menu_bar_covers_the_screen_even_while_the_bar_is_still_listed() {
-        let screen =
-            Screen { x: 0.0, y: 0.0, w: 1710.0, h: 1112.0, scale: 1.0, density: 2.0, covered: false };
+        let screen = Screen {
+            x: 0.0,
+            y: 0.0,
+            w: 1710.0,
+            h: 1112.0,
+            scale: 1.0,
+            density: 2.0,
+            covered: false,
+            wide_mm: 0.0,
+        };
         let film = Pane { layer: 0.0, x: 0.0, y: 0.0, w: 1710.0, h: 1112.0 };
         let bar = Pane { layer: MENU_BAR_LAYER, h: 38.0, ..film };
         assert!(covered(&screen, &[bar, film]));

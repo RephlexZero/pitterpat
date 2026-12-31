@@ -1,10 +1,10 @@
 use crate::news::Update;
 use crate::settings::Settings;
 use crate::stage::FILMS;
-use crate::{autostart, news, pointer};
-use pitterpat_core::animals::Species;
+use crate::{autostart, news, pointer, wheel};
+use pitterpat_core::animals::{FAMILIES, Species};
 use pitterpat_core::cursor::{Colour, Cursor, Shape};
-use pitterpat_core::link::{PACES, Version};
+use pitterpat_core::link::{DISTANCES, PACES, Version};
 use pitterpat_core::look::Look;
 use pitterpat_core::model::CELL;
 use pitterpat_core::moves::Mood;
@@ -17,7 +17,9 @@ pub enum Order {
     Wear(Look),
     Point(Option<Cursor>),
     Follow(f32),
+    Distance(f32),
     Steady(bool),
+    Feel(bool),
     Sound(bool),
     Pause(bool),
     Film(bool),
@@ -59,12 +61,12 @@ fn leave_updates_to_the_store(menu: &mut Vec<Item>) {
 fn everything(s: &Settings, update: Update) -> Vec<Item> {
     let look = s.look;
     let coats = look.species.blueprint().coats;
-    let animals = Species::ALL
+    let animal = |a: &Species| {
+        Item::Pick(a.habits().name.into(), *a == look.species, Order::Wear(look.with_species(*a)))
+    };
+    let animals = FAMILIES
         .into_iter()
-        .map(|a| {
-            let new = look.with_species(a);
-            Item::Pick(a.habits().name.into(), a == look.species, Order::Wear(new))
-        })
+        .map(|(name, family)| Item::Group(name.into(), family.iter().map(animal).collect()))
         .collect();
     let coat = coats
         .iter()
@@ -87,6 +89,10 @@ fn everything(s: &Settings, update: Update) -> Vec<Item> {
         .into_iter()
         .map(|(n, speed)| Item::Pick(n.into(), speed == s.speed, Order::Follow(speed)))
         .collect();
+    let distances = DISTANCES
+        .into_iter()
+        .map(|(n, far)| Item::Pick(n.into(), far == s.distance, Order::Distance(far)))
+        .collect();
     let habits = look.species.habits();
     let tricks = habits.moves.iter().map(|m| Item::Act(m.label.into(), Order::Perform(m.mood))).collect();
     let starts = autostart::enabled();
@@ -100,6 +106,7 @@ fn everything(s: &Settings, update: Update) -> Vec<Item> {
         Item::Group("Size".into(), size),
         Item::Group("Outline".into(), outline),
         Item::Group("Follow speed".into(), paces),
+        Item::Group("Distance from cursor".into(), distances),
         Item::Line,
         Item::Tick("Ignore dragging and scrolling".into(), s.steady, Order::Steady(!s.steady)),
         Item::Tick("Sounds".into(), s.sound, Order::Sound(!s.sound)),
@@ -109,6 +116,11 @@ fn everything(s: &Settings, update: Update) -> Vec<Item> {
         Item::Line,
         Item::Act("Quit".into(), Order::Quit),
     ];
+    if let Some(on) = wheel::state() {
+        let ignores = menu.iter().position(|i| matches!(i, Item::Tick(_, _, Order::Steady(_))));
+        let feels = Item::Tick("Feel clicks and scrolling".into(), on, Order::Feel(!on));
+        menu.insert(ignores.unwrap_or_default(), feels);
+    }
     if FILMS {
         menu.insert(menu.len() - 3, Item::Tick("OBS mode".into(), s.obs, Order::Film(!s.obs)));
     }
@@ -182,10 +194,49 @@ mod tests {
             if let Item::Group(name, items) = item
                 && !name.starts_with("Ask")
             {
-                let picked = items.iter().filter(|i| matches!(i, Item::Pick(_, true, _))).count();
-                assert_eq!(picked, 1, "{name}");
+                assert_eq!(picked(&items), 1, "{name}");
             }
         }
+    }
+
+    fn picked(items: &[Item]) -> usize {
+        let count = |item: &Item| match item {
+            Item::Group(_, inner) => picked(inner),
+            Item::Pick(_, true, _) => 1,
+            _ => 0,
+        };
+        items.iter().map(count).sum()
+    }
+
+    fn assert_fits(name: &str, items: &[Item]) {
+        const FITS_A_SMALL_SCREEN: usize = 20;
+        assert!(
+            items.len() <= FITS_A_SMALL_SCREEN,
+            "{name} has {} rows, and KDE cuts off its top",
+            items.len()
+        );
+        for item in items {
+            if let Item::Group(name, inner) = item {
+                assert_fits(name, inner);
+            }
+        }
+    }
+
+    #[test]
+    fn no_menu_is_taller_than_a_small_screen() {
+        for species in Species::ALL {
+            let look = Look { species, ..Look::default() };
+            assert_fits("the menu", &build(&Settings { look, ..Settings::default() }, Update::None));
+        }
+    }
+
+    #[test]
+    fn every_animal_is_on_the_menu_once() {
+        let mut offered: Vec<&str> = FAMILIES.iter().flat_map(|(_, f)| f.iter().map(|s| s.id())).collect();
+        let mut all = Species::ALL.map(|s| s.id());
+        offered.sort_unstable();
+        all.sort_unstable();
+        assert_eq!(offered, all);
     }
 
     #[test]

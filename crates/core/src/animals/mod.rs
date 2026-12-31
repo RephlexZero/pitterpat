@@ -142,6 +142,101 @@ pub enum Species {
     Puffer,
 }
 
+pub const FAMILIES: [(&str, &[Species]); 7] = [
+    (
+        "Pets",
+        &[
+            Species::Cat,
+            Species::Shiba,
+            Species::Bunny,
+            Species::Ferret,
+            Species::Mouse,
+            Species::Rat,
+            Species::Hedgehog,
+            Species::Teddy,
+        ],
+    ),
+    (
+        "Wild",
+        &[
+            Species::Fox,
+            Species::Wolf,
+            Species::Stoat,
+            Species::Panda,
+            Species::Bear,
+            Species::Capybara,
+            Species::Monkey,
+            Species::Orangutan,
+        ],
+    ),
+    (
+        "Farm",
+        &[
+            Species::Cow,
+            Species::Pig,
+            Species::Sheep,
+            Species::Goat,
+            Species::Horse,
+            Species::Donkey,
+            Species::Chicken,
+        ],
+    ),
+    (
+        "Birds",
+        &[
+            Species::Birb,
+            Species::Parrot,
+            Species::Duck,
+            Species::Penguin,
+            Species::Kingfisher,
+            Species::Eagle,
+            Species::Owl,
+            Species::Heron,
+            Species::Swan,
+            Species::Peacock,
+        ],
+    ),
+    (
+        "Reptiles and amphibians",
+        &[Species::Gecko, Species::Dragon, Species::Tortoise, Species::Frog, Species::Axolotl],
+    ),
+    (
+        "Sea",
+        &[
+            Species::WhaleShark,
+            Species::Shark,
+            Species::Dolphin,
+            Species::Orca,
+            Species::Manta,
+            Species::Manatee,
+            Species::Seal,
+            Species::SeaLion,
+            Species::SeaOtter,
+            Species::Turtle,
+            Species::Octopus,
+            Species::Squid,
+            Species::Jellyfish,
+        ],
+    ),
+    (
+        "Fish",
+        &[
+            Species::Seahorse,
+            Species::Eel,
+            Species::Clownfish,
+            Species::Tang,
+            Species::Goldfish,
+            Species::Puffer,
+            Species::Trout,
+            Species::Pike,
+            Species::Carp,
+            Species::Bass,
+            Species::Catfish,
+            Species::Marlin,
+        ],
+    ),
+];
+
 impl Species {
     pub const ALL: [Species; 63] = [
         Species::Cat,

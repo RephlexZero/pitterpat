@@ -33,6 +33,7 @@ pub struct Report {
 pub struct Heard {
     pub pointer: Option<Report>,
     pub clicked: bool,
+    pub turned: Option<f32>,
     pub full: Vec<(f64, f64)>,
 }
 
@@ -54,6 +55,10 @@ pub fn take_click(shared: &Shared) -> bool {
     shared.lock().is_ok_and(|mut h| std::mem::take(&mut h.clicked))
 }
 
+pub fn take_turns(shared: &Shared) -> Option<f32> {
+    shared.lock().ok()?.turned.as_mut().map(std::mem::take)
+}
+
 struct Sink(Shared);
 
 #[zbus::interface(name = "io.github.rephlexzero.Pitterpat")]
@@ -63,6 +68,14 @@ impl Sink {
             && let Ok(mut slot) = self.0.lock()
         {
             slot.hear(r);
+        }
+    }
+
+    fn turned(&self, notches: &str) {
+        if let Some(by) = notches.trim().parse::<f32>().ok().filter(|n| n.is_finite())
+            && let Ok(mut slot) = self.0.lock()
+        {
+            slot.turned = Some(slot.turned.unwrap_or_default() + by);
         }
     }
 
@@ -228,6 +241,17 @@ mod tests {
             heard.hear(parse(report).unwrap());
             assert_eq!(std::mem::take(&mut heard.clicked), report == "9,9,1", "dragging clicks again");
         }
+    }
+
+    #[test]
+    fn turns_of_the_wheel_add_up_until_they_are_taken() {
+        let shared = Shared::default();
+        let sink = Sink(shared.clone());
+        assert_eq!(take_turns(&shared), None);
+        for report in ["0", "1", "0.5", "NaN", "far", "-0.25"] {
+            sink.turned(report);
+        }
+        assert_eq!((take_turns(&shared), take_turns(&shared)), (Some(1.25), Some(0.0)));
     }
 
     #[test]
