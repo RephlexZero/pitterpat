@@ -81,7 +81,11 @@ impl Back {
             nape,
             along,
             long: long.max(0.12),
-            out: (Vec3::Z - along * along.z).normalize_or(Vec3::NEG_X),
+            out: if along.z < -0.999 {
+                Vec3::NEG_X
+            } else {
+                (Vec3::Z - along * along.z).normalize_or(Vec3::NEG_X)
+            },
         }
     }
 

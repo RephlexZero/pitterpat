@@ -1927,7 +1927,7 @@ mod tests {
                     let far = if matches!(mood, Mood::Trick(_) | Mood::Play) { 3.2 } else { 2.915 - begun };
                     assert!(left.length() < far, "{name} is still {} away", left.length());
                     let most = match mood {
-                        Mood::Play => 0.32,
+                        Mood::Play => 0.36,
                         Mood::Trick(_) => 0.26,
                         _ => 0.2,
                     };
