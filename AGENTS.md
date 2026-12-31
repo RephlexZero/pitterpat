@@ -7,7 +7,7 @@ An animal that follows the cursor. One Rust workspace, no other languages apart 
 | `crates/core` | Animals, animation, physics, drawing. No operating system code; runs in the app, the trainer and the browser |
 | `crates/app` | The `pitterpat` program: window, tray, settings, cursor styles. One file or folder per system in `src/platform` |
 | `crates/gym` | Trains the walking networks and writes `assets/gaits` |
-| `crates/web` | The website, compiled to WebAssembly with trunk |
+| `crates/web` | The website, and the settings page inside the app, compiled to WebAssembly with trunk |
 
 Read `hot.md` first: it says what is in progress. Then grep `index.md` and open only the `wiki/` page it points to.
 
@@ -19,7 +19,11 @@ On the website, `page.rs` only handles taps and positions. Three workers (`hand.
 
 ## The settings page
 
-Settings… in the tray opens the website with the app's address in the `#` part. `crates/app/src/link.rs` answers on this computer only, `crates/web/src/panel.rs` is the page's side, and what both must agree on is in `crates/core/src/link.rs`. Unknown keys are ignored on both sides, so a new setting needs no new `PROTOCOL`; raise it only when an old app would misunderstand the page. The page is always the newest one, so it has to keep working with every released app.
+Settings… in the tray opens a page that the app itself hands out, on this computer only. `settings.html` and `Settings.toml` build it from the same code and style as the website, without the `site` feature, into `crates/web/dist-settings`. The app's `build.rs` puts that folder in the program and `crates/app/src/page.rs` holds its content policy. Build the page before the app; without it Settings… only says that it is missing. The app hands out the trained gaits too, so the page carries no copy of them.
+
+`crates/app/src/link.rs` answers, `crates/web/src/panel.rs` is the page's side, and what both must agree on is in `crates/core/src/link.rs`. The address that opens the page holds a ticket, which works once and gets the page the key to the settings.
+
+Up to 0.7.2 the app opened the website for this, so the website still has the settings too, and has to keep working with every one of those. Unknown keys are ignored on both sides, so a new setting needs no new `PROTOCOL`.
 
 ## Ethos
 
@@ -46,13 +50,15 @@ Changing an animal's legs or weight means training it again.
 ```sh
 cargo fmt --check
 trunk build --config crates/web/Trunk.toml
+trunk build --config crates/web/Settings.toml
 cargo test --workspace
 cargo clippy --workspace --all-targets
 cargo clippy -p pitterpat-web --target wasm32-unknown-unknown
+cargo clippy -p pitterpat-web --no-default-features --target wasm32-unknown-unknown
 cargo clippy -p pitterpat --target x86_64-pc-windows-gnu --target aarch64-apple-darwin
 ```
 
-CI runs the same list with the Rust version in `rust-toolchain.toml`. `scan.yml` runs CodeQL and `cargo deny check` beside it, on every push to `main` and once a week, and never holds back the site. If the `site` workflow fails on `main`, fix that before anything else. The page test needs Chrome or Chromium on `PATH`, or its path in `CHROME`, and skips itself without one. `site.yml` builds with trunk offline and names each tool's version, so a new `wasm-bindgen` in `Cargo.lock` needs the same version there; a test says so.
+CI runs the same list with the Rust version in `rust-toolchain.toml`. `scan.yml` runs CodeQL and `cargo deny check` beside it, on every push to `main` and once a week, and never holds back the site. If the `site` workflow fails on `main`, fix that before anything else. The page test needs Chrome or Chromium on `PATH`, or its path in `CHROME`, and skips itself without one. `site.yml` and `release.yml` build with trunk offline and name each tool's version, so a new `wasm-bindgen` in `Cargo.lock` needs the same version in both; a test says so.
 
 Running the app with a cursor style changes your real cursor. `pitterpat cursor off` puts it back.
 

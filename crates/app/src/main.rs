@@ -5,6 +5,7 @@ mod desk;
 mod link;
 mod menu;
 mod news;
+mod page;
 mod platform;
 mod pointer;
 mod run;

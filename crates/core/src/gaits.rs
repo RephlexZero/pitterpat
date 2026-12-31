@@ -1,6 +1,7 @@
 use crate::animals::Species;
 use crate::policy::Policy;
 
+#[cfg(feature = "gaits")]
 macro_rules! gait {
     ($name:literal) => {
         include_bytes!(concat!("../../../assets/gaits/", $name, ".gait"))
@@ -8,7 +9,37 @@ macro_rules! gait {
 }
 
 pub fn trained(species: Species) -> Policy {
-    let bytes: &[u8] = match species {
+    learned(species).and_then(Policy::decode).unwrap_or_else(Policy::zero)
+}
+
+#[cfg(any(test, not(feature = "gaits")))]
+fn part(pack: &[u8], species: Species) -> Option<&[u8]> {
+    let size = pack.len() / Species::walkers().count();
+    let at = Species::walkers().position(|s| s == species)?;
+    pack.get(at * size..(at + 1) * size)
+}
+
+#[cfg(not(feature = "gaits"))]
+static TAUGHT: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+
+#[cfg(not(feature = "gaits"))]
+pub fn teach(pack: Vec<u8>) {
+    let _ = TAUGHT.set(pack);
+}
+
+#[cfg(not(feature = "gaits"))]
+fn learned(species: Species) -> Option<&'static [u8]> {
+    part(TAUGHT.get()?, species)
+}
+
+#[cfg(feature = "gaits")]
+pub fn pack() -> Vec<u8> {
+    Species::walkers().filter_map(learned).flatten().copied().collect()
+}
+
+#[cfg(feature = "gaits")]
+fn learned(species: Species) -> Option<&'static [u8]> {
+    Some(match species {
         Species::Cat => gait!("cat"),
         Species::Shiba => gait!("shiba"),
         Species::Fox => gait!("fox"),
@@ -40,9 +71,8 @@ pub fn trained(species: Species) -> Policy {
         Species::Orangutan => gait!("orangutan"),
         Species::Monkey => gait!("monkey"),
         Species::Bear => gait!("bear"),
-        _ => return Policy::zero(),
-    };
-    Policy::decode(bytes).unwrap_or_else(Policy::zero)
+        _ => return None,
+    })
 }
 
 #[cfg(test)]
@@ -50,6 +80,15 @@ mod tests {
     use super::*;
     use crate::sim::{Body, Command, Sim};
     use glam::Vec3;
+
+    #[test]
+    fn every_animal_finds_its_own_gait_in_the_pack() {
+        let pack = pack();
+        for s in Species::ALL {
+            assert_eq!(part(&pack, s), learned(s), "{}", s.id());
+        }
+        assert_eq!(part(&[], Species::Cat), Some(&[][..]));
+    }
 
     fn walk(species: Species, forward: f32, turn: f32) -> (Sim, Body, f32) {
         let body = Body::new(&species.blueprint());

@@ -13,7 +13,7 @@ name = "pitterpat"
 path = "src/main.rs"
 
 [dependencies]
-pitterpat-core.workspace = true
+pitterpat-core = { workspace = true, features = ["gaits"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 ksni = { version = "0.4", default-features = false, features = ["blocking", "zruntime"] }

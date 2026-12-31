@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/core", "crates/gym", "crates/app", "crates/web"]
 
 [workspace.package]
-version = "0.7.2"
+version = "0.8.0"
 edition = "2024"
 rust-version = "1.90"
 license = "GPL-3.0-only"
@@ -12,7 +12,7 @@ homepage = "https://rephlexzero.github.io/pitterpat/"
 
 [workspace.dependencies]
 glam = "0.34"
-pitterpat-core = { path = "crates/core" }
+pitterpat-core = { path = "crates/core", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

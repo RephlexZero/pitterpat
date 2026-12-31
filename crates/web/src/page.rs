@@ -1,3 +1,4 @@
+use crate::SITE;
 use crate::hand::straight;
 use crate::panel::{self, Panel};
 use crate::view::{Helper, View, move_to};
@@ -202,6 +203,9 @@ fn density() -> f64 {
 pub fn open() {
     let hash = window().location().hash().unwrap_or_default();
     let panel = Panel::arrive(&hash);
+    if !SITE && panel.is_none() {
+        return;
+    }
     let chosen = || (Look::parse(hash.trim_start_matches('#')).unwrap_or_default(), None);
     let (look, cursor) = panel.as_ref().map_or_else(chosen, Panel::wears);
     let (Some(small), Some(big)) = (Actor::new(0, 0, find("pet")), Actor::new(1, 1, find("big"))) else {
@@ -231,10 +235,15 @@ pub fn open() {
     listen(&page);
     feel(&page);
     offer_animals(&page);
-    offer_systems();
-    offer_copying();
+    if SITE {
+        offer_stillness(&page);
+        offer_race(&page);
+        offer_model(&page);
+        offer_systems();
+        offer_copying();
+        return_to_life(&page);
+    }
     hire(&page);
-    return_to_life(&page);
     refresh(&page);
     race(&page);
     panel::open(&page);
@@ -250,6 +259,9 @@ fn listen(page: &Shared) {
             p.clicked |= e.type_() == "pointerdown";
         });
     }
+}
+
+fn offer_stillness(page: &Shared) {
     let still: HtmlElement = find("still");
     let p = page.clone();
     let show = move |on: bool| {
@@ -263,8 +275,14 @@ fn listen(page: &Shared) {
         p.still = !p.still;
         show(p.still);
     });
+}
+
+fn offer_race(page: &Shared) {
     let p = page.clone();
     on(&find::<HtmlElement>("again"), "click", move |_: web_sys::Event| race(&p));
+}
+
+fn offer_model(page: &Shared) {
     let p = page.clone();
     on(&find::<HtmlElement>("stl"), "click", move |_: web_sys::Event| {
         let p = p.borrow();
@@ -466,7 +484,9 @@ pub fn refresh(page: &Shared) {
     let _ = page.borrow().handle.style().set_property("--wide", &wide);
     let code = short_code(look);
     let cursor = page.borrow().cursor;
-    find::<Element>("wear").set_text_content(Some(&wear_command(look, cursor)));
+    if SITE {
+        find::<Element>("wear").set_text_content(Some(&wear_command(look, cursor)));
+    }
     point(cursor);
     if let Ok(history) = window().history() {
         let _ = history.replace_state_with_url(&JsValue::NULL, "", Some(&format!("#{code}")));
@@ -698,7 +718,7 @@ async fn stage(species: Species, index: usize) -> Option<js_sys::Uint8Array> {
 }
 
 fn race(page: &Shared) {
-    if page.borrow().panel.is_some() {
+    if !SITE || page.borrow().panel.is_some() {
         return;
     }
     let page = page.clone();

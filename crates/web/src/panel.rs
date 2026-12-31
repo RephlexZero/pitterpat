@@ -1,7 +1,8 @@
+use crate::SITE;
 use crate::app::{App, FRAMES, IDLE, NAPS, Outcome, Pairs, Reach, Step, news, status};
 use crate::page::{Shared, document, find, make, on, press, refresh, window};
 use pitterpat_core::cursor::Cursor;
-use pitterpat_core::link::{NOW, PACES, Version};
+use pitterpat_core::link::{Address, ENTER, NOW, PACES, Version};
 use pitterpat_core::look::Look;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
@@ -9,6 +10,7 @@ use web_sys::{Element, HtmlElement, RequestCache, RequestCredentials, RequestIni
 
 const KEPT: &str = "pitterpat-app";
 const KEPT_DIRECT: &str = "pitterpat-app-direct";
+const WEBSITE: &str = env!("CARGO_PKG_HOMEPAGE");
 const SETTLE: i32 = 900;
 const LONGEST_UPDATE: f64 = 90_000.0;
 const SWITCHES: [(&str, &str); 6] = [
@@ -32,6 +34,7 @@ pub struct Panel {
     watching: bool,
     wants_update: bool,
     last_told: f64,
+    has_ticket: bool,
 }
 
 impl Panel {
@@ -63,6 +66,7 @@ impl Panel {
             watching: false,
             wants_update: false,
             last_told: js_sys::Date::now(),
+            has_ticket: is_fresh && !SITE,
         };
         panel.keep();
         Some(panel)
@@ -103,6 +107,7 @@ pub fn open(page: &Shared) {
     }
     if let Some(body) = document().body() {
         let _ = body.class_list().add_1("connected");
+        let _ = body.class_list().remove_1("closed");
     }
     document().set_title("Pitterpat settings");
     let _ = find::<Element>("panel").remove_attribute("hidden");
@@ -121,7 +126,8 @@ pub fn open(page: &Shared) {
         if let Some(s) = storage() {
             let _ = s.remove_item(KEPT);
         }
-        let _ = window().location().reload();
+        let location = window().location();
+        let _ = if SITE { location.reload() } else { location.assign(WEBSITE) };
     });
     let p = page.clone();
     on(&window(), "focus", move |_: web_sys::Event| {
@@ -290,10 +296,10 @@ fn tell(page: &Shared, what: &'static str, text: String) {
             });
         }
         Reach::OneWay if quiet_for > IDLE => lose(page),
-        Reach::Trying | Reach::OneWay => {
+        Reach::Trying | Reach::OneWay if SITE => {
             let _ = window().location().assign(&format!("{url}?{text}"));
         }
-        Reach::Lost => {}
+        Reach::Trying | Reach::OneWay | Reach::Lost => {}
     }
 }
 
@@ -337,13 +343,14 @@ fn connect(page: &Shared) {
     draw(page);
     let page = page.clone();
     spawn_local(async move {
+        let url = enter(&page).await.unwrap_or(url);
         let state = talk(&url, None).await;
         let was_direct = storage().and_then(|s| s.get_item(KEPT_DIRECT).ok()?).is_some_and(|v| !v.is_empty());
         with(&page, |p| {
             p.reach = match (&state, was_direct) {
                 (Some(_), _) => Reach::Direct,
-                (None, true) => Reach::Lost,
-                (None, false) => Reach::OneWay,
+                (None, false) if SITE => Reach::OneWay,
+                (None, _) => Reach::Lost,
             }
         });
         let Some(state) = state else {
@@ -357,6 +364,18 @@ fn connect(page: &Shared) {
         }
         draw(&page);
     });
+}
+
+async fn enter(page: &Shared) -> Option<String> {
+    let door = with(page, |p| p.has_ticket.then(|| p.app.address.url(ENTER)))??;
+    let key = talk(&door, Some("")).await?;
+    let address = Address::parse(&key)?;
+    with(page, |p| {
+        p.has_ticket = false;
+        p.app.address = address;
+        p.keep();
+        p.app.address.url("state")
+    })
 }
 
 fn next_step(page: &Shared) -> Option<Step> {

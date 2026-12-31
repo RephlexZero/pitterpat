@@ -12,6 +12,9 @@ use pitterpat_core::wear::Accessory;
 use std::sync::Arc;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::{Clamped, JsCast};
+#[cfg(not(feature = "site"))]
+use wasm_bindgen_futures::JsFuture;
+use wasm_bindgen_futures::spawn_local;
 use web_sys::{
     DedicatedWorkerGlobalScope, ImageBitmap, ImageData, MessageEvent, OffscreenCanvas,
     OffscreenCanvasRenderingContext2d,
@@ -46,6 +49,25 @@ struct Hand {
 }
 
 pub fn open() {
+    spawn_local(async {
+        #[cfg(not(feature = "site"))]
+        if let Some(pack) = gaits().await {
+            pitterpat_core::gaits::teach(pack);
+        }
+        start();
+    });
+}
+
+#[cfg(not(feature = "site"))]
+async fn gaits() -> Option<Vec<u8>> {
+    let scope: DedicatedWorkerGlobalScope = js_sys::global().unchecked_into();
+    let reply = JsFuture::from(scope.fetch_with_str(pitterpat_core::link::GAITS)).await.ok()?;
+    let reply: web_sys::Response = reply.dyn_into().ok()?;
+    let body = JsFuture::from(reply.array_buffer().ok()?).await.ok()?;
+    reply.ok().then(|| Uint8Array::new(&body).to_vec())
+}
+
+fn start() {
     let scope: DedicatedWorkerGlobalScope = js_sys::global().unchecked_into();
     let Some(easel) = Easel::new() else {
         return;

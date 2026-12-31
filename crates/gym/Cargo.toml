@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-pitterpat-core.workspace = true
+pitterpat-core = { workspace = true, features = ["gaits"] }
 
 [lints]
 workspace = true
