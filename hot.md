@@ -4,7 +4,7 @@ As of 2026-12-30 (log.md to 2026-12-30).
 
 ## In progress
 
-Version 0.8.0 moves the settings page from the website into the app, keeps a damaged settings file, and shows one tray icon after Explorer restarts. Versions up to 0.7.2 still open the website, so its settings stay until the Store has approved 0.8.0. After that a note there asks people to update.
+Version 0.8.0 moves the settings page from the website into the app, keeps a damaged settings file, and shows one tray icon after Explorer restarts. Versions up to 0.7.2 still open the website, which now asks them to update.
 
 A user reported that Windows Defender calls the 0.6.0 download a trojan. The exact name it gave is not known yet. Version 0.6.1 answered with what is in our hands: the program now says who it is, and it updates itself on Windows without PowerShell. It also adds a bear and a monkey, which makes forty-nine animals.
 
@@ -23,7 +23,7 @@ Version 0.7.2 fixes KDE under Wayland: clicks and the cursor setting did nothing
 1. Watch the first release that goes to the Store by itself, because only that tests the values `AGENTS.md` lists.
 2. Send the program to Microsoft as a false positive, through the form on their website. It has no command line.
 3. Look at the website on a real phone, above all for the black box around the live animal.
-4. Try the settings page in Safari and Firefox.
+4. Try the settings page in Safari itself, and on real Windows and macOS.
 
 ## Not tried on a real machine yet
 

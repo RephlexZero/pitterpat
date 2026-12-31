@@ -23,7 +23,7 @@ Settings… in the tray opens a page that the app itself hands out, on this comp
 
 `crates/app/src/link.rs` answers, `crates/web/src/panel.rs` is the page's side, and what both must agree on is in `crates/core/src/link.rs`. The address that opens the page holds a ticket, which works once and gets the page the key to the settings.
 
-Up to 0.7.2 the app opened the website for this, so the website still has the settings too, and has to keep working with every one of those. Unknown keys are ignored on both sides, so a new setting needs no new `PROTOCOL`.
+Up to 0.7.2 the app opened the website for this, with its own address in the `#` part. The website now only asks those copies to update, and never talks to them. Unknown keys are ignored on both sides, so a new setting needs no new `PROTOCOL`.
 
 ## Ethos
 

@@ -1,8 +1,9 @@
 use crate::SITE;
+use crate::app::App;
 use crate::hand::straight;
 use crate::panel::{self, Panel};
 use crate::view::{Helper, View, move_to};
-use crate::words::{SIZES, STAGES, SYSTEMS, hiding, label, short_code, wear_command};
+use crate::words::{SIZES, STAGES, SYSTEMS, hiding, label, moved, short_code, wear_command};
 use pitterpat_core::anatomy::rgb;
 use pitterpat_core::animals::Species;
 use pitterpat_core::cursor::{Colour, Cursor, Shape};
@@ -202,11 +203,16 @@ fn density() -> f64 {
 
 pub fn open() {
     let hash = window().location().hash().unwrap_or_default();
-    let panel = Panel::arrive(&hash);
+    let panel = if SITE { None } else { Panel::arrive(&hash) };
     if !SITE && panel.is_none() {
         return;
     }
-    let chosen = || (Look::parse(hash.trim_start_matches('#')).unwrap_or_default(), None);
+    let older = App::parse(&hash).filter(|_| SITE);
+    if let Some(app) = &older {
+        ask_to_update(app);
+    }
+    let code = older.as_ref().map_or(hash.trim_start_matches('#'), |app| app.get("look"));
+    let chosen = || (Look::parse(code).unwrap_or_default(), None);
     let (look, cursor) = panel.as_ref().map_or_else(chosen, Panel::wears);
     let (Some(small), Some(big)) = (Actor::new(0, 0, find("pet")), Actor::new(1, 1, find("big"))) else {
         return;
@@ -248,6 +254,18 @@ pub fn open() {
     race(&page);
     panel::open(&page);
     animate(page);
+}
+
+fn ask_to_update(app: &App) {
+    let _ = window().history().map(|h| h.replace_state_with_url(&JsValue::NULL, "", Some("./")));
+    let (how, button) = moved(app.is_on("store"));
+    find::<Element>("moved-how").set_text_content(Some(how));
+    if let Some((text, address)) = button {
+        let go: Element = find("moved-go");
+        go.set_text_content(Some(text));
+        let _ = go.set_attribute("href", address);
+    }
+    let _ = find::<Element>("moved").remove_attribute("hidden");
 }
 
 fn listen(page: &Shared) {
