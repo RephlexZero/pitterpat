@@ -145,6 +145,7 @@ pub struct Pet {
     eyes: Eyes,
     look: [Spring; 2],
     ears: [Spring; 2],
+    cloak: [Spring; 3],
     tail: Rope,
     squash: Spring,
     height: [f32; 2],
@@ -243,6 +244,7 @@ impl Pet {
             eyes: Eyes::Open,
             look: Default::default(),
             ears: Default::default(),
+            cloak: Default::default(),
             tail: Rope::new(rest.rope),
             squash: Spring::resting(1.0),
             height: [rest.position.z; 2],
@@ -749,6 +751,13 @@ impl Pet {
         let loose = 0.4 + self.model.blueprint.temperament.floppy;
         self.ears[0].pull(-0.40 * pace * loose - 0.012 * push * loose, 22.0 - 6.0 * loose, 0.30, TICK);
         self.ears[1].pull(-0.05 * self.sim.spin.z * loose, 20.0, 0.35, TICK);
+
+        let wind = smooth(pace);
+        let falling = if self.mood() == Some(Mood::Fall) { (-self.rise * 0.12).clamp(0.0, 0.5) } else { 0.0 };
+        let ripple = 0.10 * wind * wave(self.age, 2.4);
+        self.cloak[0].pull(0.22 * wind + falling - 0.004 * push, 16.0, 0.45, TICK);
+        self.cloak[1].pull(1.7 * self.cloak[0].at + ripple, 13.0, 0.40, TICK);
+        self.cloak[2].pull((-0.06 * self.sim.spin.z).clamp(-0.3, 0.3), 12.0, 0.45, TICK);
     }
 
     fn think(&mut self) {
@@ -1492,6 +1501,8 @@ impl Pet {
             ear.x += self.ears[0].at.clamp(-1.1, 0.6);
             ear.y += self.ears[1].at.clamp(-0.4, 0.4);
         }
+        let [near, far, sway] = self.cloak.map(|s| s.at);
+        pose.cloak = vec3(near.clamp(0.0, 0.8), far.clamp(0.0, 1.1), sway.clamp(-0.35, 0.35));
         if !self.loft.is_grounded() {
             self.loft.raise(&mut pose);
             if self.mood() != Some(Mood::Held) {
@@ -1870,6 +1881,22 @@ mod tests {
                 chase_for(&mut pet, 2.6, 60.0, vec2(0.3, 0.0));
                 assert!(!pet.hidden() && pet.after.sink < 0.02, "{} is stuck", s.id());
             }
+        }
+    }
+
+    #[test]
+    fn a_cape_billows_on_the_run_and_lies_still_afterwards() {
+        for s in [Species::Fox, Species::Parrot, Species::Goldfish] {
+            let mut pet = Pet::new(s, 0, Accessory::Cape, 7);
+            let goal = vec2(9.0, 0.0);
+            let mut at = Vec2::ZERO;
+            let mut most = 0.0f32;
+            for _ in 0..1200 {
+                at += pet.update(1.0 / 60.0, Input { pointer: Some(goal - at), ..Input::default() });
+                most = most.max(pet.pose().cloak.y);
+            }
+            assert!(most > 0.15, "{} runs with a stiff cape: {most}", s.id());
+            assert!(pet.pose().cloak.length() < 0.03, "{}'s cape never settles", s.id());
         }
     }
 }

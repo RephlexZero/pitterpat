@@ -16,7 +16,8 @@ pub const TAIL: usize = 8;
 pub const TAIL_LINKS: usize = 5;
 pub const LIMBS: usize = TAIL + TAIL_LINKS;
 pub const LIMB_BONES: usize = 5;
-pub const BONES: usize = LIMBS + LIMB_BONES * 4;
+pub const CLOAK: usize = LIMBS + LIMB_BONES * 4;
+pub const BONES: usize = CLOAK + THORAX + 1;
 
 pub const GIRDLE: usize = 0;
 pub const UPPER: usize = 1;

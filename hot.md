@@ -1,6 +1,6 @@
 # Hot: what's in progress
 
-As of 2026-12-30 (log.md to 2026-12-30).
+As of 2026-12-31 (log.md to 2026-12-31).
 
 ## In progress
 
@@ -17,6 +17,8 @@ Version 0.7.1 adds a switch to ignore dragging and scrolling (issue 7) and a new
 The Microsoft Store version went live on 2026-12-30, because Smart App Control blocks programs without a signature and the Store signs what it delivers. The website and the README offer it first on Windows. The zip stays.
 
 Version 0.7.2 fixes KDE under Wayland: clicks and the cursor setting did nothing there (issues 13 and 14). Both work in KWin 6.6, still to be tried on somebody's real KDE desktop.
+
+Ten more accessories, among them two capes that lift on the run, are in review.
 
 ## Next, in order
 

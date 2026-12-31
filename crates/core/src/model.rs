@@ -104,6 +104,7 @@ impl Model {
             join(&mut worn, mesh);
             from += piece.len();
         }
+        join(&mut worn, crate::tailor::sew(accessory, &blueprint));
         let mut layers = face_layers(&blueprint, &coat);
         layers.extend(prop_layers(species, &blueprint, &coat));
         let meshes = [&mut body, &mut worn].into_iter().chain(layers.iter_mut().map(|l| &mut l.mesh));
@@ -171,7 +172,7 @@ fn close(parts: &[Part], far: impl Fn(usize) -> f32, within: f32, near: &mut Vec
     least - blend * 0.5
 }
 
-fn gradient(parts: &[Part], p: Vec3) -> Vec3 {
+pub fn gradient(parts: &[Part], p: Vec3) -> Vec3 {
     const E: f32 = 0.014;
     const AXES: [Vec3; 3] = [Vec3::X, Vec3::Y, Vec3::Z];
     let d = fields(parts, &Points::<8>::new(|i| p + AXES[i / 2 % 3] * if i % 2 == 0 { E } else { -E }));
@@ -1135,19 +1136,24 @@ pub fn on_head(b: &Blueprint, az: f32, el: f32) -> (Vec3, Vec3) {
 
 const AROUND: usize = 24;
 
-fn lathe(rings: usize, colour: Vec3, place: impl Fn(usize, f32) -> Vec3) -> Mesh {
+pub fn lathe(rings: usize, colour: Vec3, place: impl Fn(usize, f32) -> Vec3) -> Mesh {
+    let mut mesh = knit(rings, AROUND, |v, u| place(v, std::f32::consts::TAU * u as f32 / AROUND as f32));
+    mesh.vertices.iter_mut().for_each(|v| v.colour = colour);
+    mesh
+}
+
+pub fn knit(rings: usize, around: usize, place: impl Fn(usize, usize) -> Vec3) -> Mesh {
     let mut mesh = Mesh::default();
     for v in 0..rings {
-        for u in 0..AROUND {
-            let at = place(v, std::f32::consts::TAU * u as f32 / AROUND as f32);
-            mesh.vertices.push(head_vertex(at, Vec3::Z, colour));
+        for u in 0..around {
+            mesh.vertices.push(head_vertex(place(v, u), Vec3::Z, Vec3::ONE));
         }
     }
     for v in 0..rings - 1 {
-        for u in 0..AROUND {
-            let a = (v * AROUND + u) as u32;
-            let b = (v * AROUND + (u + 1) % AROUND) as u32;
-            let (c, d) = (a + AROUND as u32, b + AROUND as u32);
+        for u in 0..around {
+            let a = (v * around + u) as u32;
+            let b = (v * around + (u + 1) % around) as u32;
+            let (c, d) = (a + around as u32, b + around as u32);
             mesh.triangles.extend([[a, c, b], [b, c, d]]);
         }
     }
@@ -1162,7 +1168,7 @@ fn lathe(rings: usize, colour: Vec3, place: impl Fn(usize, f32) -> Vec3) -> Mesh
     mesh
 }
 
-fn blob(centre: Vec3, axes: [Vec3; 3], colour: Vec3) -> Mesh {
+pub fn blob(centre: Vec3, axes: [Vec3; 3], colour: Vec3) -> Mesh {
     const RINGS: usize = 11;
     lathe(RINGS, colour, |v, phi| {
         let (s, c) = (std::f32::consts::PI * v as f32 / (RINGS - 1) as f32).sin_cos();
@@ -1204,7 +1210,7 @@ fn head_vertex(pos: Vec3, normal: Vec3, colour: Vec3) -> Vertex {
     Vertex { pos, normal, colour, ao: 1.0, flat: 0.0, bones: [HEAD as u8; 3], weights: [1.0, 0.0, 0.0] }
 }
 
-fn tube(points: &[Vec3], radius: f32, colour: Vec3) -> Mesh {
+pub fn tube(points: &[Vec3], radius: f32, colour: Vec3) -> Mesh {
     const CAP: usize = 4;
     let last = points.len() - 1;
     let whole = (points[last] - points[0]).normalize_or(Vec3::X);
@@ -1222,7 +1228,7 @@ fn tube(points: &[Vec3], radius: f32, colour: Vec3) -> Mesh {
     })
 }
 
-fn join(a: &mut Mesh, b: Mesh) {
+pub fn join(a: &mut Mesh, b: Mesh) {
     let base = a.vertices.len() as u32;
     a.vertices.extend(b.vertices);
     a.triangles.extend(b.triangles.into_iter().map(|t| t.map(|i| i + base)));
