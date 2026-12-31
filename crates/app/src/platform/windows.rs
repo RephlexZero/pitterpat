@@ -639,6 +639,8 @@ unsafe extern "system" fn collect(monitor: HMONITOR, _: HDC, _: *mut RECT, list:
         if GetMonitorInfoW(monitor, &mut info) != 0 {
             let (mut dx, mut dy) = (96, 96);
             GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dx, &mut dy);
+            let (mut raw, mut raw_down) = (0, 0);
+            GetDpiForMonitor(monitor, MDT_RAW_DPI, &mut raw, &mut raw_down);
             let r = info.rcMonitor;
             let screen = Screen {
                 x: r.left.into(),
@@ -648,6 +650,7 @@ unsafe extern "system" fn collect(monitor: HMONITOR, _: HDC, _: *mut RECT, list:
                 scale: f64::from(dx) / 96.0,
                 density: 1.0,
                 covered: false,
+                wide_mm: f64::from(r.right - r.left) / f64::from(raw) * 25.4,
             };
             let first = if info.dwFlags & MONITORINFOF_PRIMARY != 0 { 0 } else { screens.len() };
             screens.insert(first, screen);
@@ -665,6 +668,7 @@ fn rectangle(r: &RECT) -> Screen {
         scale: 1.0,
         density: 1.0,
         covered: false,
+        wide_mm: 0.0,
     }
 }
 

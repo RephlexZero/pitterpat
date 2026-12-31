@@ -44,6 +44,9 @@ uninstall() {
     if [ -x "$BIN/pitterpat" ]; then
         "$BIN/pitterpat" autostart off || true
         "$BIN/pitterpat" cursor off || true
+        if [ -e /etc/udev/rules.d/70-pitterpat.rules ]; then
+            "$BIN/pitterpat" scroll off || echo "To remove its mouse rule: sudo rm /etc/udev/rules.d/70-pitterpat.rules"
+        fi
     fi
     stop
     rm -f "$BIN/pitterpat"

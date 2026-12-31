@@ -4,7 +4,7 @@ use crate::menu::{self, Order};
 use crate::news::{self, News, Update, Wanted};
 use crate::settings::{Settings, folder};
 use crate::stage::{Failure, Frame, Stage};
-use crate::{autostart, pointer};
+use crate::{autostart, pointer, wheel};
 use pitterpat_core::cursor::Cursor;
 use pitterpat_core::glam::{Vec2, vec2};
 use pitterpat_core::look::Look;
@@ -67,6 +67,7 @@ pub fn run(stage: &mut dyn Stage) -> Result<Ending, Failure> {
     let mut chores = last;
     let ask_at = last + GOOD_MANNERS;
     let mut shown: Option<Picture> = None;
+    let mut feels = wheel::state();
 
     loop {
         let now = Instant::now();
@@ -91,6 +92,7 @@ pub fn run(stage: &mut dyn Stage) -> Result<Ending, Failure> {
                 Order::Wear(look) => fresh.look = look,
                 Order::Point(cursor) => fresh.cursor = cursor,
                 Order::Follow(speed) => fresh.speed = speed,
+                Order::Distance(far) => fresh.distance = far,
                 Order::Steady(on) => fresh.steady = on,
                 Order::Sound(on) => fresh.sound = on,
                 Order::Pause(on) => fresh.paused = on,
@@ -101,6 +103,7 @@ pub fn run(stage: &mut dyn Stage) -> Result<Ending, Failure> {
                     }
                     changed = true;
                 }
+                Order::Feel(on) => feel(on),
                 Order::Perform(mood) if !pet.hidden() => pet.start(mood),
                 Order::Perform(_) => {}
                 Order::CheckForUpdates(on) => fresh.updates = on,
@@ -166,6 +169,7 @@ pub fn run(stage: &mut dyn Stage) -> Result<Ending, Failure> {
                 seen = stamp;
                 fresh = Settings::load();
             }
+            changed |= std::mem::replace(&mut feels, wheel::state()) != feels;
             if !settings.paused {
                 desk = stage.desk();
             }
@@ -224,6 +228,7 @@ pub fn run(stage: &mut dyn Stage) -> Result<Ending, Failure> {
         } else {
             pet.emerge();
         }
+        pet.temper.distance = (screen.radius(settings.distance) / reach) as f32;
         let toward = goal
             .map(|p| screen_to_ground(vec2(((p.0 - at.0) / reach) as f32, ((p.1 - at.1) / reach) as f32)));
         let felt =
@@ -285,6 +290,14 @@ pub fn run(stage: &mut dyn Stage) -> Result<Ending, Failure> {
     }
 }
 
+fn feel(on: bool) {
+    std::thread::spawn(move || {
+        if let Err(e) = wheel::set(on) {
+            eprintln!("pitterpat: could not change who may read the mouse: {e}");
+        }
+    });
+}
+
 struct Borrowed;
 
 impl Drop for Borrowed {
@@ -327,7 +340,7 @@ fn hatch(s: &Settings, seed: u32) -> Pet {
 }
 
 fn temper(s: &Settings) -> Temper {
-    Temper { speed: s.speed, nap_after: s.nap_after, steady: s.steady }
+    Temper { speed: s.speed, nap_after: s.nap_after, steady: s.steady, ..Temper::default() }
 }
 
 fn adopt(pet: &mut Pet, old: &Settings, new: &Settings, seed: u32) {
@@ -356,6 +369,7 @@ fn status(s: &Settings, news: &News) -> Status {
     Status {
         settings: s.clone(),
         starts: autostart::enabled(),
+        feels: wheel::state(),
         installed: news::installed_here(),
         store: news::from_store(),
         cursors: pointer::SUPPORTED,

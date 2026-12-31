@@ -24,11 +24,11 @@ The install commands do not check the attestation, because that needs the GitHub
 
 **From the Microsoft Store.** That copy never looks for a new version or downloads one. The Store does both.
 
-**Mouse.** It reads where the pointer is, whether the main button is down and how far the wheel turns. On Wayland the button and the wheel come from the mouse devices in `/dev/input`, if your account may read them, and the kernel is asked to leave out everything else. On KDE a small effect inside KWin tells it whether the main button is down, and nothing else. None of it is saved or sent.
+**Mouse.** It reads where the pointer is, whether the main button is down and how far the wheel turns. On Wayland the button and the wheel come from the mice in `/dev/input`, and scrolling on a touchpad from how far two fingers move up or down, if your account may read them. The kernel is asked to leave out everything else, and a device that can't promise that is not read. On GNOME its extension reports the pointer, the main button and scrolling. On KDE a small effect inside KWin tells it whether the main button is down, and nothing else. None of it is saved or sent.
 
 **Windows.** To hide from full screen, it looks at which windows cover a screen. It does not read their titles or contents and takes no pictures of the screen.
 
-**Rights.** It runs as you and never asks for administrator rights.
+**Rights.** It runs as you. It asks for administrator rights in one case, and only when you tick "Feel clicks and scrolling" or run `pitterpat scroll on` on Linux: your desktop asks for the password, and `pkexec` adds one rule for `udev`. From then on every program that you run while you are logged in may read your mice and touchpads, which includes where you move and click. Keyboards are left out. Unticking it, or `pitterpat scroll off`, removes the rule and closes the devices again.
 
 **Starting with the computer.** It asks once, and does it only if you say yes. You can change it in the tray.
 
@@ -70,9 +70,10 @@ Every outside package comes from crates.io at an exact version with a checksum. 
 | | `~/.local/share/kwin/effects/pitterpat` | On KDE, the effect that notices the main mouse button |
 | | `~/.config/autostart` | One file, only if it starts with the computer |
 | | `~/.config/environment.d` | On COSMIC, one file if you choose a cursor |
+| | `/etc/udev/rules.d/70-pitterpat.rules` | Only if you tick "Feel clicks and scrolling" |
 
 It also saves a 3D model where you tell it to, when you use `pitterpat stl`.
 
 ## Remove it
 
-The uninstall commands in the [README](README.md#install) delete everything in that table and put your own cursor back. The script and the effect that KDE loads stop when you log out.
+The uninstall commands in the [README](README.md#install) delete everything in that table and put your own cursor back. The script and the effect that KDE loads stop when you log out. If you ticked "Feel clicks and scrolling", uninstalling asks for the administrator's password once more, to remove its rule.

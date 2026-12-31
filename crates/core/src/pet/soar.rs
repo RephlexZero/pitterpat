@@ -17,7 +17,7 @@ impl Pet {
         };
         let travels = self.state == State::Travel;
         let tied = self.leash.taut.then_some(self.leash.velocity);
-        let gap = self.gap().unwrap_or(Vec2::ZERO);
+        let gap = self.aim().unwrap_or(Vec2::ZERO);
         if self.glider.up && !travels {
             self.glider.give_up();
         } else if travels && !self.glider.up && self.is_worth_it(&g, gap, tied) {

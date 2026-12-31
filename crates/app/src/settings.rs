@@ -1,5 +1,5 @@
 use pitterpat_core::cursor::Cursor;
-use pitterpat_core::link::{Version, pairs};
+use pitterpat_core::link::{FARTHEST_MM, Version, pairs};
 use pitterpat_core::look::Look;
 use pitterpat_core::pet::INSTANT;
 use std::path::PathBuf;
@@ -10,6 +10,7 @@ pub struct Settings {
     pub look: Look,
     pub cursor: Option<Cursor>,
     pub speed: f32,
+    pub distance: f32,
     pub nap_after: f32,
     pub max_fps: f32,
     pub steady: bool,
@@ -27,6 +28,7 @@ impl Default for Settings {
             look: Look::default(),
             cursor: None,
             speed: 1.0,
+            distance: 0.0,
             nap_after: 25.0,
             max_fps: 60.0,
             steady: false,
@@ -94,6 +96,7 @@ impl Settings {
                     s.cursor = if value == "off" { None } else { Cursor::parse(value).ok().or(s.cursor) }
                 }
                 "speed" => s.speed = number(0.3, INSTANT, s.speed),
+                "distance" => s.distance = number(0.0, FARTHEST_MM, s.distance),
                 "nap_after" => s.nap_after = number(3.0, 3600.0, s.nap_after),
                 "max_fps" => s.max_fps = number(10.0, 240.0, s.max_fps),
                 "steady" => s.steady = switch,
@@ -115,6 +118,7 @@ impl Settings {
              look = {}\n\
              cursor = {}\n\
              speed = {}\n\
+             distance = {}\n\
              nap_after = {}\n\
              max_fps = {}\n\
              steady = {}\n\
@@ -127,6 +131,7 @@ impl Settings {
             self.look.code(),
             self.cursor.map_or("off".into(), |c| c.code()),
             self.speed,
+            self.distance,
             self.nap_after,
             self.max_fps,
             self.steady,
@@ -143,7 +148,7 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pitterpat_core::link::PACES;
+    use pitterpat_core::link::{DISTANCES, PACES};
 
     #[test]
     fn settings_round_trip() {
@@ -151,6 +156,7 @@ mod tests {
             look: Look::parse("axolotl.wild.crown.140").unwrap(),
             cursor: Cursor::parse("dot.grape").ok(),
             speed: 0.5,
+            distance: 12.5,
             nap_after: 90.0,
             max_fps: 30.0,
             steady: true,
@@ -199,5 +205,8 @@ mod tests {
             assert_eq!(Settings::parse(&format!("speed = {speed}")).speed, speed, "{name}");
         }
         assert_eq!(Settings::parse("speed = 50").speed, INSTANT);
+        for (name, far) in DISTANCES {
+            assert_eq!(Settings::parse(&format!("distance = {far}")).distance, far, "{name}");
+        }
     }
 }

@@ -1,7 +1,7 @@
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
-pub use linux::{ask, browse, open, prepare_console};
+pub use linux::{ask, browse, open, prepare_console, wheel};
 
 #[cfg(windows)]
 mod windows;

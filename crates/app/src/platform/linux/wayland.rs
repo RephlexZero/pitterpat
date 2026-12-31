@@ -65,6 +65,7 @@ struct Output {
     at: (i32, i32),
     size: Option<(i32, i32)>,
     mode: (i32, i32),
+    mm: (i32, i32),
     sideways: bool,
     scale: i32,
     density: Option<f64>,
@@ -248,6 +249,7 @@ impl State {
             at: (0, 0),
             size: None,
             mode: (0, 0),
+            mm: (0, 0),
             sideways: false,
             scale: 1,
             density: None,
@@ -386,6 +388,7 @@ impl Stage for Wayland {
                             o.scale.max(1).into()
                         },
                         covered: self.state.fronts.cover(&o.wl.id()),
+                        wide_mm: if o.sideways { o.mm.1 } else { o.mm.0 }.into(),
                     }
                     .covered_at(&full)
                 })
@@ -421,7 +424,8 @@ impl Stage for Wayland {
     }
 
     fn scrolled(&mut self) -> f32 {
-        self.mice.scrolled()
+        let own = self.mice.scrolled();
+        self.relay.as_ref().and_then(relay::take_turns).unwrap_or(own)
     }
 
     fn show(&mut self, f: &Frame) -> Result<(), Failure> {
@@ -553,7 +557,8 @@ impl Dispatch<wl_output::WlOutput, u32> for State {
             return;
         };
         match event {
-            wl_output::Event::Geometry { x, y, transform, .. } => {
+            wl_output::Event::Geometry { x, y, transform, physical_width, physical_height, .. } => {
+                o.mm = (physical_width, physical_height);
                 o.sideways = matches!(transform, WEnum::Value(t) if t as u32 % 2 == 1);
                 if bare {
                     o.at = (x, y);

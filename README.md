@@ -56,7 +56,7 @@ If Microsoft Defender calls it a trojan, that may be a mistake: new programs wit
 
 ## Use
 
-**Settings…** in the tray menu opens a page in your browser, and what you change there shows on your desktop at once: animal, coat, accessory, any colour you like for both, size, outline, cursor, follow speed, nap delay, frame limit, dragging and scrolling, sounds, updates and starting with the computer. The page comes from the app on your own computer, works without the internet and sends nothing to a server.
+**Settings…** in the tray menu opens a page in your browser, and what you change there shows on your desktop at once: animal, coat, accessory, any colour you like for both, size, outline, cursor, follow speed, distance from the cursor, nap delay, frame limit, dragging and scrolling, sounds, updates and starting with the computer. The page comes from the app on your own computer, works without the internet and sends nothing to a server.
 
 Most of it is in the tray menu too, along with tricks and pause. The same from a terminal:
 
@@ -68,6 +68,7 @@ pitterpat wear cat.main-7ec8e8        # your own colour
 pitterpat list                        # everything it can wear
 pitterpat pause
 pitterpat steady on                   # dragging and scrolling leave it alone
+pitterpat distance 25                 # keep 25 mm away from the cursor
 pitterpat updates off                 # never go online
 pitterpat stl fox.stl                 # a 3D-printable model
 pitterpat help
@@ -76,6 +77,8 @@ pitterpat help
 There are sixty-three animals: cat, shiba, fox, bunny, panda, capybara, axolotl, frog, duck, penguin, wolf, stoat, ferret, mouse, rat, hedgehog, birb, parrot, kingfisher, owl, eagle, heron, swan, peacock, gecko, bearded dragon, tortoise, cow, pig, sheep, goat, horse, donkey, chicken, orangutan, monkey, bear, teddy bear, whale shark, shark, dolphin, orca, manta ray, manatee, seal, sea lion, sea otter, sea turtle, octopus, squid, jellyfish, seahorse, eel, clownfish, tang, goldfish, trout, pike, carp, bass, catfish, marlin and pufferfish. Each has its own coats, so the bear can be brown, black or polar, and does what its owners would hope for. Cats loaf, make biscuits and curl into a shrimp, wolves awoo, frogs puff up their throats, rabbits binky, shibas sploot, pigs wallow, goats faint, donkeys refuse to budge, orangutans shelter under a leaf, monkeys see no evil, bears scratch their backs, teddy bears walk on two feet and give you their heart, seals balance a ball, sea otters crack clams on their chests, pufferfish puff up, squid squirt ink, octopuses wear a shell as a hat, kingfishers dive for a fish, owls turn their heads right round, peacocks fan their tails, bass walk on theirs and marlins fence with their bills. Birds fly to anywhere far away and walk the last bit; penguins get there on their bellies. Sea animals swim through the air as if it were water.
 
 Stroke one with the cursor. Click and it paws at the spot, or click twice to play. Drag one and it dangles from the cursor until you let go. Scrolling pulls the floor from under it, and whirling the cursor round makes it dizzy enough to trip. If it gets picked up or pushed about while you work, tick **Ignore dragging and scrolling**; clicks still reach it. Follow speed goes from a dawdle to instant, where it stays right beside the cursor.
+
+If it covers what you are working on, choose a **Distance from cursor**. It then stops that many millimetres short of the cursor, whichever side it comes from, and steps back when the cursor rests too close to it. The distance is measured on the glass, so it is the same on every screen that tells its size. A click still brings it over.
 
 When a window goes full screen the animal gets out of the way: foxes dig a burrow, ducks dive into a pond, penguins slip under the ice, horses leap into the hay, clownfish snuggle into an anemone and cats, of course, find a box. It comes back when the window does.
 
@@ -107,7 +110,7 @@ Hiding from full-screen windows works on all of them. OBS mode is only for Windo
 
 Wayland hides the cursor from other programs. On GNOME, Pitterpat adds a small shell extension that tells it where the cursor is; on KDE it loads a KWin script and a small effect that notices the main mouse button. On other desktops it uses a transparent layer that passes clicks through.
 
-On COSMIC, Hyprland and Sway, clicks and scrolling reach the animal only if your account may read `/dev/input`. On KDE and GNOME clicks need nothing.
+On GNOME the animal feels clicks and scrolling by itself, once you have logged out and in after an update. On KDE it feels clicks by itself, but KDE tells no program about scrolling. On KDE, COSMIC, Hyprland and Sway, tick **Feel clicks and scrolling** in the tray menu, or run `pitterpat scroll on`. Your desktop asks for an administrator's password once, and then every program you run may read your mice and touchpads, never your keyboard. Untick it to take that back.
 
 Tested so far: COSMIC, GNOME, KDE Plasma 6.6 and the Windows build under Wine. The Mac build and the other desktops compile but nobody has reported back yet, so [please do](https://github.com/RephlexZero/pitterpat/issues).
 
