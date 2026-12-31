@@ -518,9 +518,13 @@ fn pillow(centre: Vec3, axes: [Vec3; 3], colour: u32) -> Mesh {
 
 fn backpack(b: &Blueprint) -> Mesh {
     const BAG: u32 = 0xF7B267;
+    const UNDER_A_BELL: f32 = 0.13;
     const LEATHER: u32 = 0xC98264;
     let back = Back::of(b);
     let down = if back.along.z < -0.75 { 0.42 } else { 0.46 };
+    let above = down - UNDER_A_BELL / back.long;
+    let covered = back.reach(above, 0.0) > back.reach(down, 0.0) + UNDER_A_BELL * 0.5;
+    let (down, bone) = if covered { (above, HEAD) } else { (down, THORAX) };
     let (out, along) = (back.out, back.along);
     let size = back.size(down);
     let c = back.skin(down, 0.0) + out * 0.066 * size;
@@ -537,7 +541,7 @@ fn backpack(b: &Blueprint) -> Mesh {
     let clasp = round(c + u * 0.098 + w * 0.034, 0.020 * size, 0xFFF3D6);
     let rolled = [c - w * 0.125 + u * 0.035 - side * 0.095, c - w * 0.125 + u * 0.035 + side * 0.095];
     let blanket = tube(&rolled, 0.036 * size, rgb(0x8CC5D8));
-    on_bone(all([tube(&strap, 0.016, rgb(LEATHER)), bag, flap, pocket, clasp, blanket]), THORAX)
+    on_bone(all([tube(&strap, 0.016, rgb(LEATHER)), bag, flap, pocket, clasp, blanket]), bone)
 }
 
 fn fairy_wings(b: &Blueprint) -> Mesh {
@@ -633,6 +637,24 @@ mod tests {
                 let whole = x0 > 0 && y0 > 0 && x1 < c.width && y1 < c.height;
                 assert!(whole, "{} on {} is cut off", what.id(), s.id());
             }
+        }
+    }
+
+    #[test]
+    fn a_backpack_can_be_seen_from_behind() {
+        let shot = Shot { scale: 60.0, outline: Outline::None, shadow: false, fine: false };
+        for s in Species::ALL {
+            let seen = |what: Accessory| {
+                let model = Model::build_at(s, 0, what, 0.05);
+                let mut c = Canvas::default();
+                let behind =
+                    Pose::rest(&model.blueprint).turned(&model.blueprint, Quat::from_rotation_z(2.2));
+                c.draw(&model, &behind, &shot);
+                c.pixels
+            };
+            let (bare, packed) = (seen(Accessory::None), seen(Accessory::Backpack));
+            let shown = bare.iter().zip(&packed).filter(|(a, b)| a != b).count();
+            assert!(shown > 150, "{} hides its backpack: {shown} pixels", s.id());
         }
     }
 }
