@@ -6,6 +6,7 @@ use pitterpat_core::animals::Species;
 use pitterpat_core::cursor::{Colour, Cursor, Shape};
 use pitterpat_core::link::{PACES, Version};
 use pitterpat_core::look::Look;
+use pitterpat_core::model::CELL;
 use pitterpat_core::moves::Mood;
 use pitterpat_core::pet::Pet;
 use pitterpat_core::raster::{Canvas, Outline};
@@ -61,20 +62,18 @@ fn everything(s: &Settings, update: Update) -> Vec<Item> {
     let animals = Species::ALL
         .into_iter()
         .map(|a| {
-            let new = Look { species: a, coat: 0, ..look };
+            let new = look.with_species(a);
             Item::Pick(a.habits().name.into(), a == look.species, Order::Wear(new))
         })
         .collect();
     let coat = coats
         .iter()
         .enumerate()
-        .map(|(i, c)| {
-            Item::Pick(title(c.name), i == look.coat % coats.len(), Order::Wear(Look { coat: i, ..look }))
-        })
+        .map(|(i, c)| Item::Pick(title(c.name), i == look.coat % coats.len(), Order::Wear(look.with_coat(i))))
         .collect();
     let wear = Accessory::ALL
         .into_iter()
-        .map(|a| Item::Pick(title(a.id()), a == look.accessory, Order::Wear(Look { accessory: a, ..look })))
+        .map(|a| Item::Pick(title(a.id()), a == look.accessory, Order::Wear(look.with_accessory(a))))
         .collect();
     let size = [("Tiny", 64), ("Small", 80), ("Medium", 96), ("Large", 128), ("Huge", 176)]
         .into_iter()
@@ -154,7 +153,7 @@ pub fn title(id: &str) -> String {
 }
 
 pub fn icon(look: Look, side: usize) -> Vec<u32> {
-    let pet = Pet::new(look.species, look.coat, look.accessory, 3);
+    let pet = Pet::of(&look, 3, CELL);
     let mut canvas = Canvas::default();
     pet.draw_portrait(&mut canvas, side as f32 * 1.12, look.outline);
     let [x0, y0, x1, y1] = canvas.solid_bounds();

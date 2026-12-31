@@ -82,7 +82,7 @@ pub fn short_code(look: Look) -> String {
     if look.outline != Outline::default() {
         code += &format!(".{}", look.outline.id());
     }
-    code
+    code + &look.dye_words()
 }
 
 pub fn wear_command(look: Look, cursor: Option<Cursor>) -> String {
@@ -94,6 +94,7 @@ pub fn wear_command(look: Look, cursor: Option<Cursor>) -> String {
 mod tests {
     use super::*;
     use pitterpat_core::animals::Species;
+    use pitterpat_core::dye::Tone;
 
     #[test]
     fn short_codes_mean_the_same_as_the_full_look() {
@@ -101,7 +102,9 @@ mod tests {
             for accessory in Accessory::ALL {
                 for outline in Outline::ALL {
                     for (_, size) in SIZES {
-                        let look = Look { species, coat: 1, accessory, size, outline };
+                        let mut look = Look { species, coat: 1, accessory, size, outline, ..Look::default() };
+                        assert_eq!(Look::parse(&short_code(look)), Ok(look));
+                        look.dyes.put(Tone::Main, 0x7EC8E8);
                         assert_eq!(Look::parse(&short_code(look)), Ok(look));
                     }
                 }

@@ -1,5 +1,6 @@
 use crate::SITE;
 use crate::app::App;
+use crate::dyes;
 use crate::hand::straight;
 use crate::panel::{self, Panel};
 use crate::view::{Helper, View, move_to};
@@ -9,7 +10,7 @@ use pitterpat_core::animals::Species;
 use pitterpat_core::cursor::{Colour, Cursor, Shape};
 use pitterpat_core::glam::{Vec2, Vec3, vec2};
 use pitterpat_core::link::{HIDE, slug};
-use pitterpat_core::look::Look;
+use pitterpat_core::look::{Look, Outfit};
 use pitterpat_core::raster::{Outline, ground_to_screen, screen_to_ground};
 use pitterpat_core::wear::Accessory;
 use std::cell::RefCell;
@@ -32,8 +33,6 @@ const PATIENCE: f64 = 6000.0;
 const NOTCH: f64 = 100.0;
 const BODY: f64 = 0.45;
 const BEYOND: f64 = 1.3;
-
-type Outfit = (Species, usize, Accessory);
 
 struct Actor {
     id: u32,
@@ -84,7 +83,7 @@ impl Actor {
         if self.waiting || !helper.ready || now + 2.0 < self.due {
             return false;
         }
-        let outfit = (look.species, look.coat, look.accessory);
+        let outfit = look.outfit();
         if self.wears != Some(outfit) {
             let gait = self.gait.clone().map_or(JsValue::NULL, JsValue::from);
             let pixels = step.scale * step.density;
@@ -123,6 +122,12 @@ impl Actor {
 impl Page {
     fn actors(&mut self) -> impl Iterator<Item = &mut Actor> {
         [&mut self.small, &mut self.big].into_iter().chain(self.runners.iter_mut().map(|r| &mut r.actor))
+    }
+
+    pub fn ask_for_palette(&self) {
+        if let Some(helper) = self.helpers.get(HELPERS - 1).filter(|h| h.ready) {
+            helper.tell(&["palette".into(), self.look.code().into()]);
+        }
     }
 
     fn unanswered(&mut self, now: f64) -> bool {
@@ -241,6 +246,7 @@ pub fn open() {
     listen(&page);
     feel(&page);
     offer_animals(&page);
+    dyes::offer(&page);
     if SITE {
         offer_stillness(&page);
         offer_race(&page);
@@ -402,11 +408,19 @@ fn hear(p: &mut Page, helper: usize, m: &js_sys::Array) -> Option<()> {
             p.helpers[helper].ready = true;
             let side = (120.0 * density()).round();
             let mine = if helper == HELPERS - 1 { p.portraits.len() } else { 0 };
+            if mine > 0 {
+                p.ask_for_palette();
+            }
             for i in 0..mine {
                 p.helpers[helper].tell(&["portrait".into(), (i as u32).into(), side.into()]);
             }
         }
         "portrait" => p.portraits.get_mut(number(1) as usize)?.show(&m.get(2).unchecked_into()),
+        "palette" => {
+            if m.get(1).as_string()? == p.look.code() {
+                dyes::show(p.look, [2, 3, 4, 5, 6, 7].map(|i| m.get(i).as_f64().map(|hex| hex as u32)));
+            }
+        }
         "stl" => save(&format!("{}.stl", m.get(1).as_string()?), &m.get(2)),
         "frame" => {
             let id = number(1) as u32;
@@ -466,9 +480,7 @@ fn offer_animals(page: &Shared) {
         let canvas: HtmlCanvasElement = make("canvas");
         let _ = canvas.set_attribute("aria-hidden", "true");
         let button = choice(page, species.habits().name, move |l| {
-            if l.species != species {
-                *l = Look { species, coat: 0, ..*l };
-            }
+            *l = l.with_species(species);
         });
         let _ = button.set_attribute("data-id", species.id());
         let _ = button.prepend_with_node_1(&canvas);
@@ -539,7 +551,7 @@ pub fn refresh(page: &Shared) {
             .iter()
             .enumerate()
             .map(|(i, c)| {
-                let button = choice(page, &label(c.name), move |l| l.coat = i);
+                let button = choice(page, &label(c.name), move |l| *l = l.with_coat(i));
                 let _ = button.prepend_with_node_1(&swatch(rgb(c.fur)));
                 (button, i == look.coat % coats.len())
             })
@@ -551,10 +563,11 @@ pub fn refresh(page: &Shared) {
             .into_iter()
             .map(|a| {
                 let name = if a == Accessory::None { "Nothing".into() } else { label(a.id()) };
-                (choice(page, &name, move |l| l.accessory = a), a == look.accessory)
+                (choice(page, &name, move |l| *l = l.with_accessory(a)), a == look.accessory)
             })
             .collect(),
     );
+    page.borrow().ask_for_palette();
     fill(
         "sizes",
         SIZES

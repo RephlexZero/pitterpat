@@ -1,6 +1,8 @@
 use crate::anatomy::*;
 use crate::animals::Species;
 use crate::den::Den;
+use crate::dye::{Dyes, Tone, hex, leading};
+use crate::look::Look;
 use crate::rig::Pose;
 use crate::sdf::{Points, Shape, smooth_min};
 use crate::wear::Accessory;
@@ -75,6 +77,7 @@ pub struct Model {
 }
 
 pub const CELL: f32 = 0.027;
+const GLANCE: f32 = 0.05;
 const FINER: f32 = 0.6;
 const SNOUT: f32 = 0.17;
 const FLAT: f32 = 0.85;
@@ -88,8 +91,13 @@ impl Model {
     }
 
     pub fn build_at(species: Species, coat: usize, accessory: Accessory, cell: f32) -> Model {
+        Model::of(&Look { species, coat, accessory, ..Look::default() }, cell)
+    }
+
+    pub fn of(look: &Look, cell: f32) -> Model {
+        let Look { species, coat, accessory, dyes, .. } = *look;
         let blueprint = species.blueprint();
-        let coat = blueprint.coats[coat % blueprint.coats.len()];
+        let coat = dyes.coat(blueprint.coats[coat % blueprint.coats.len()]);
         let painter = Painter::new(&blueprint, coat);
         let mut parts = blueprint.parts.clone();
         parts.extend(accessory.parts(&blueprint));
@@ -105,6 +113,10 @@ impl Model {
             from += piece.len();
         }
         join(&mut worn, crate::tailor::sew(accessory, &blueprint));
+        if dyes.has_any(&Tone::ACCESSORY) {
+            let own = worn.leading_colours();
+            worn.vertices.iter_mut().for_each(|v| v.colour = dyes.accessory(v.colour, own));
+        }
         let mut layers = face_layers(&blueprint, &coat);
         layers.extend(prop_layers(species, &blueprint, &coat));
         let meshes = [&mut body, &mut worn].into_iter().chain(layers.iter_mut().map(|l| &mut l.mesh));
@@ -424,6 +436,46 @@ pub const SCUTES: [Vec3; 11] = [
     vec3(-0.29, -0.80, 0.53),
     vec3(-0.80, -0.50, 0.33),
 ];
+
+pub fn palette(look: &Look) -> [Option<u32>; Tone::ALL.len()] {
+    let Look { species, coat, accessory, dyes, .. } = *look;
+    let coats = species.blueprint().coats;
+    let dyed = dyes.coat(coats[coat % coats.len()]);
+    let tones = [dyed.fur, dyed.light, dyed.dark, dyed.accent];
+    let shown = tones_shown(species, coat);
+    let [wear, trim] = Model::build_at(species, coat, accessory, GLANCE).worn.leading_colours();
+    let on = |own: Option<Vec3>, tone| own.map(|c| dyes.get(tone).unwrap_or(hex(c)));
+    let of_coat = |i: usize| shown[i].then_some(tones[i]);
+    [of_coat(0), of_coat(1), of_coat(2), of_coat(3), on(wear, Tone::Wear), on(trim, Tone::Trim)]
+}
+
+fn tones_shown(species: Species, coat: usize) -> [bool; Tone::COAT.len()] {
+    let b = species.blueprint();
+    let coat = b.coats[coat % b.coats.len()];
+    let skin = surface(&b.parts, GLANCE);
+    let painted = |white: Option<Tone>| {
+        let mut dyes = Dyes::default();
+        Tone::COAT.into_iter().for_each(|t| dyes.put(t, if white == Some(t) { 0xFF_FFFF } else { 0 }));
+        let mut mesh = skin.clone();
+        finish(&mut mesh, &b.parts, 0..b.parts.len(), &Painter::new(&b, dyes.coat(coat)));
+        mesh.vertices
+    };
+    let black = painted(None);
+    Tone::COAT.map(|tone| {
+        let white = painted(Some(tone));
+        let plain = |(a, b): &(&Vertex, &Vertex)| a.colour.distance(b.colour) > 0.6;
+        black.iter().zip(&white).filter(plain).count() * 200 > black.len()
+    })
+}
+
+impl Mesh {
+    fn leading_colours(&self) -> [Option<Vec3>; 2] {
+        leading(self.triangles.iter().map(|t| {
+            let [a, b, c] = t.map(|i| self.vertices[i as usize]);
+            (a.colour, (b.pos - a.pos).cross(c.pos - a.pos).length())
+        }))
+    }
+}
 
 const FUR: usize = 0;
 const LIGHT: usize = 1;
@@ -1885,5 +1937,36 @@ mod tests {
         let data = Model::build_at(Species::Duck, 0, Accessory::None, 0.04).stl(60.0);
         let n = u32::from_le_bytes(data[80..84].try_into().unwrap()) as usize;
         assert_eq!(data.len(), 84 + n * 50);
+    }
+
+    #[test]
+    fn every_accessory_takes_a_colour_and_the_page_knows_its_own() {
+        for accessory in Accessory::ALL {
+            let look = Look { species: Species::Cat, accessory, ..Look::default() };
+            let own = palette(&look)[Tone::Wear as usize..].to_vec();
+            assert_eq!(own[0].is_some(), accessory != Accessory::None, "{}", accessory.id());
+            for (tone, own) in Tone::ACCESSORY.into_iter().zip(own) {
+                let Some(own) = own else { continue };
+                let mut dyed = look;
+                dyed.dyes.put(tone, 0x123456);
+                let count = |look: &Look, hex| {
+                    let vertices = Model::of(look, 0.05).worn.vertices;
+                    vertices.iter().filter(|v| v.colour == rgb(hex)).count()
+                };
+                let before = count(&look, own);
+                assert!(before > 0, "{} has no #{own:06x}", accessory.id());
+                assert_eq!((count(&dyed, 0x123456), count(&dyed, own)), (before, 0), "{}", accessory.id());
+            }
+        }
+    }
+
+    #[test]
+    fn the_page_offers_only_colours_that_can_be_seen() {
+        let offered = |code: &str| palette(&Look::parse(code).unwrap()).map(|c| c.is_some());
+        assert_eq!(offered("cat.ginger"), [true, true, true, false, false, false]);
+        assert_eq!(offered("cat.calico"), [true, true, true, true, false, false]);
+        assert_eq!(offered("cat.tuxedo.scarf"), [true, true, false, false, true, true]);
+        let dyed = palette(&Look::parse("cat.ginger.scarf.main-7ec8e8.trim-ffffff").unwrap());
+        assert_eq!((dyed[0], dyed[5]), (Some(0x7EC8E8), Some(0xFFFFFF)));
     }
 }
