@@ -76,6 +76,29 @@ pub fn blade(p: &mut Vec<Part>, bone: usize, ends: [Vec3; 2], r: [f32; 2], paint
     p.push(fin(bone, ends, r, Vec3::Y, 0.34, paint, 0.03));
 }
 
+pub fn forked(p: &mut Vec<Part>, root: Vec3, tips: [Vec3; 2], r: [f32; 2]) {
+    for tip in tips {
+        blade(p, TAIL + TAIL_LINKS - 1, [root, tip], r, Paint::Fur);
+    }
+}
+
+pub fn breach(p: &mut Posture, t: f32, [from, to]: [f32; 2], high: f32) {
+    let up = bump(t, from, to);
+    let arc = if up > 0.0 { ((t - from) / (to - from) * PI).cos() } else { 0.0 };
+    p.lift += high * up;
+    p.pitch -= 0.85 * arc * (up * 2.5).min(1.0);
+    p.tail_curl += 0.07 * up;
+}
+
+pub fn splash(t: f32, at: &[f32]) -> Option<Glyph> {
+    at.iter().any(|from| (*from..from + 0.12).contains(&t)).then_some(Glyph::Bubble)
+}
+
+pub fn feel(p: &mut Posture, much: f32) {
+    p.ear_pitch = [much; 2];
+    p.ear_spread = [much * 0.6, -much * 0.6];
+}
+
 pub fn over(t: f32, from: f32, to: f32) -> f32 {
     TAU * ramp(t, from, to)
 }

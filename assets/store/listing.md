@@ -21,11 +21,11 @@ A small animal that trots after your cursor. Pick a bunny, a cat, an otter or on
 
 Pitterpat is a small animal that lives on your desktop and trots after your cursor.
 
-Choose from fifty animals, each with its own coats and habits. Cats make biscuits, bunnies binky, penguins slide on their bellies and sea otters crack clams on their chests. Dress yours up, stroke it, play with it, or let it nap when you are busy.
+Choose from sixty-two animals, each with its own coats and habits. Cats make biscuits, bunnies binky, penguins slide on their bellies, kingfishers dive for fish and sea otters crack clams on their chests. Dress yours up, stroke it, play with it, or let it nap when you are busy.
 
 It stays out of your way. Clicks go straight through it, and when something goes full screen it hides in a den of its own.
 
-- Fifty animals, with coats and accessories
+- Sixty-two animals, with coats and accessories
 - Sizes from tiny to huge, and a speed from a dawdle to instant
 - Optional cursor styles and sounds
 - OBS mode, to film your animal for a stream or a video

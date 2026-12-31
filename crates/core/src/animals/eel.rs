@@ -8,38 +8,46 @@ pub const SWIM: Swim = Swim {
     speed: 3.0,
     push: 5.6,
     turn: 4.6,
-    beat: 1.5,
-    reach: 0.62,
+    beat: 1.7,
+    reach: 0.92,
     prone: 0.0,
     fins: 0.5,
 };
 
+const CREST: Vec3 = vec3(0.0, 0.0, 0.095);
+const HEM: [f32; 6] = [0.056, 0.058, 0.056, 0.050, 0.040, 0.024];
+const RIBBON_FIN: [f32; 4] = [0.026, 0.050, 0.056, 0.056];
+
 pub fn blueprint() -> Blueprint {
     let f = Hull {
-        head: [vec3(0.350, 0.0, 0.425), vec3(0.150, 0.140, 0.130)],
-        thorax: [vec3(0.170, 0.0, 0.395), vec3(0.140, 0.106, 0.110)],
-        belly: [vec3(0.030, 0.0, 0.390), vec3(0.135, 0.098, 0.102)],
-        rump: [vec3(-0.095, 0.0, 0.390), vec3(0.115, 0.090, 0.094)],
-        throat: 0.108,
-        tail: [vec3(-0.165, 0.0, 0.390), vec3(-0.770, 0.0, 0.390)],
-        curl: vec2(0.02, 0.02),
+        head: [vec3(0.345, 0.0, 0.440), vec3(0.142, 0.128, 0.122)],
+        thorax: [vec3(0.190, 0.0, 0.405), vec3(0.120, 0.082, 0.090)],
+        belly: [vec3(0.050, 0.0, 0.390), vec3(0.125, 0.078, 0.086)],
+        rump: [vec3(-0.080, 0.0, 0.385), vec3(0.110, 0.076, 0.084)],
+        throat: 0.092,
+        tail: [vec3(-0.150, 0.0, 0.385), vec3(-0.850, 0.0, 0.385)],
+        curl: vec2(0.02, -0.03),
         wing: Some(Wing {
-            root: vec3(0.170, 0.085, 0.370),
-            bones: [0.040, 0.040, 0.030],
+            root: vec3(0.195, 0.070, 0.385),
+            bones: [0.045, 0.045, 0.035],
             folded: [vec3(-0.70, 0.80, -0.20); 3],
         }),
     }
     .frame();
     let mut p = sleek(&f);
-    let girth = [0.088, 0.086, 0.080, 0.072, 0.060, 0.040];
-    f.tail_parts(girth, [Paint::Fur; 5], 0.85, &mut p);
+    p.push(cone(HEAD, [vec3(0.400, 0.0, 0.420), vec3(0.500, 0.0, 0.408)], [0.092, 0.062], Paint::Fur, 0.06));
+    let girth = [0.080, 0.078, 0.072, 0.062, 0.046, 0.020];
+    f.tail_parts(girth, [Paint::Fur; 5], 0.80, &mut p);
     let at = f.tail();
-    let crest = |x: f32| vec3(x, 0.0, 0.492);
-    blade(&mut p, THORAX, [crest(0.120), crest(0.040)], [0.030, 0.046], Paint::Accent);
-    blade(&mut p, LUMBAR, [crest(0.040), crest(-0.080)], [0.046, 0.046], Paint::Accent);
+    let crest = [vec3(0.265, 0.0, 0.535), vec3(0.130, 0.0, 0.515), vec3(-0.010, 0.0, 0.500), at[0] + CREST];
+    for (i, bone) in [THORAX, LUMBAR, PELVIS].into_iter().enumerate() {
+        blade(&mut p, bone, [crest[i], crest[i + 1]], [RIBBON_FIN[i], RIBBON_FIN[i + 1]], Paint::Accent);
+    }
     for i in 0..TAIL_LINKS {
-        let top = |j: usize| at[j] + Vec3::Z * girth[j] * 1.05;
-        blade(&mut p, TAIL + i, [top(i), top(i + 1)], [0.050 - 0.003 * i as f32; 2], Paint::Accent);
+        let keel = |j: usize| at[j] + CREST * (1.0 - 0.12 * j as f32);
+        let hem = |j: usize| at[j] - CREST * (0.75 - 0.09 * j as f32);
+        blade(&mut p, TAIL + i, [keel(i), keel(i + 1)], [HEM[i], HEM[i + 1]], Paint::Accent);
+        blade(&mut p, TAIL + i, [hem(i), hem(i + 1)], [HEM[i] * 0.75, HEM[i + 1] * 0.75], Paint::Accent);
     }
     wings(&f, [0.034, 0.038, 0.034, 0.024], 0.40, Paint::Accent, &mut p);
     f.finish(
@@ -56,8 +64,8 @@ pub fn blueprint() -> Blueprint {
 }
 
 const COATS: &[Coat] = &[
-    coat("moray", [0xB9CE8C, 0xF4F6D8, 0x8AA562, 0xF3E6A0], Pattern::Starry),
-    coat("ribbon", [0x86AEEA, 0xE6F1FF, 0x5D82C4, 0xF8DC84], Pattern::Underside),
+    coat("moray", [0xA9C67C, 0xF6F6D2, 0x6E8C52, 0xF6E48C], Pattern::Starry),
+    coat("ribbon", [0x6F9FEA, 0xDCEBFF, 0x4A6FBC, 0xFFDF6E], Pattern::Underside),
     coat("electric", [0x8D86A6, 0xF7C4A2, 0x68617F, 0xA79FC4], Pattern::Underside),
     coat("snowflake", [0xFBF6EC, 0xFFFFFF, 0xCFC4B4, 0xF2B58C], Pattern::Starry),
 ];
