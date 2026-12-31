@@ -473,7 +473,7 @@ impl Painter {
     fn colour(&self, part: &Part, p: Vec3, n: Vec3) -> Vec3 {
         match part.paint {
             Paint::Light => self.tones[LIGHT].lerp(self.tones[FUR], 0.10),
-            Paint::Dark => self.tones[DARK],
+            Paint::Dark if self.pattern != Pattern::Kitsune => self.tones[DARK],
             Paint::Accent => self.tones[ACCENT],
             Paint::Quill => self.quill(&part.shape, p),
             _ => self.fur_at(part.bone, p, n),
@@ -495,8 +495,31 @@ impl Painter {
         self.tones[DARK].lerp(self.tones[ACCENT], step(0.75, 0.55, t))
     }
 
+    fn down_the_tail(&self, p: Vec3) -> f32 {
+        let [root, tip] = self.tail;
+        (root.distance(p) / root.distance(tip).max(0.05)).min(1.2)
+    }
+
+    fn dipped(&self, bone: usize, p: Vec3) -> f32 {
+        if bone >= LIMBS {
+            return 1.0 - step(0.055, 0.045, p.z);
+        }
+        if bone >= TAIL {
+            return step(0.88, 0.11, self.down_the_tail(p));
+        }
+        let own = |e: &&InnerEar| bone >= EAR_L && e.base.y * p.y > 0.0;
+        self.ears.iter().find(own).map_or(0.0, |e| {
+            step(0.74, 0.22, (p - e.base).dot(e.tip - e.base) / e.base.distance_squared(e.tip))
+        })
+    }
+
     fn finish(&self, bone: usize, colour: Vec3, p: Vec3, n: Vec3) -> Vec3 {
         let mut c = colour;
+        if self.pattern == Pattern::Kitsune {
+            let brush =
+                if (TAIL..LIMBS).contains(&bone) { step(0.62, 0.22, self.down_the_tail(p)) } else { 0.0 };
+            c = c.lerp(self.tones[LIGHT], brush).lerp(self.tones[ACCENT], self.dipped(bone, p));
+        }
         let torso = bone < NECK;
         if torso {
             let height = (p.z / self.top).clamp(0.0, 1.0);
@@ -538,7 +561,7 @@ impl Painter {
         let wing = limb && !leg;
         let torso = bone <= NECK;
         let local = (p - self.head) / self.head_r;
-        let along = ((self.tail[0] - p).length() / (self.tail[0] - self.tail[1]).length().max(0.05)).min(1.2);
+        let along = self.down_the_tail(p);
         let belly = if torso {
             let down = if self.biped { n.x * 0.9 - n.z * 0.25 } else { -n.z * 0.85 + n.x * 0.45 };
             step(0.34, 0.34, down)
@@ -626,7 +649,7 @@ impl Painter {
                 };
                 fur.lerp(light, belly).lerp(dark, mask * 0.92)
             }
-            Pattern::Socks => fur.lerp(light, belly),
+            Pattern::Socks | Pattern::Kitsune => fur.lerp(light, belly),
             Pattern::Wolf => {
                 let saddle = if bone < NECK { step(0.40, 0.34, n.z) } else { 0.0 };
                 let cap = if head { step(0.30, 0.30, local.z) } else { 0.0 };
@@ -1177,6 +1200,16 @@ fn luminance(c: Vec3) -> f32 {
     c.dot(vec3(0.3, 0.6, 0.1))
 }
 
+const SHRINE_MARKS: [[f32; 5]; 7] = [
+    [0.0, 27.0, 0.015, 0.046, 0.0],
+    [11.0, 25.0, 0.011, 0.030, 26.0],
+    [-11.0, 25.0, 0.011, 0.030, -26.0],
+    [64.0, -7.0, 0.011, 0.040, 78.0],
+    [-64.0, -7.0, 0.011, 0.040, -78.0],
+    [62.0, -18.0, 0.011, 0.034, 96.0],
+    [-62.0, -18.0, 0.011, 0.034, -96.0],
+];
+
 fn face_layers(b: &Blueprint, coat: &Coat) -> Vec<Layer> {
     let f = b.face;
     let mut layers = Vec::new();
@@ -1189,7 +1222,11 @@ fn face_layers(b: &Blueprint, coat: &Coat) -> Vec<Layer> {
     let bright = |c: Vec3| luminance(c) > 0.42;
     let ink = outline_colour(coat) * 0.85;
     let lid = if bright(around_eye) { ink } else { rgb(0xFFF3EC) };
-    let iris = if luminance(around_eye) < 0.25 { rgb(0xF3D36B) } else { lid };
+    let iris = match coat.pattern {
+        Pattern::Kitsune => rgb(coat.accent) * vec3(0.60, 0.42, 0.50),
+        _ if luminance(around_eye) < 0.25 => rgb(0xF3D36B),
+        _ => lid,
+    };
     let layer = |kind, centre, up, out, mesh| Layer { kind, bone: HEAD, lit: false, centre, up, out, mesh };
 
     let head = face_parts(b);
@@ -1210,6 +1247,22 @@ fn face_layers(b: &Blueprint, coat: &Coat) -> Vec<Layer> {
                 })
                 .collect();
             layers.push(layer(kind, p, u, n, tube(&points, 0.0135, lid)));
+        }
+    }
+
+    if coat.pattern == Pattern::Kitsune {
+        for [az, el, wide, long, lean] in SHRINE_MARKS {
+            let (p, n) = on_head(b, az, el);
+            let t = Vec3::Z.cross(n).normalize();
+            let u = n.cross(t);
+            let (sin, cos) = lean.to_radians().sin_cos();
+            let skin = Skin { parts: &head, at: p, out: n };
+            let stroke = skin.sticker(
+                [(t * cos - u * sin) * wide, (u * cos + t * sin) * long],
+                0.005,
+                rgb(coat.accent),
+            );
+            layers.push(layer(LayerKind::Fixed, p, u, n, stroke));
         }
     }
 
@@ -1733,6 +1786,20 @@ mod tests {
             let eye = m.layers.iter().find(|l| l.kind == LayerKind::Eye).unwrap();
             let c = eye.mesh.vertices[0].colour;
             assert!(c.x > c.z * 1.5, "the {name} cat's eyes are not amber: {c}");
+        }
+    }
+
+    #[test]
+    fn both_ears_of_a_kitsune_are_dipped_alike() {
+        let fox = Species::Fox;
+        let coats = fox.blueprint().coats;
+        for (i, coat) in coats.iter().enumerate().filter(|(_, c)| c.pattern == Pattern::Kitsune) {
+            let m = Model::build_at(fox, i, Accessory::None, CELL);
+            let near = |ear: usize| {
+                let on = m.body.vertices.iter().filter(|v| usize::from(v.bones[0]) == ear);
+                on.map(|v| v.colour.distance(rgb(coat.accent))).fold(f32::MAX, f32::min)
+            };
+            assert!(near(EAR_L).max(near(EAR_R)) < 0.1, "{}: {} {}", coat.name, near(EAR_L), near(EAR_R));
         }
     }
 
