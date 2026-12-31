@@ -113,6 +113,8 @@ const COATS: &[Coat] = &[
     coat("arctic", [0xF3F6FC, 0xFFFFFF, 0xC9D4EA, 0xFFFFFF], Pattern::Socks),
     coat("silver", [0x9AA3BE, 0xEEF1F8, 0x6C7494, 0xEEF1F8], Pattern::Socks),
     coat("fennec", [0xFBE2B8, 0xFFFBF0, 0xDDB582, 0xFFFBF0], Pattern::Socks),
+    coat("kitsune", [0xFFFAF4, 0xFFFFFF, 0xB8485A, 0xE2474E], Pattern::Kitsune),
+    coat("tenko", [0xF8C46C, 0xFFF7E8, 0xA8483C, 0xDB3F42], Pattern::Kitsune),
 ];
 
 const GIGGLE: Mood = Mood::Trick(0);

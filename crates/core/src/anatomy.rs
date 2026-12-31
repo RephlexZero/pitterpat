@@ -71,6 +71,7 @@ pub enum Pattern {
     Tuxedo,
     Points,
     Socks,
+    Kitsune,
     Panda,
     Spots,
     Mask,
