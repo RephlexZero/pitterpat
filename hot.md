@@ -18,7 +18,7 @@ The Microsoft Store version went live on 2026-12-30, because Smart App Control b
 
 Version 0.7.2 fixes KDE under Wayland: clicks and the cursor setting did nothing there (issues 13 and 14). Both work in KWin 6.6, still to be tried on somebody's real KDE desktop.
 
-After 0.9.0, not released yet: a distance from the cursor in millimetres (issue 31), animals in seven groups in the tray menu (issue 30), and scrolling felt on GNOME, KDE and COSMIC (issue 29). The last one still has to be tried with a real touchpad and on somebody's real KDE and COSMIC.
+Version 0.10.0 adds a distance from the cursor in millimetres (issue 31), puts the animals in seven groups in the tray menu (issue 30), feels scrolling on GNOME, KDE and COSMIC (issue 29) and shows the jellyfish's backpack. Scrolling still has to be tried with a real touchpad and on somebody's real KDE and COSMIC.
 
 ## Next, in order
 
