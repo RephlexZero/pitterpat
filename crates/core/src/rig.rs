@@ -26,6 +26,7 @@ pub struct Pose {
     pub rope: [Vec3; TAIL_LINKS + 1],
     pub wings: [Vec2; 2],
     pub tips: [f32; 2],
+    pub reaching: [f32; 2],
     pub arms: [Vec2; ARMS],
     pub feet: [Vec3; 4],
     pub flat: [f32; 2],
@@ -63,6 +64,7 @@ impl Pose {
             rope: b.tail,
             wings: [Vec2::Y * b.swim.map_or(0.0, |s| s.fins); 2],
             tips: [0.0; 2],
+            reaching: [0.0; 2],
             arms: [Vec2::ZERO; ARMS],
             feet: b.feet(),
             flat: [0.0; 2],
@@ -115,6 +117,7 @@ impl Pose {
             rope: std::array::from_fn(|i| self.rope[i].lerp(to.rope[i], t)),
             wings: v(self.wings, to.wings),
             tips: [f(self.tips[0], to.tips[0]), f(self.tips[1], to.tips[1])],
+            reaching: std::array::from_fn(|i| f(self.reaching[i], to.reaching[i])),
             arms: std::array::from_fn(|i| self.arms[i].lerp(to.arms[i], t)),
             feet: std::array::from_fn(|i| self.feet[i].lerp(to.feet[i], t)),
             flat: [f(self.flat[0], to.flat[0]), f(self.flat[1], to.flat[1])],
@@ -152,6 +155,8 @@ impl Pose {
             bend(self.wings[1], from.wings[1]),
             slide(self.tips[0], from.tips[0]),
             slide(self.tips[1], from.tips[1]),
+            slide(self.reaching[0], from.reaching[0]),
+            slide(self.reaching[1], from.reaching[1]),
             slide(self.flat[0], from.flat[0]) * 0.3,
             slide(self.flat[1], from.flat[1]) * 0.3,
             slide(self.stretch, from.stretch),
@@ -265,6 +270,9 @@ impl Pose {
                 let pull = self.wings[leg];
                 let (rest, [flat, ..]) = wing.bend(1.0, 0.0, 0.0);
                 let (now, face) = wing.bend(pull.y, pull.x, self.tips[leg]);
+                let ahead = Quat::from_rotation_z(-self.reaching[leg]);
+                let now = now.map(|p| wing.root + ahead * (p - wing.root));
+                let face = face.map(|f| ahead * f);
                 let place = |p: Vec3| hub.transform_point3(mirror(p, side(leg)));
                 for i in 0..3 {
                     let rest = [rest[i], rest[i + 1]].map(|p| mirror(p, side(leg)));

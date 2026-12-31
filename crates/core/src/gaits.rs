@@ -71,6 +71,7 @@ fn learned(species: Species) -> Option<&'static [u8]> {
         Species::Orangutan => gait!("orangutan"),
         Species::Monkey => gait!("monkey"),
         Species::Bear => gait!("bear"),
+        Species::Teddy => gait!("teddy"),
         _ => return None,
     })
 }

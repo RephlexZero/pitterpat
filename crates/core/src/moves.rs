@@ -87,7 +87,8 @@ impl Tap {
             | Species::Cow
             | Species::Pig
             | Species::Sheep
-            | Species::Goat => Tap::Nudge,
+            | Species::Goat
+            | Species::Teddy => Tap::Nudge,
             s if s.is_bird() => Tap::Peck,
             s if s.swim().is_some() => Tap::Nudge,
             _ => Tap::Bat,
@@ -216,7 +217,7 @@ posture!(
         open = 0.0,
         coil = 0.0,
     ],
-    [ear_pitch, ear_spread, wings, spread, tips, raise, flat, limp]
+    [ear_pitch, ear_spread, wings, spread, tips, reaching, raise, flat, limp]
 );
 
 impl Posture {
@@ -238,6 +239,7 @@ impl Posture {
             wings: swap(self.wings),
             spread: swap(self.spread),
             tips: swap(self.tips),
+            reaching: swap(self.reaching),
             raise: swap(self.raise),
             feet: [b, a, d, c],
             ..self
