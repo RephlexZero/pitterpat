@@ -97,6 +97,7 @@ const COATS: &[Coat] = &[
     coat("smoke", [0xC2CADF, 0xF4F6FB, 0x98A3C2, 0xF4F6FB], Pattern::Tabby),
     coat("midnight", [0x6B6690, 0x8A85AE, 0x524E74, 0x8A85AE], Pattern::Plain),
     coat("lilac", [0xDCCDF0, 0xF9F4FF, 0xBBA6DC, 0xF9F4FF], Pattern::Tabby),
+    coat("leopard", [0xE3B478, 0xFAF1E4, 0x6B452C, 0x503522], Pattern::LeopardCat),
 ];
 
 const LOAF: Mood = Mood::Trick(0);
