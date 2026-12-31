@@ -1,5 +1,6 @@
 use crate::anatomy::*;
 use crate::swim::{ARM_BONES, ARMS};
+use crate::tailor::unfurl;
 use glam::{Affine3A, Mat3, Quat, Vec2, Vec3};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -27,6 +28,7 @@ pub struct Pose {
     pub wings: [Vec2; 2],
     pub tips: [f32; 2],
     pub arms: [Vec2; ARMS],
+    pub cloak: Vec3,
     pub feet: [Vec3; 4],
     pub flat: [f32; 2],
     pub stretch: f32,
@@ -64,6 +66,7 @@ impl Pose {
             wings: [Vec2::Y * b.swim.map_or(0.0, |s| s.fins); 2],
             tips: [0.0; 2],
             arms: [Vec2::ZERO; ARMS],
+            cloak: Vec3::ZERO,
             feet: b.feet(),
             flat: [0.0; 2],
             stretch: 1.0,
@@ -116,6 +119,7 @@ impl Pose {
             wings: v(self.wings, to.wings),
             tips: [f(self.tips[0], to.tips[0]), f(self.tips[1], to.tips[1])],
             arms: std::array::from_fn(|i| self.arms[i].lerp(to.arms[i], t)),
+            cloak: self.cloak.lerp(to.cloak, t),
             feet: std::array::from_fn(|i| self.feet[i].lerp(to.feet[i], t)),
             flat: [f(self.flat[0], to.flat[0]), f(self.flat[1], to.flat[1])],
             stretch: f(self.stretch, to.stretch),
@@ -154,6 +158,7 @@ impl Pose {
             slide(self.tips[1], from.tips[1]),
             slide(self.flat[0], from.flat[0]) * 0.3,
             slide(self.flat[1], from.flat[1]) * 0.3,
+            self.cloak.distance(from.cloak) * 0.3,
             slide(self.stretch, from.stretch),
             slide(self.smear, from.smear),
             slide(self.eye_open, from.eye_open),
@@ -227,6 +232,9 @@ impl Pose {
         m[LUMBAR] = trunk.lumbar;
         m[THORAX] = trunk.thorax;
         let [fore, hind] = trunk.turns;
+        for (bone, billow) in unfurl(b, m[THORAX], fore, self.cloak).into_iter().enumerate() {
+            m[CLOAK + bone] = billow * m[bone];
+        }
 
         let s = &b.spine;
         let nape = m[THORAX].transform_point3(s.neck);
