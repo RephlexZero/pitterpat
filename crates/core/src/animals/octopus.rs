@@ -8,9 +8,9 @@ pub const SWIM: Swim = Swim {
     speed: 3.0,
     push: 8.0,
     turn: 4.6,
-    beat: 1.25,
-    reach: 0.90,
-    prone: 0.62,
+    beat: 1.30,
+    reach: 1.15,
+    prone: 1.00,
     fins: 0.0,
 };
 

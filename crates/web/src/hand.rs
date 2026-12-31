@@ -2,8 +2,8 @@ use crate::pace::Pace;
 use js_sys::{Array, Uint8Array};
 use pitterpat_core::animals::Species;
 use pitterpat_core::glam::{Vec2, vec2};
-use pitterpat_core::look::Look;
-use pitterpat_core::model::{CELL, Model};
+use pitterpat_core::look::{Look, Outfit};
+use pitterpat_core::model::{CELL, Model, palette};
 use pitterpat_core::moves::Mood;
 use pitterpat_core::pet::{Input, Pet};
 use pitterpat_core::policy::Policy;
@@ -25,8 +25,6 @@ const CELL_PIXELS: f32 = 9.0;
 const REMEMBERED: usize = 4;
 const AWAY: f32 = 1.4;
 
-type Outfit = (Species, usize, Accessory, u32);
-
 struct Actor {
     id: u32,
     pet: Pet,
@@ -43,7 +41,7 @@ struct Easel {
 struct Hand {
     scope: DedicatedWorkerGlobalScope,
     actors: Vec<Actor>,
-    models: Vec<(Outfit, Arc<Model>)>,
+    models: Vec<((Outfit, u32), Arc<Model>)>,
     easel: Easel,
     pace: Pace,
 }
@@ -121,9 +119,16 @@ impl Hand {
                 let picture = self.easel.portrait(&Pet::with_model(species, model, 3), side)?;
                 self.reply(&["portrait".into(), id.into(), picture.clone().into()], &picture);
             }
+            "palette" => {
+                let code = m.get(1).as_string()?;
+                let colours = palette(&Look::parse(&code).ok()?);
+                let parts = ["palette".into(), code.into()].into_iter();
+                let message: Array = parts.chain(colours.map(JsValue::from)).collect();
+                let _ = self.scope.post_message(&message);
+            }
             "stl" => {
                 let look = Look::parse(&m.get(2).as_string()?).ok()?;
-                let data = Model::build_at(look.species, look.coat, look.accessory, 0.012).stl(60.0);
+                let data = Model::of(&look, 0.012).stl(60.0);
                 let data = Uint8Array::from(data.as_slice());
                 self.reply(&["stl".into(), look.species.id().into(), data.clone().into()], &data.buffer());
             }
@@ -133,11 +138,11 @@ impl Hand {
     }
 
     fn model(&mut self, look: Look, grain: f32) -> Arc<Model> {
-        let outfit = (look.species, look.coat, look.accessory, (grain * 1e4) as u32);
+        let outfit = (look.outfit(), (grain * 1e4) as u32);
         if let Some((_, model)) = self.models.iter().find(|(o, _)| *o == outfit) {
             return model.clone();
         }
-        let model = Arc::new(Model::build_at(look.species, look.coat, look.accessory, grain));
+        let model = Arc::new(Model::of(&look, grain));
         self.models.truncate(REMEMBERED - 1);
         self.models.insert(0, (outfit, model.clone()));
         model

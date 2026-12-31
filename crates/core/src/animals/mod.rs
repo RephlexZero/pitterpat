@@ -8,12 +8,16 @@ use crate::swim::{Arm, Stroke, Swim};
 use glam::{Vec3, vec3};
 use std::f32::consts::{PI, TAU};
 
+mod aviary;
 mod axolotl;
+mod bass;
 mod bear;
 mod birb;
 mod bunny;
 mod capybara;
+mod carp;
 mod cat;
+mod catfish;
 mod chicken;
 mod clownfish;
 mod cow;
@@ -21,6 +25,7 @@ mod dolphin;
 mod donkey;
 mod dragon;
 mod duck;
+mod eagle;
 mod eel;
 mod ferret;
 mod fox;
@@ -29,19 +34,25 @@ mod gecko;
 mod goat;
 mod goldfish;
 pub(crate) mod hedgehog;
+mod heron;
 mod horse;
 mod jellyfish;
+mod kingfisher;
 mod manatee;
 mod manta;
+mod marlin;
 mod monkey;
 mod mouse;
 mod octopus;
 mod orangutan;
 mod orca;
+mod owl;
 mod panda;
 mod parrot;
+mod peacock;
 mod penguin;
 mod pig;
+mod pike;
 mod puffer;
 mod rat;
 mod sea;
@@ -54,8 +65,11 @@ mod sheep;
 mod shiba;
 mod squid;
 mod stoat;
+mod swan;
 mod tang;
+mod teddy;
 mod tortoise;
+mod trout;
 mod turtle;
 mod whaleshark;
 mod wolf;
@@ -81,6 +95,12 @@ pub enum Species {
     Hedgehog,
     Birb,
     Parrot,
+    Kingfisher,
+    Eagle,
+    Owl,
+    Heron,
+    Swan,
+    Peacock,
     Gecko,
     Dragon,
     Tortoise,
@@ -94,6 +114,7 @@ pub enum Species {
     Orangutan,
     Monkey,
     Bear,
+    Teddy,
     WhaleShark,
     Shark,
     Dolphin,
@@ -112,11 +133,17 @@ pub enum Species {
     Clownfish,
     Tang,
     Goldfish,
+    Trout,
+    Pike,
+    Carp,
+    Bass,
+    Catfish,
+    Marlin,
     Puffer,
 }
 
 impl Species {
-    pub const ALL: [Species; 50] = [
+    pub const ALL: [Species; 63] = [
         Species::Cat,
         Species::Shiba,
         Species::Fox,
@@ -135,6 +162,12 @@ impl Species {
         Species::Hedgehog,
         Species::Birb,
         Species::Parrot,
+        Species::Kingfisher,
+        Species::Eagle,
+        Species::Owl,
+        Species::Heron,
+        Species::Swan,
+        Species::Peacock,
         Species::Gecko,
         Species::Dragon,
         Species::Tortoise,
@@ -148,6 +181,7 @@ impl Species {
         Species::Orangutan,
         Species::Monkey,
         Species::Bear,
+        Species::Teddy,
         Species::WhaleShark,
         Species::Shark,
         Species::Dolphin,
@@ -166,6 +200,12 @@ impl Species {
         Species::Clownfish,
         Species::Tang,
         Species::Goldfish,
+        Species::Trout,
+        Species::Pike,
+        Species::Carp,
+        Species::Bass,
+        Species::Catfish,
+        Species::Marlin,
         Species::Puffer,
     ];
 
@@ -189,6 +229,12 @@ impl Species {
             Species::Hedgehog => "hedgehog",
             Species::Birb => "birb",
             Species::Parrot => "parrot",
+            Species::Kingfisher => "kingfisher",
+            Species::Eagle => "eagle",
+            Species::Owl => "owl",
+            Species::Heron => "heron",
+            Species::Swan => "swan",
+            Species::Peacock => "peacock",
             Species::Gecko => "gecko",
             Species::Dragon => "dragon",
             Species::Tortoise => "tortoise",
@@ -202,6 +248,7 @@ impl Species {
             Species::Orangutan => "orangutan",
             Species::Monkey => "monkey",
             Species::Bear => "bear",
+            Species::Teddy => "teddy",
             Species::WhaleShark => "whaleshark",
             Species::Shark => "shark",
             Species::Dolphin => "dolphin",
@@ -220,6 +267,12 @@ impl Species {
             Species::Clownfish => "clownfish",
             Species::Tang => "tang",
             Species::Goldfish => "goldfish",
+            Species::Trout => "trout",
+            Species::Pike => "pike",
+            Species::Carp => "carp",
+            Species::Bass => "bass",
+            Species::Catfish => "catfish",
+            Species::Marlin => "marlin",
             Species::Puffer => "puffer",
         }
     }
@@ -252,6 +305,12 @@ impl Species {
             Species::Hedgehog => hedgehog::blueprint(),
             Species::Birb => birb::blueprint(),
             Species::Parrot => parrot::blueprint(),
+            Species::Kingfisher => kingfisher::blueprint(),
+            Species::Eagle => eagle::blueprint(),
+            Species::Owl => owl::blueprint(),
+            Species::Heron => heron::blueprint(),
+            Species::Swan => swan::blueprint(),
+            Species::Peacock => peacock::blueprint(),
             Species::Gecko => gecko::blueprint(),
             Species::Dragon => dragon::blueprint(),
             Species::Tortoise => tortoise::blueprint(),
@@ -265,6 +324,7 @@ impl Species {
             Species::Orangutan => orangutan::blueprint(),
             Species::Monkey => monkey::blueprint(),
             Species::Bear => bear::blueprint(),
+            Species::Teddy => teddy::blueprint(),
             Species::WhaleShark => whaleshark::blueprint(),
             Species::Shark => shark::blueprint(),
             Species::Dolphin => dolphin::blueprint(),
@@ -283,6 +343,12 @@ impl Species {
             Species::Clownfish => clownfish::blueprint(),
             Species::Tang => tang::blueprint(),
             Species::Goldfish => goldfish::blueprint(),
+            Species::Trout => trout::blueprint(),
+            Species::Pike => pike::blueprint(),
+            Species::Carp => carp::blueprint(),
+            Species::Bass => bass::blueprint(),
+            Species::Catfish => catfish::blueprint(),
+            Species::Marlin => marlin::blueprint(),
             Species::Puffer => puffer::blueprint(),
         }
     }
@@ -290,11 +356,24 @@ impl Species {
 
 impl Species {
     pub fn is_bird(self) -> bool {
-        matches!(self, Species::Duck | Species::Penguin | Species::Birb | Species::Parrot | Species::Chicken)
+        matches!(
+            self,
+            Species::Duck
+                | Species::Penguin
+                | Species::Birb
+                | Species::Parrot
+                | Species::Chicken
+                | Species::Kingfisher
+                | Species::Eagle
+                | Species::Owl
+                | Species::Heron
+                | Species::Swan
+                | Species::Peacock
+        )
     }
 
     pub fn is_winged(self) -> bool {
-        self.is_bird() || self.swim().is_some()
+        self.is_bird() || self == Species::Teddy || self.swim().is_some()
     }
 
     pub fn walkers() -> impl Iterator<Item = Species> {
@@ -321,6 +400,12 @@ impl Species {
             Species::Clownfish => Some(clownfish::SWIM),
             Species::Tang => Some(tang::SWIM),
             Species::Goldfish => Some(goldfish::SWIM),
+            Species::Trout => Some(trout::SWIM),
+            Species::Pike => Some(pike::SWIM),
+            Species::Carp => Some(carp::SWIM),
+            Species::Bass => Some(bass::SWIM),
+            Species::Catfish => Some(catfish::SWIM),
+            Species::Marlin => Some(marlin::SWIM),
             Species::Puffer => Some(puffer::SWIM),
             _ => None,
         }
@@ -341,6 +426,47 @@ impl Species {
         match self {
             Species::Birb => Some(robin),
             Species::Parrot => Some(Glide { speed: 4.8, beat: 5.5, prone: 0.80, height: 0.62, ..robin }),
+            Species::Kingfisher => {
+                Some(Glide { speed: 5.4, push: 13.0, beat: 6.4, prone: 0.85, height: 0.48, ..robin })
+            }
+            Species::Eagle => Some(Glide {
+                speed: 5.2,
+                push: 8.5,
+                turn: 5.0,
+                beat: 3.0,
+                prone: 0.85,
+                height: 0.62,
+                ..robin
+            }),
+            Species::Owl => Some(Glide { speed: 4.2, push: 8.0, turn: 5.5, beat: 3.2, prone: 0.62, ..robin }),
+            Species::Heron => Some(Glide {
+                speed: 4.2,
+                push: 7.5,
+                turn: 4.8,
+                beat: 2.8,
+                prone: 0.10,
+                height: 0.40,
+                ..robin
+            }),
+            Species::Swan => Some(Glide {
+                speed: 4.6,
+                push: 7.5,
+                turn: 4.4,
+                beat: 3.4,
+                prone: 0.10,
+                height: 0.45,
+                from: 2.4,
+                ..robin
+            }),
+            Species::Peacock => Some(Glide {
+                speed: 3.8,
+                push: 8.0,
+                beat: 5.0,
+                prone: 0.10,
+                height: 0.34,
+                from: 2.6,
+                ..robin
+            }),
             Species::Duck => Some(Glide {
                 speed: 4.2,
                 push: 8.5,
@@ -394,6 +520,12 @@ impl Species {
             Species::Hedgehog => &hedgehog::HABITS,
             Species::Birb => &birb::HABITS,
             Species::Parrot => &parrot::HABITS,
+            Species::Kingfisher => &kingfisher::HABITS,
+            Species::Eagle => &eagle::HABITS,
+            Species::Owl => &owl::HABITS,
+            Species::Heron => &heron::HABITS,
+            Species::Swan => &swan::HABITS,
+            Species::Peacock => &peacock::HABITS,
             Species::Gecko => &gecko::HABITS,
             Species::Dragon => &dragon::HABITS,
             Species::Tortoise => &tortoise::HABITS,
@@ -407,6 +539,7 @@ impl Species {
             Species::Orangutan => &orangutan::HABITS,
             Species::Monkey => &monkey::HABITS,
             Species::Bear => &bear::HABITS,
+            Species::Teddy => &teddy::HABITS,
             Species::WhaleShark => &whaleshark::HABITS,
             Species::Shark => &shark::HABITS,
             Species::Dolphin => &dolphin::HABITS,
@@ -425,6 +558,12 @@ impl Species {
             Species::Clownfish => &clownfish::HABITS,
             Species::Tang => &tang::HABITS,
             Species::Goldfish => &goldfish::HABITS,
+            Species::Trout => &trout::HABITS,
+            Species::Pike => &pike::HABITS,
+            Species::Carp => &carp::HABITS,
+            Species::Bass => &bass::HABITS,
+            Species::Catfish => &catfish::HABITS,
+            Species::Marlin => &marlin::HABITS,
             Species::Puffer => &puffer::HABITS,
         }
     }

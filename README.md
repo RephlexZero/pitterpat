@@ -56,7 +56,7 @@ If Microsoft Defender calls it a trojan, that may be a mistake: new programs wit
 
 ## Use
 
-**Settings…** in the tray menu opens a page in your browser, and what you change there shows on your desktop at once: animal, coat, accessory, size, outline, cursor, follow speed, nap delay, frame limit, dragging and scrolling, sounds, updates and starting with the computer. The page comes from the app on your own computer, works without the internet and sends nothing to a server.
+**Settings…** in the tray menu opens a page in your browser, and what you change there shows on your desktop at once: animal, coat, accessory, any colour you like for both, size, outline, cursor, follow speed, nap delay, frame limit, dragging and scrolling, sounds, updates and starting with the computer. The page comes from the app on your own computer, works without the internet and sends nothing to a server.
 
 Most of it is in the tray menu too, along with tricks and pause. The same from a terminal:
 
@@ -64,6 +64,7 @@ Most of it is in the tray menu too, along with tricks and pause. The same from a
 pitterpat settings                    # open the settings page
 pitterpat wear fox.arctic.scarf.120   # animal, coat, accessory, size
 pitterpat cursor chevron.sky          # or dot.coral, or off
+pitterpat wear cat.main-7ec8e8        # your own colour
 pitterpat list                        # everything it can wear
 pitterpat pause
 pitterpat steady on                   # dragging and scrolling leave it alone
@@ -72,7 +73,7 @@ pitterpat stl fox.stl                 # a 3D-printable model
 pitterpat help
 ```
 
-There are fifty animals: cat, shiba, fox, bunny, panda, capybara, axolotl, frog, duck, penguin, wolf, stoat, ferret, mouse, rat, hedgehog, birb, parrot, gecko, bearded dragon, tortoise, cow, pig, sheep, goat, horse, donkey, chicken, orangutan, monkey, bear, whale shark, shark, dolphin, orca, manta ray, manatee, seal, sea lion, sea otter, sea turtle, octopus, squid, jellyfish, seahorse, eel, clownfish, tang, goldfish and pufferfish. Each has its own coats, so the bear can be brown, black or polar, and does what its owners would hope for. Cats loaf, make biscuits and curl into a shrimp, wolves awoo, frogs puff up their throats, rabbits binky, shibas sploot, pigs wallow, goats faint, donkeys refuse to budge, orangutans shelter under a leaf, monkeys see no evil, bears scratch their backs, seals balance a ball, sea otters crack clams on their chests, pufferfish puff up, squid squirt ink and octopuses wear a shell as a hat. Birds fly to anywhere far away and walk the last bit; penguins get there on their bellies. Sea animals swim through the air as if it were water.
+There are sixty-three animals: cat, shiba, fox, bunny, panda, capybara, axolotl, frog, duck, penguin, wolf, stoat, ferret, mouse, rat, hedgehog, birb, parrot, kingfisher, owl, eagle, heron, swan, peacock, gecko, bearded dragon, tortoise, cow, pig, sheep, goat, horse, donkey, chicken, orangutan, monkey, bear, teddy bear, whale shark, shark, dolphin, orca, manta ray, manatee, seal, sea lion, sea otter, sea turtle, octopus, squid, jellyfish, seahorse, eel, clownfish, tang, goldfish, trout, pike, carp, bass, catfish, marlin and pufferfish. Each has its own coats, so the bear can be brown, black or polar, and does what its owners would hope for. Cats loaf, make biscuits and curl into a shrimp, wolves awoo, frogs puff up their throats, rabbits binky, shibas sploot, pigs wallow, goats faint, donkeys refuse to budge, orangutans shelter under a leaf, monkeys see no evil, bears scratch their backs, teddy bears walk on two feet and give you their heart, seals balance a ball, sea otters crack clams on their chests, pufferfish puff up, squid squirt ink, octopuses wear a shell as a hat, kingfishers dive for a fish, owls turn their heads right round, peacocks fan their tails, bass walk on theirs and marlins fence with their bills. Birds fly to anywhere far away and walk the last bit; penguins get there on their bellies. Sea animals swim through the air as if it were water.
 
 Stroke one with the cursor. Click and it paws at the spot, or click twice to play. Drag one and it dangles from the cursor until you let go. Scrolling pulls the floor from under it, and whirling the cursor round makes it dizzy enough to trip. If it gets picked up or pushed about while you work, tick **Ignore dragging and scrolling**; clicks still reach it. Follow speed goes from a dawdle to instant, where it stays right beside the cursor.
 

@@ -8,6 +8,7 @@ use crate::{autostart, pointer};
 use pitterpat_core::cursor::Cursor;
 use pitterpat_core::glam::{Vec2, vec2};
 use pitterpat_core::look::Look;
+use pitterpat_core::model::CELL;
 use pitterpat_core::pet::{Input, Pet, Temper};
 use pitterpat_core::raster::{Canvas, ground_to_screen, screen_to_ground};
 use pitterpat_core::rig::Pose;
@@ -319,7 +320,7 @@ impl Picture {
 }
 
 fn hatch(s: &Settings, seed: u32) -> Pet {
-    let mut pet = Pet::new(s.look.species, s.look.coat, s.look.accessory, seed);
+    let mut pet = Pet::of(&s.look, seed, CELL);
     pet.temper = temper(s);
     pet.tuck_away();
     pet
@@ -332,8 +333,8 @@ fn temper(s: &Settings) -> Temper {
 fn adopt(pet: &mut Pet, old: &Settings, new: &Settings, seed: u32) {
     if old.look.species != new.look.species {
         *pet = hatch(new, seed);
-    } else if (old.look.coat, old.look.accessory) != (new.look.coat, new.look.accessory) {
-        pet.dress(new.look.coat, new.look.accessory);
+    } else if old.look.outfit() != new.look.outfit() {
+        pet.dress(&new.look);
     }
     pet.temper = temper(new);
 }

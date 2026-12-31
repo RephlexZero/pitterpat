@@ -4,6 +4,7 @@ mod contour;
 pub mod cursor;
 mod daze;
 pub mod den;
+pub mod dye;
 mod flesh;
 pub mod gaits;
 pub mod glide;
@@ -21,6 +22,7 @@ pub mod sdf;
 pub mod sim;
 mod swat;
 pub mod swim;
+pub mod tailor;
 pub mod voice;
 pub mod wear;
 

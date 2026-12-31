@@ -6,6 +6,7 @@ use crate::gaits::trained;
 use crate::glide::Glider;
 use crate::leash::Leash;
 use crate::loft::{Bob, Loft};
+use crate::look::Look;
 use crate::model::{CELL, Model};
 use crate::moves::{
     Act, CHANNELS, Cue, FACING, Grip, HIDING, Mood, Posture, Sound, TURNS, Tap, YAW, leap, perform, scrabble,
@@ -34,6 +35,9 @@ const LEAVE: f32 = 1.25;
 const DRAGGED: f32 = 0.07;
 const HELD_FOR: f32 = 0.4;
 const DOUBLE: f32 = 0.35;
+const SETTLED: f32 = 1.0;
+const NOTICED: f32 = 1.5;
+const LED: f32 = 0.3;
 const BODY_WIDE: f32 = 0.52;
 const SNAKING: [f32; 5] = [0.75, 0.55, -0.45, -0.85, -0.75];
 const POUNCE: f32 = 1.25;
@@ -111,6 +115,12 @@ impl Press {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+struct Whim {
+    mood: Mood,
+    retry: bool,
+}
+
 struct Dice(u32);
 
 impl Dice {
@@ -145,6 +155,7 @@ pub struct Pet {
     eyes: Eyes,
     look: [Spring; 2],
     ears: [Spring; 2],
+    cloak: [Spring; 3],
     tail: Rope,
     squash: Spring,
     height: [f32; 2],
@@ -152,7 +163,11 @@ pub struct Pet {
     scatter_wait: f32,
     blink: f32,
     still: f32,
-    until_trick: f32,
+    until_whim: f32,
+    whim: Option<Whim>,
+    whims: Vec<Whim>,
+    last_whim: Option<Mood>,
+    pointer_at_start: Option<Vec2>,
     petting: f32,
     petted: f32,
     thrill: f32,
@@ -214,7 +229,11 @@ impl Pet {
     }
 
     pub fn with_grain(species: Species, coat: usize, accessory: Accessory, seed: u32, grain: f32) -> Pet {
-        Pet::with_model(species, Arc::new(Model::build_at(species, coat, accessory, grain)), seed)
+        Pet::of(&Look { species, coat, accessory, ..Look::default() }, seed, grain)
+    }
+
+    pub fn of(look: &Look, seed: u32, grain: f32) -> Pet {
+        Pet::with_model(look.species, Arc::new(Model::of(look, grain)), seed)
     }
 
     pub fn with_model(species: Species, model: Arc<Model>, seed: u32) -> Pet {
@@ -243,6 +262,7 @@ impl Pet {
             eyes: Eyes::Open,
             look: Default::default(),
             ears: Default::default(),
+            cloak: Default::default(),
             tail: Rope::new(rest.rope),
             squash: Spring::resting(1.0),
             height: [rest.position.z; 2],
@@ -250,7 +270,11 @@ impl Pet {
             scatter_wait: 0.0,
             blink: 2.0,
             still: 0.0,
-            until_trick: 6.0,
+            until_whim: 6.0,
+            whim: None,
+            whims: Vec::new(),
+            last_whim: None,
+            pointer_at_start: None,
             petting: 0.0,
             petted: 0.0,
             thrill: 0.0,
@@ -312,8 +336,8 @@ impl Pet {
         pet
     }
 
-    pub fn dress(&mut self, coat: usize, accessory: Accessory) {
-        self.wear(Arc::new(Model::build(self.species, coat, accessory)));
+    pub fn dress(&mut self, look: &Look) {
+        self.wear(Arc::new(Model::of(look, CELL)));
     }
 
     pub fn wear(&mut self, model: Arc<Model>) {
@@ -524,7 +548,7 @@ impl Pet {
         self.leash.shift(by);
         self.daze.shift(by);
         self.swat.shift(by);
-        let moved = [&mut self.pointer, &mut self.pointer_was, &mut self.errand];
+        let moved = [&mut self.pointer, &mut self.pointer_was, &mut self.pointer_at_start, &mut self.errand];
         moved.into_iter().flatten().for_each(|p| *p -= by);
         if let Some(press) = &mut self.press {
             press.from -= by;
@@ -576,9 +600,9 @@ impl Pet {
         self.since_click = 0.0;
         self.still = 0.0;
         match self.state {
+            State::Act(Mood::Play) if self.whim.is_none() => {}
             State::Act(
-                Mood::Play
-                | Mood::Hide
+                Mood::Hide
                 | Mood::Emerge
                 | Mood::Held
                 | Mood::Fall
@@ -626,7 +650,9 @@ impl Pet {
 
     fn begin(&mut self, mood: Mood) {
         let was = self.state;
+        self.put_back_unseen_whim();
         self.state = State::Act(mood);
+        self.pointer_at_start = self.pointer;
         self.clock = 0.0;
         self.length = seconds(self.species, mood);
         self.variant = (self.dice.unit() * 12.0) as u32;
@@ -639,20 +665,51 @@ impl Pet {
         self.left = if across.abs() < 0.2 { toward < 0.0 } else { across < 0.0 };
         let toward = if self.left { -1.0 } else { 1.0 };
         self.turn = wrap(toward * view - PI * 0.5 - self.sim.heading());
+        if known.is_some() {
+            self.until_whim = self.dice.range(4.0, 10.0);
+        }
         let heard = known.and_then(|m| m.sound);
         self.sounds.extend(heard);
         match mood {
             Mood::Play => self.puff(Glyph::Spark, 0.15),
             Mood::Held => self.sounds.push(Sound::Call),
             Mood::Wake => self.sounds.push(Sound::Yawn),
-            Mood::Idle => {
-                self.until_trick = self.dice.range(4.0, 10.0);
-                if !matches!(was, State::Act(_)) {
-                    self.sounds.push(Sound::Greet);
-                }
-            }
+            Mood::Idle if !matches!(was, State::Act(_)) => self.sounds.push(Sound::Greet),
             _ => {}
         }
+    }
+
+    fn follow_whim(&mut self) {
+        if self.whims.is_empty() {
+            let last = self.last_whim;
+            self.whims.extend(self.species.habits().whims().map(|m| Whim { mood: m.mood, retry: false }));
+            for i in (1..self.whims.len()).rev() {
+                let other = (self.dice.unit() * (i + 1) as f32) as usize;
+                self.whims.swap(i, other);
+            }
+            if self.whims.last().map(|w| w.mood) == last {
+                self.whims.rotate_right(1);
+            }
+        }
+        if let Some(whim) = self.whims.pop() {
+            self.begin(whim.mood);
+            self.whim = Some(whim);
+            self.last_whim = Some(whim.mood);
+        }
+    }
+
+    fn put_back_unseen_whim(&mut self) {
+        let unseen = self.clock < NOTICED.min(self.length);
+        if let Some(whim) = self.whim.take().filter(|w| unseen && !w.retry) {
+            self.whims.insert(0, Whim { retry: true, ..whim });
+        }
+    }
+
+    fn wander_off(&mut self, mood: Mood) {
+        self.finish(mood);
+        self.put_back_unseen_whim();
+        self.state = State::Travel;
+        self.clock = 0.0;
     }
 
     fn scatter(&mut self, glyph: Glyph) {
@@ -749,12 +806,24 @@ impl Pet {
         let loose = 0.4 + self.model.blueprint.temperament.floppy;
         self.ears[0].pull(-0.40 * pace * loose - 0.012 * push * loose, 22.0 - 6.0 * loose, 0.30, TICK);
         self.ears[1].pull(-0.05 * self.sim.spin.z * loose, 20.0, 0.35, TICK);
+
+        let wind = smooth(pace);
+        let falling = if self.mood() == Some(Mood::Fall) { (-self.rise * 0.12).clamp(0.0, 0.5) } else { 0.0 };
+        let ripple = 0.10 * wind * wave(self.age, 2.4);
+        self.cloak[0].pull(0.22 * wind + falling - 0.004 * push, 16.0, 0.45, TICK);
+        self.cloak[1].pull(1.7 * self.cloak[0].at + ripple, 13.0, 0.40, TICK);
+        self.cloak[2].pull((-0.06 * self.sim.spin.z).clamp(-0.3, 0.3), 12.0, 0.45, TICK);
     }
 
     fn think(&mut self) {
         let gap = self.gap();
         let roaming = self.leash.taut && self.leash.roam > STROLLING;
         let far = if self.leash.taut { roaming } else { gap.is_some_and(|g| g.length() > LEAVE) };
+        let led_away = match (self.pointer, self.pointer_at_start) {
+            (Some(now), Some(then)) => now.distance(then) > LED,
+            _ => true,
+        };
+        let left_behind = far && led_away;
         let stroked = gap.is_some_and(|g| {
             let up = self.model.blueprint.head_centre.z * 0.55;
             let on = vec2(g.x, (g.y - up / PITCH.tan()) * 0.5);
@@ -770,6 +839,9 @@ impl Pet {
         }
         if !self.away && self.is_upset() {
             return;
+        }
+        if matches!(self.state, State::Travel | State::Face(_) | State::Act(Mood::Idle)) {
+            self.until_whim -= TICK;
         }
         match self.state {
             State::Gone => {
@@ -830,9 +902,7 @@ impl Pet {
                     Mood::Hide | Mood::Emerge | Mood::Held | Mood::Fall | Mood::Tumble | Mood::Dizzy
                 );
                 if roaming && (!committed || (mood == Mood::Dizzy && self.clock > 0.9)) {
-                    self.finish(mood);
-                    self.state = State::Travel;
-                    self.clock = 0.0;
+                    self.wander_off(mood);
                     return;
                 }
                 match mood {
@@ -845,22 +915,11 @@ impl Pet {
                         }
                     }
                     Mood::Nap if far && self.still < 0.5 => self.begin(Mood::Wake),
-                    Mood::Idle | Mood::Trick(_) | Mood::Happy if far => {
-                        self.finish(mood);
-                        self.state = State::Travel;
-                        self.clock = 0.0;
-                    }
+                    Mood::Idle if far => self.wander_off(mood),
+                    Mood::Trick(_) | Mood::Happy if left_behind => self.wander_off(mood),
+                    Mood::Play if left_behind && self.whim.is_some() => self.wander_off(mood),
                     Mood::Idle if self.still > self.nap_delay() => self.begin(Mood::Nap),
-                    Mood::Idle => {
-                        self.until_trick -= TICK;
-                        if self.until_trick < 0.0 {
-                            let habits = self.species.habits();
-                            let pick = self.dice.unit() * habits.tricks().count() as f32;
-                            if let Some(trick) = habits.tricks().nth(pick as usize) {
-                                self.begin(trick.mood);
-                            }
-                        }
-                    }
+                    Mood::Idle if self.until_whim < 0.0 && self.clock > SETTLED => self.follow_whim(),
                     _ => {}
                 }
                 if self.puff_wait < 0.0 {
@@ -1321,7 +1380,7 @@ impl Pet {
         let mut act = match self.state {
             State::Act(mood) => perform(self.species, mood, self.cue()),
             State::Gone => perform(self.species, Mood::Hide, Cue { t: HIDING, ..self.cue() }),
-            _ if self.airy > 0.0 => leap(self.species.is_bird(), self.bound, self.airy),
+            _ if self.airy > 0.0 => leap(self.species.is_winged(), self.bound, self.airy),
             _ => Act::STAND,
         };
         match self.mood() {
@@ -1492,6 +1551,8 @@ impl Pet {
             ear.x += self.ears[0].at.clamp(-1.1, 0.6);
             ear.y += self.ears[1].at.clamp(-0.4, 0.4);
         }
+        let [near, far, sway] = self.cloak.map(|s| s.at);
+        pose.cloak = vec3(near.clamp(0.0, 0.8), far.clamp(0.0, 1.1), sway.clamp(-0.35, 0.35));
         if !self.loft.is_grounded() {
             self.loft.raise(&mut pose);
             if self.mood() != Some(Mood::Held) {
@@ -1605,7 +1666,43 @@ impl Pet {
         let nod = -s.velocity.z * 0.05;
         pose.head = Quat::from_rotation_z(heading + self.look[0].at * 0.7)
             * Quat::from_rotation_y((self.look[1].at * 0.6 + nod).clamp(-0.5, 0.5));
+        if self.body.gait.toddle > 0.0 {
+            self.toddle(&mut pose, pace.min(1.0) * self.body.gait.toddle);
+        }
         pose
+    }
+
+    fn toddle(&self, pose: &mut Pose, pace: f32) {
+        let beat = |late: f32| ((self.sim.phase - late) * TAU).sin();
+        let step = |late: f32| ((self.sim.phase - late) * 2.0 * TAU).sin();
+        let going = smooth(pace * 4.0);
+        let running = smooth(pace * 1.8 - 0.35);
+        for foot in &mut pose.feet {
+            foot.z = 0.085 * (foot.z / 0.085).tanh();
+        }
+        let facing = Quat::from_rotation_z(self.sim.heading());
+        let rock = facing * Quat::from_rotation_x(-0.09 * beat(0.0) * going) * facing.inverse();
+        let lean = facing * Quat::from_rotation_y(0.17 * running) * facing.inverse();
+        pose.rotation = lean * rock * pose.rotation;
+        pose.twist += 0.16 * beat(0.10) * going;
+        pose.stretch *= 1.0 + 0.045 * step(0.08) * going;
+        pose.head = pose.head
+            * Quat::from_rotation_x(0.13 * beat(0.12) * going)
+            * Quat::from_rotation_y(-0.10 * running + 0.05 * step(0.16) * going);
+        let (open, raise) = (0.24 + 0.22 * going + 0.54 * running, 0.30 * running);
+        for (side, tilt) in [(0, 1.0), (1, -1.0)] {
+            let swing = tilt * beat(0.06) * (0.06 * going + 0.20 * running);
+            let bob = 0.13 * step(0.14) * running;
+            pose.wings[side] = vec2(raise + swing + bob, open + 0.10 * tilt * beat(0.0) * (going - running));
+            pose.reaching[side] =
+                0.10 * going + 0.46 * running - tilt * beat(0.04) * (0.55 * going - 0.15 * running);
+            pose.tips[side] = 0.30 * running + 0.26 * step(0.26) * running + 0.20 * tilt * beat(0.16) * going;
+        }
+        for (side, ear) in pose.ears.iter_mut().enumerate() {
+            let tilt = if side == 0 { 1.0 } else { -1.0 };
+            *ear += vec2(-0.16 * running + 0.16 * step(0.22) * running, 0.07 * tilt * step(0.18) * going);
+        }
+        pose.mouth = pose.mouth.max(0.55 * running);
     }
 
     fn resting_pose(&self) -> Pose {
@@ -1638,6 +1735,7 @@ impl Pet {
         let fins = b.swim.map_or(0.0, |s| s.fins);
         pose.wings = [0, 1].map(|i| vec2(p.wings[i], fins + (1.0 - fins) * p.spread[i].clamp(0.0, 1.0)));
         pose.tips = p.tips;
+        pose.reaching = p.reaching;
         for (i, arm) in pose.arms.iter_mut().enumerate() {
             *arm = vec2(p.open, p.coil);
             if let Some(side) = [1, 6].iter().position(|front| *front == i) {
@@ -1802,7 +1900,7 @@ mod tests {
     fn a_new_target_is_followed_at_once_and_without_a_jolt() {
         for s in Species::ALL {
             let tricks = s.habits().tricks().map(|m| m.mood);
-            for mood in tricks.chain([Mood::Idle, Mood::Happy]) {
+            for mood in tricks.chain([Mood::Idle, Mood::Happy, Mood::Play]) {
                 for wait in [12, 40, 75, 110, 150] {
                     let mut pet = Pet::new(s, 0, Accessory::None, 7);
                     let jolt = |p: &Pet| {
@@ -1811,6 +1909,7 @@ mod tests {
                     };
                     let mut worst = 0.0f32;
                     pet.begin(mood);
+                    pet.whim = (mood == Mood::Play).then_some(Whim { mood, retry: false });
                     for _ in 0..wait {
                         pet.update(
                             TICK,
@@ -1825,9 +1924,13 @@ mod tests {
                     }
                     let name = format!("{} {mood:?} {wait}", s.id());
                     let begun = (s.blueprint().gait.max_speed * 0.12).min(0.265);
-                    let far = if matches!(mood, Mood::Trick(_)) { 3.2 } else { 2.915 - begun };
+                    let far = if matches!(mood, Mood::Trick(_) | Mood::Play) { 3.2 } else { 2.915 - begun };
                     assert!(left.length() < far, "{name} is still {} away", left.length());
-                    let most = if matches!(mood, Mood::Trick(_)) { 0.26 } else { 0.2 };
+                    let most = match mood {
+                        Mood::Play => 0.36,
+                        Mood::Trick(_) => 0.26,
+                        _ => 0.2,
+                    };
                     assert!(worst < most, "{name} jumps by {worst}");
                 }
             }
@@ -1870,6 +1973,22 @@ mod tests {
                 chase_for(&mut pet, 2.6, 60.0, vec2(0.3, 0.0));
                 assert!(!pet.hidden() && pet.after.sink < 0.02, "{} is stuck", s.id());
             }
+        }
+    }
+
+    #[test]
+    fn a_cape_billows_on_the_run_and_lies_still_afterwards() {
+        for s in [Species::Fox, Species::Parrot, Species::Goldfish] {
+            let mut pet = Pet::new(s, 0, Accessory::Cape, 7);
+            let goal = vec2(9.0, 0.0);
+            let mut at = Vec2::ZERO;
+            let mut most = 0.0f32;
+            for _ in 0..1200 {
+                at += pet.update(1.0 / 60.0, Input { pointer: Some(goal - at), ..Input::default() });
+                most = most.max(pet.pose().cloak.y);
+            }
+            assert!(most > 0.15, "{} runs with a stiff cape: {most}", s.id());
+            assert!(pet.pose().cloak.length() < 0.03, "{}'s cape never settles", s.id());
         }
     }
 }

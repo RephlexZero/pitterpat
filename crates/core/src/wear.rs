@@ -15,10 +15,20 @@ pub enum Accessory {
     Flower,
     Beanie,
     Bell,
+    Cape,
+    RoyalCape,
+    WizardHat,
+    StrawHat,
+    FrogHat,
+    FlowerCrown,
+    Sprout,
+    Glasses,
+    Backpack,
+    FairyWings,
 }
 
 impl Accessory {
-    pub const ALL: [Accessory; 8] = [
+    pub const ALL: [Accessory; 18] = [
         Accessory::None,
         Accessory::Scarf,
         Accessory::Bow,
@@ -27,6 +37,16 @@ impl Accessory {
         Accessory::Flower,
         Accessory::Beanie,
         Accessory::Bell,
+        Accessory::Cape,
+        Accessory::RoyalCape,
+        Accessory::WizardHat,
+        Accessory::StrawHat,
+        Accessory::FrogHat,
+        Accessory::FlowerCrown,
+        Accessory::Sprout,
+        Accessory::Glasses,
+        Accessory::Backpack,
+        Accessory::FairyWings,
     ];
 
     pub fn id(self) -> &'static str {
@@ -39,11 +59,25 @@ impl Accessory {
             Accessory::Flower => "flower",
             Accessory::Beanie => "beanie",
             Accessory::Bell => "bell",
+            Accessory::Cape => "cape",
+            Accessory::RoyalCape => "royal-cape",
+            Accessory::WizardHat => "wizard-hat",
+            Accessory::StrawHat => "straw-hat",
+            Accessory::FrogHat => "frog-hat",
+            Accessory::FlowerCrown => "flower-crown",
+            Accessory::Sprout => "sprout",
+            Accessory::Glasses => "glasses",
+            Accessory::Backpack => "backpack",
+            Accessory::FairyWings => "fairy-wings",
         }
     }
 
     pub fn from_id(id: &str) -> Option<Accessory> {
         Accessory::ALL.into_iter().find(|a| a.id().eq_ignore_ascii_case(id.trim()))
+    }
+
+    pub fn is_collar(self) -> bool {
+        matches!(self, Accessory::Scarf | Accessory::Bell)
     }
 
     pub fn parts(self, b: &Blueprint) -> Vec<Part> {
@@ -66,6 +100,7 @@ impl Accessory {
             };
             (0..AROUND).map(move |i| part(NECK, wrap(on(i), on(i + 1), thick), hex))
         };
+        let clasp = |thick: f32| neck + lean * vec3(collar[0] + thick, 0.0, -0.010);
         let ring = |bone, c, q, major, minor, hex| part(bone, Shape::Ring { c, q, major, minor }, hex);
         match self {
             Accessory::None => vec![],
@@ -147,6 +182,13 @@ impl Accessory {
                     0xF5C542,
                 )])
                 .collect(),
+            Accessory::Cape => around(0.030, 0xE8574F)
+                .chain([ball(NECK, clasp(0.030), Vec3::splat(0.040), 0xFFC94D)])
+                .collect(),
+            Accessory::RoyalCape => around(0.046, 0xFFF8EE)
+                .chain([ball(NECK, clasp(0.045), Vec3::splat(0.036), 0xFF6F91)])
+                .collect(),
+            _ => vec![],
         }
     }
 }
