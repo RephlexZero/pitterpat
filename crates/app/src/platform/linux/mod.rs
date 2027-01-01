@@ -1,6 +1,7 @@
 mod ask;
 mod cosmic;
 mod fronts;
+mod gnome;
 mod mouse;
 mod relay;
 mod tray;
