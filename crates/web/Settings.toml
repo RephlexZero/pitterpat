@@ -2,6 +2,7 @@
 target = "settings.html"
 dist = "dist-settings"
 release = true
+minify = "on_release"
 public_url = "./"
 pattern_script = '<script type="module" src="worker.js?js={base}{js}&amp;wasm={base}{wasm}"></script>'
 

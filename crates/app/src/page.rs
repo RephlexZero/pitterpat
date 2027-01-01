@@ -49,7 +49,7 @@ mod tests {
         }
         let (_, page) = file("").unwrap();
         let page = String::from_utf8(page.into_owned()).unwrap();
-        for part in page.split(['"', '?', '=', '&', ';']).filter(|p| p.starts_with("./")) {
+        for part in page.split(['"', '?', '=', '&', ';', ' ', '>']).filter(|p| p.starts_with("./")) {
             assert!(file(&part[2..]).is_some(), "the page asks for {part}");
         }
         let named = |kind: &str| page.matches(kind).count();
