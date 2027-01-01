@@ -108,7 +108,7 @@ In this mode the animal keeps going while something is full screen. It stays beh
 
 Hiding from full-screen windows works on all of them. OBS mode is only for Windows.
 
-Wayland hides the cursor from other programs. On GNOME, Pitterpat adds a small shell extension that tells it where the cursor is; on KDE it loads a KWin script and a small effect that notices the main mouse button. On other desktops it uses a transparent layer that passes clicks through.
+Wayland hides the cursor from other programs. On GNOME, Pitterpat adds a small shell extension that tells it where the cursor is and keeps the tray menu open while you choose; on KDE it loads a KWin script and a small effect that notices the main mouse button. On other desktops it uses a transparent layer that passes clicks through.
 
 On GNOME the animal feels clicks and scrolling by itself, once you have logged out and in after an update. On KDE it feels clicks by itself, but KDE tells no program about scrolling. On KDE, COSMIC, Hyprland and Sway, tick **Feel clicks and scrolling** in the tray menu, or run `pitterpat scroll on`. Your desktop asks for an administrator's password once, and then every program you run may read your mice and touchpads, never your keyboard. Untick it to take that back.
 

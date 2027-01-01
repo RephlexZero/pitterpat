@@ -1,11 +1,40 @@
 import Clutter from "gi://Clutter";
 import Gio from "gi://Gio";
 import GLib from "gi://GLib";
+import {InjectionManager} from "resource:///org/gnome/shell/extensions/extension.js";
+import {PopupBaseMenuItem} from "resource:///org/gnome/shell/ui/popupMenu.js";
 
 const NAME = "io.github.rephlexzero.Pitterpat";
+const TRAY = "pitterpat";
+
+function staysOpenAfter(item) {
+  const menu = item._getTopMenu();
+  if (menu.sourceActor?._indicator?.id !== TRAY)
+    return false;
+  const isInSubmenu = item._parent !== menu;
+  return isInSubmenu || item._dbusItem?.propertyGet("toggle-type") === "checkmark";
+}
+
+function activateAndStayOpen(activate) {
+  return function (event) {
+    if (!staysOpenAfter(this)) {
+      activate.call(this, event);
+      return;
+    }
+    const menu = this._getTopMenu();
+    menu.close = () => {};
+    try {
+      activate.call(this, event);
+    } finally {
+      delete menu.close;
+    }
+  };
+}
 
 export default class Pitterpat {
   enable() {
+    this._changes = new InjectionManager();
+    this._changes.overrideMethod(PopupBaseMenuItem.prototype, "activate", activateAndStayOpen);
     this._last = "";
     this._owner = Gio.bus_watch_name(
       Gio.BusType.SESSION, NAME, Gio.BusNameWatcherFlags.NONE,
@@ -70,6 +99,7 @@ export default class Pitterpat {
   }
 
   disable() {
+    this._changes.clear();
     this._stop();
     Gio.bus_unwatch_name(this._owner);
   }
