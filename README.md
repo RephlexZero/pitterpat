@@ -112,7 +112,7 @@ Wayland hides the cursor from other programs. On GNOME, Pitterpat adds a small s
 
 On GNOME the animal feels clicks and scrolling by itself, once you have logged out and in after an update. On KDE it feels clicks by itself, but KDE tells no program about scrolling. On KDE, COSMIC, Hyprland and Sway, tick **Feel clicks and scrolling** in the tray menu, or run `pitterpat scroll on`. Your desktop asks for an administrator's password once, and then every program you run may read your mice and touchpads, never your keyboard. Untick it to take that back.
 
-Tested so far: COSMIC, GNOME, KDE Plasma 6.6 and the Windows build under Wine. The Mac build and the other desktops compile but nobody has reported back yet, so [please do](https://github.com/RephlexZero/pitterpat/issues).
+Tested so far: COSMIC, GNOME, KDE Plasma 6.6, macOS 27 on an M1 Max and the Windows build under Wine. The other desktops compile but nobody has reported back yet, so [please do](https://github.com/RephlexZero/pitterpat/issues).
 
 ## How it moves
 

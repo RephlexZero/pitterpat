@@ -29,7 +29,7 @@ Version 0.10.0 adds a distance from the cursor in millimetres (issue 31), puts t
 
 ## Not tried on a real machine yet
 
-Windows, macOS, KDE on real hardware, Hyprland, Sway and a plain X11 session. The README lists what has been tested.
+Windows, an Intel Mac, KDE on real hardware, Hyprland, Sway and a plain X11 session. The README lists what has been tested.
 
 ## Questions for the owner
 
