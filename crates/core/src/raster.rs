@@ -3,14 +3,17 @@ use crate::contour::{Contour, Kind, Reach};
 use crate::den::BONES_AT_HOME;
 use crate::model::{LayerKind, Mesh, Model};
 use crate::rig::{Eyes, Pose};
-use glam::{Affine3A, Vec2, Vec3, Vec3A, vec2, vec3};
+use glam::{Affine3A, BVec4A, Vec2, Vec3, Vec3A, Vec4, vec2, vec3, vec4};
 use std::f32::consts::TAU;
 use std::ops::Range;
 
 pub const PITCH: f32 = 0.52;
 const FAR: f32 = f32::MIN;
 const SLACK: f32 = 1e-3;
-const TINY: i32 = 8;
+const LANES: usize = 4;
+const STEPS: [Vec4; 2] = [vec4(0.0, 1.0, 2.0, 3.0), vec4(4.0, 5.0, 6.0, 7.0)];
+const TINY: i32 = (STEPS.len() * LANES) as i32;
+const STRETCH: usize = 32;
 const SOLID: u32 = 0xFF00_0000;
 const WORN: u32 = 0xFE00_0000;
 const APART: f32 = 4.0;
@@ -83,6 +86,7 @@ pub struct Canvas {
     contour: Contour,
     across: Vec<(usize, f32)>,
     runs: Vec<(Kind, Range<usize>)>,
+    mixed: [Vec<f32>; 3],
     sums: [Vec<f32>; 2],
     verts: Vec<Projected>,
     drawn: [usize; 4],
@@ -394,7 +398,12 @@ impl Canvas {
             return;
         }
         let tag = self.tag;
-        let ink = |wa: f32, wb: f32| tag | pack(a.colour * wa + b.colour * wb + c.colour * (1.0 - wa - wb));
+        let every = Vec4::splat;
+        let ink = |wa: Vec4, wb: Vec4, wc: Vec4| {
+            let tone = |i: usize| every(a.colour[i]) * wa + every(b.colour[i]) * wb + every(c.colour[i]) * wc;
+            let [red, green, blue] = [0, 1, 2].map(|i| bytes(tone(i)));
+            [0, 1, 2, 3].map(|i| tag | red[i] | green[i] << 8 | blue[i] << 16)
+        };
         let inv = area.recip();
         let grad = |p: Vec3, q: Vec3| (-(q.y - p.y) * inv, (q.x - p.x) * inv);
         let (ax, ay) = grad(b.at, c.at);
@@ -404,6 +413,8 @@ impl Canvas {
         let (wa_top, wb_top) = (start(b.at, ax, ay), start(c.at, bx, by));
         let dz = a.at.z * ax + b.at.z * bx - c.at.z * (ax + bx);
         let wide = x1 - x0;
+        let in_box = STEPS.map(|s| s.cmple(every(wide as f32)));
+        let [along_a, along_b, along_z] = [ax, bx, dz].map(|slope| STEPS.map(|s| every(slope) * s));
         let sides = [(wa_top, ax, ay), (wb_top, bx, by), (1.0 - wa_top - wb_top, -ax - bx, -ay - by)].map(
             |(w, gx, gy)| {
                 if wide < TINY || gx == 0.0 { (0.0, 0.0, 0.0) } else { (gx, -w / gx, -gy / gx) }
@@ -415,13 +426,11 @@ impl Canvas {
             let z = a.at.z * wa + b.at.z * wb + c.at.z * (1.0 - wa - wb);
             let row = self.spot(x0 as usize, y as usize);
             if wide < TINY {
-                for k in 0..=wide {
-                    let (i, k) = (row + k as usize, k as f32);
-                    let (wa, wb, z) = (wa + ax * k, wb + bx * k, z + dz * k);
-                    if wa >= 0.0 && wb >= 0.0 && wa + wb <= 1.0 && z > self.depth[i] {
-                        self.depth[i] = z;
-                        self.colour[i] = ink(wa, wb);
-                    }
+                for i in 0..=wide as usize / LANES {
+                    let (wa, wb) = (every(wa) + along_a[i], every(wb) + along_b[i]);
+                    let inside = wa.cmpge(Vec4::ZERO) & wb.cmpge(Vec4::ZERO) & (wa + wb).cmple(Vec4::ONE);
+                    let ink = ink(wa, wb, Vec4::ONE - wa - wb);
+                    self.cover(row + i * LANES, in_box[i] & inside, every(z) + along_z[i], ink);
                 }
                 continue;
             }
@@ -460,6 +469,17 @@ impl Canvas {
                 *d = if nearer { z } else { *d };
             }
         }
+    }
+
+    fn cover(&mut self, at: usize, inside: BVec4A, z: Vec4, ink: [u32; LANES]) {
+        let (depth, colour) = (&mut self.depth[at..at + LANES], &mut self.colour[at..at + LANES]);
+        let behind = Vec4::from_slice(depth);
+        let nearer = inside & z.cmpgt(behind);
+        Vec4::select(nearer, z, behind).write_to_slice(depth);
+        let [new, old] =
+            [&ink, &*colour].map(|c| Vec4::from_array(std::array::from_fn(|i| f32::from_bits(c[i]))));
+        let seen = Vec4::select(nearer, new, old).to_array();
+        colour.iter_mut().zip(seen).for_each(|(c, seen)| *c = seen.to_bits());
     }
 
     fn resolve(&mut self, shot: &Shot, bones: &[Affine3A; BONES], model: &Model) {
@@ -513,7 +533,9 @@ impl Canvas {
         let (ink, outer) = (ink as f32 / ss as f32, outer as f32 / ss as f32);
         let sharp = (reach.round * 2 + 1) as f32 * unit;
         let gone = if shot.outline == Outline::None { f32::MAX } else { (outer + 0.5) / unit };
+        let (bare, sticker) = (shot.outline == Outline::None, shot.outline == Outline::Sticker);
         let mut runs = std::mem::take(&mut self.runs);
+        let mut mixed = std::mem::take(&mut self.mixed);
         let mut sorted = usize::MAX;
         for y in y0..y1 {
             let (row, down) = place(y - y0);
@@ -521,6 +543,7 @@ impl Canvas {
                 sorted = row;
                 contour.sort(row, gone, &self.across, &mut runs);
             }
+            let fields = [&contour.inside[..], &contour.away[..], &contour.crease[..]];
             let [above, below] = contour.around(row);
             let fine = [0, ss - 1]
                 .map(|low| self.spot(x0 * ss, y * ss + low))
@@ -537,58 +560,60 @@ impl Canvas {
                     }
                 }
                 if *kind == Kind::Plain {
-                    out.iter_mut().filter(|o| **o >> 24 < 255).for_each(|o| *o = over(*o, rim));
+                    out.iter_mut().for_each(|o| *o = over(*o, rim));
                 }
                 if *kind != Kind::Edge {
                     continue;
                 }
-                for (o, (column, right)) in out.iter_mut().zip(&self.across[run.clone()]) {
-                    let (a, b) = (above + column, below + column);
-                    let mix = |f: &[f32]| {
-                        let above = f[a] + (f[a + 1] - f[a]) * right;
-                        let below = f[b] + (f[b + 1] - f[b]) * right;
-                        above + (below - above) * down
-                    };
-                    let within = ((mix(&contour.inside) - BITE) * sharp * 1.4 + 0.5).clamp(0.0, 1.0);
-                    if shot.outline == Outline::None {
-                        *o = fade(*o, within);
-                        continue;
+                let [inside, away, crease] = if reach.cell == ss {
+                    let at = above + self.across[run.start].0;
+                    fields.map(|f| &f[at..at + run.len()])
+                } else {
+                    for (into, f) in mixed.iter_mut().zip(fields) {
+                        into.clear();
+                        into.extend(self.across[run.clone()].iter().map(|(column, right)| {
+                            let (a, b) = (above + column, below + column);
+                            let above = f[a] + (f[a + 1] - f[a]) * right;
+                            let below = f[b] + (f[b + 1] - f[b]) * right;
+                            above + (below - above) * down
+                        }));
                     }
-                    let away = mix(&contour.away) * unit;
-                    let reached = |edge: f32| (edge + 0.5 - away).clamp(0.0, 1.0);
-                    let folded = ((mix(&contour.crease) - 0.5) * sharp + 0.5).clamp(0.0, 1.0);
-                    let inked = blend(over(*o, rim), rim, (1.0 - within).max(folded));
-                    *o = match shot.outline {
-                        Outline::Sticker => fade(blend(HALO, inked, reached(ink)), reached(outer)),
-                        _ => fade(inked, reached(ink)),
-                    };
+                    mixed.each_ref().map(|m| &m[..])
+                };
+                for (((o, inside), away), crease) in out.iter_mut().zip(inside).zip(away).zip(crease) {
+                    let within = ((inside - BITE) * sharp * 1.4 + 0.5).clamp(0.0, 1.0);
+                    let folded = ((crease - 0.5) * sharp + 0.5).clamp(0.0, 1.0);
+                    let reached = |edge: f32| (edge + 0.5 - away * unit).clamp(0.0, 1.0);
+                    let inked = blend(over(*o, rim), rim, higher(1.0 - within, folded));
+                    let lined = if sticker { blend(HALO, inked, reached(ink)) } else { inked };
+                    let edged = fade(lined, reached(if sticker { outer } else { ink }));
+                    *o = if bare { fade(*o, within) } else { edged };
                 }
             }
         }
         self.contour = contour;
         self.runs = runs;
+        self.mixed = mixed;
         if shot.shadow {
-            self.shade(&pools, [x0, y0, x1, y1]);
+            let keep = |v: f32, from: usize, to: usize| (v.max(0.0) as usize).clamp(from, to);
+            let (left, right) = (keep(lo.x - 1.0, x0, x1), keep(hi.x + 1.0, x0, x1));
+            let (top, bottom) = (keep(lo.y - 1.0, y0, y1), keep(hi.y + 1.0, y0, y1));
+            self.shade(&pools, [left, top, right, bottom]);
         }
     }
 
     fn shade(&mut self, pools: &[(Vec2, Vec2, f32); 3], [x0, y0, x1, y1]: [usize; 4]) {
         for y in y0..y1 {
             let row = y * self.width;
-            for (o, x) in self.pixels[row + x0..row + x1].iter_mut().zip(x0..) {
-                let bare = 255 - (*o >> 24);
-                if bare == 0 {
-                    continue;
-                }
+            for (o, x) in self.pixels[row + x0..row + x1].iter_mut().zip(x0 as u32..) {
                 let at = vec2(x as f32, y as f32) + 0.5;
                 let mut light = 1.0;
                 for (centre, size, dark) in pools {
                     let ring = 1.0 - ((at - *centre) / *size).length_squared();
-                    if ring > 0.0 {
-                        light *= 1.0 - dark * ring.min(0.55) * 0.75;
-                    }
+                    light *= if ring > 0.0 { 1.0 - dark * lower(ring, 0.55) * 0.75 } else { 1.0 };
                 }
-                let shade = ((1.0 - light).min(0.34) * bare as f32) as u32;
+                let bare = 255 - (*o >> 24);
+                let shade = (lower(1.0 - light, 0.34) * bare as f32) as i32 as u32;
                 *o += shade << 24
                     | ((shade * SHADE[0]) >> 8)
                     | ((shade * SHADE[1]) >> 8) << 8
@@ -613,25 +638,39 @@ impl Canvas {
                 (top + y * reach.cell..top + (y + 1) * reach.cell).take_while(|f| *f < self.height * ss)
             {
                 let at = self.spot(left, fine);
-                let [mine, west, east, north, south] =
+                let rows =
                     [at, at - fold, at + fold, at - fold * up, at + fold * up].map(|i| &self.depth[i..i + n]);
-                let (solid, folded) = (&mut solid[..n], &mut folded[..n]);
-                for i in 0..n {
-                    let most = higher(higher(west[i], east[i]), higher(north[i], south[i]));
-                    let there = if mine[i] == FAR { 0.0 } else { 1.0 };
-                    solid[i] += there;
-                    folded[i] += higher(0.0, lower(1.0, (most - mine[i] - 0.05) * 12.5)) * there;
+                for from in (0..n).step_by(STRETCH) {
+                    let part = from..n.min(from + STRETCH);
+                    let [mine, west, east, north, south] = rows.map(|row| &row[part.clone()]);
+                    if mine.iter().fold(true, |bare, d| bare & (*d == FAR)) {
+                        continue;
+                    }
+                    let (solid, folded) = (&mut solid[part.clone()], &mut folded[part]);
+                    for i in 0..mine.len() {
+                        let most = higher(higher(west[i], east[i]), higher(north[i], south[i]));
+                        let there = if mine[i] == FAR { 0.0 } else { 1.0 };
+                        solid[i] += there;
+                        folded[i] += higher(0.0, lower(1.0, (most - mine[i] - 0.05) * 12.5)) * there;
+                    }
                 }
             }
             let at = contour.spot(0, y);
             let rows = [&mut contour.solid, &mut contour.fold];
             for (into, sum) in rows.into_iter().zip([&solid, &folded]) {
-                for (o, cell) in into[at..at + contour.wide].iter_mut().zip(sum.chunks_exact(reach.cell)) {
-                    *o = (cell.iter().sum::<f32>() * share) as u8;
-                }
+                gather(&mut into[at..at + contour.wide], sum, reach.cell, share);
             }
         }
         self.sums = [solid, folded];
+    }
+}
+
+fn gather(into: &mut [u8], sum: &[f32], cell: usize, share: f32) {
+    let whole = |cell: &[f32]| (cell.iter().sum::<f32>() * share) as u8;
+    if cell == 2 {
+        into.iter_mut().zip(sum.as_chunks::<2>().0).for_each(|(o, pair)| *o = whole(pair));
+    } else {
+        into.iter_mut().zip(sum.chunks_exact(cell)).for_each(|(o, cell)| *o = whole(cell));
     }
 }
 
@@ -644,21 +683,18 @@ fn lower(a: f32, b: f32) -> f32 {
 }
 
 fn blend(a: u32, b: u32, t: f32) -> u32 {
-    if t <= 0.0 {
-        return a;
-    }
-    let t = (t.min(1.0) * 256.0) as u32;
+    let t = (t.clamp(0.0, 1.0) * 256.0) as i32 as u32;
     let mix = |a: u32, b: u32| ((a & 0x00FF_00FF) * (256 - t) + (b & 0x00FF_00FF) * t) >> 8 & 0x00FF_00FF;
     mix(a, b) | mix(a >> 8, b >> 8) << 8
 }
 
 fn fade(c: u32, t: f32) -> u32 {
-    if t >= 1.0 { c } else { blend(0, c, t) }
+    blend(0, c, t)
 }
 
 fn over(top: u32, under: u32) -> u32 {
-    let bare = 255 - (top >> 24);
-    if bare == 0 { top } else { top + blend(0, under, bare as f32 / 255.0) }
+    let bare = 255 - (top >> 24) as i32;
+    top + blend(0, under, bare as f32 / 255.0)
 }
 
 fn ink_reach(scale: f32, ss: usize) -> usize {
@@ -711,6 +747,11 @@ fn glyph_distance(g: Glyph, p: Vec2) -> f32 {
     }
 }
 
+fn bytes(of: Vec4) -> [u32; LANES] {
+    const WHOLE_FROM_HERE: f32 = (1 << (f32::MANTISSA_DIGITS - 1)) as f32;
+    (of.trunc() + WHOLE_FROM_HERE).to_array().map(|v| v.to_bits() & 0xFF)
+}
+
 fn pack(c: Vec3) -> u32 {
     let c = c.as_uvec3();
     c.x | (c.y << 8) | (c.z << 16)
@@ -758,6 +799,63 @@ mod tests {
         let (s, c) = PITCH.sin_cos();
         assert!(VIEW.distance(vec3(0.0, -c, s)) < 1e-3);
         assert!((LIGHT.length() - 1.0).abs() < 1e-2);
+    }
+
+    #[test]
+    fn a_triangle_colours_what_is_inside_it_and_nothing_else() {
+        let mut dice = 1u32;
+        let mut roll = |from: f32, to: f32| {
+            dice = dice.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            from + (to - from) * (dice >> 8) as f32 / (1 << 24) as f32
+        };
+        for size in (0..600).map(|i| [2.0, 4.0, 8.0, 30.0][i % 4]) {
+            let mut canvas = Canvas::for_scale(30.0);
+            canvas.tag = SOLID;
+            let (w, h) = (canvas.width * canvas.ss, canvas.height * canvas.ss);
+            let middle = vec2(roll(0.0, w as f32), roll(0.0, h as f32));
+            let [a, mut b, mut c] = [(); 3].map(|()| Projected {
+                at: (middle + vec2(roll(-size, size), roll(-size, size))).extend(roll(0.0, 1.0)),
+                colour: vec3(roll(0.5, 254.0), roll(0.5, 254.0), roll(0.5, 254.0)),
+            });
+            let turn = |p: Vec2, q: Vec2, r: Vec2| (q - p).perp_dot(r - p);
+            if turn(a.at.truncate(), b.at.truncate(), c.at.truncate()) > 0.0 {
+                std::mem::swap(&mut b, &mut c);
+            }
+            let corners = [a, b, c].map(|p| p.at.truncate());
+            let area = turn(corners[0], corners[1], corners[2]);
+            if area > -1.0 {
+                continue;
+            }
+            canvas.triangle([a, b, c]);
+            for (x, y) in (0..w * h).map(|i| (i % w, i / w)) {
+                let p = vec2(x as f32, y as f32) + 0.5;
+                let share = |i: usize| turn(p, corners[(i + 1) % 3], corners[(i + 2) % 3]) / area;
+                let (wa, wb, wc) = (share(0), share(1), share(2));
+                let (spot, least) = (canvas.spot(x, y), wa.min(wb).min(wc));
+                let (colour, depth) = (canvas.colour[spot], canvas.depth[spot]);
+                if least < -0.01 {
+                    assert!(colour == 0 && depth == FAR, "{x},{y} is outside {corners:?}");
+                } else if least > 0.01 {
+                    let blend = a.colour * wa + b.colour * wb + c.colour * wc;
+                    let seen =
+                        vec3((colour & 255) as f32, (colour >> 8 & 255) as f32, (colour >> 16 & 255) as f32);
+                    assert!(
+                        (seen + 0.5).distance(blend) < 1.5,
+                        "{x},{y} in {corners:?}: {seen}, not {blend}"
+                    );
+                    assert!((depth - (a.at.z * wa + b.at.z * wb + c.at.z * wc)).abs() < 0.01);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn tones_become_bytes_by_losing_what_follows_the_point() {
+        for whole in 0..256 {
+            for part in [0.0, 0.25, 0.5, 0.999] {
+                assert_eq!(bytes(Vec4::splat(whole as f32 + part)), [whole; LANES], "{whole} + {part}");
+            }
+        }
     }
 
     #[test]

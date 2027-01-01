@@ -16,6 +16,8 @@ pub struct Contour {
     sums: Vec<i16>,
     squares: [Vec<i16>; 2],
     rows: Vec<f32>,
+    plain: Vec<bool>,
+    empty: Vec<bool>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,14 +69,16 @@ impl Contour {
             blur(&mut self.solid, &mut self.sums, self.stride, reach.round);
         }
         blur(&mut self.fold, &mut self.sums, self.stride, reach.round);
+        self.away.clear();
         if ringed {
             self.spread(reach.far);
-            self.away.clear();
             let far = (reach.far * reach.far) as i16;
-            self.away.extend(self.squares[1].iter().map(|s| f32::from((*s).min(far)).sqrt()));
+            self.away.extend(self.squares[0].iter().map(|s| f32::from((*s).min(far)).sqrt()));
             for _ in 0..2 {
                 soften(&mut self.away, &mut self.rows, self.stride);
             }
+        } else {
+            self.away.resize(self.solid.len(), 0.0);
         }
         for (into, from) in [(&mut self.crease, &self.fold), (&mut self.inside, &self.solid)] {
             into.clear();
@@ -82,14 +86,27 @@ impl Contour {
         }
     }
 
-    pub fn sort(&self, row: usize, gone: f32, across: &[(usize, f32)], runs: &mut Vec<(Kind, Range<usize>)>) {
-        let [above, below] = self.around(row);
+    pub fn sort(
+        &mut self,
+        row: usize,
+        gone: f32,
+        across: &[(usize, f32)],
+        runs: &mut Vec<(Kind, Range<usize>)>,
+    ) {
+        let [above, below] = self.around(row).map(|at| at..at + self.wide + 2);
+        let solid = self.solid[above.clone()].iter().zip(&self.solid[below.clone()]);
+        let fold = self.fold[above.clone()].iter().zip(&self.fold[below.clone()]);
+        self.plain.clear();
+        self.plain.extend(solid.zip(fold).map(|((a, b), (c, d))| (*a.min(b) > 250) & (*c.max(d) < 5)));
+        let away = self.away[above].iter().zip(&self.away[below]);
+        self.empty.clear();
+        self.empty.extend(away.map(|(a, b)| (*a > gone) & (*b > gone)));
         runs.clear();
         for (x, (column, _)) in across.iter().enumerate() {
-            let corners = [above + column, above + column + 1, below + column, below + column + 1];
-            let kind = if corners.iter().all(|i| self.solid[*i] > 250 && self.fold[*i] < 5) {
+            let both = |of: &[bool]| of[*column] & of[column + 1];
+            let kind = if both(&self.plain) {
                 Kind::Plain
-            } else if gone < f32::MAX && corners.iter().all(|i| self.away[*i] > gone) {
+            } else if both(&self.empty) {
                 Kind::Empty
             } else {
                 Kind::Edge
@@ -102,36 +119,22 @@ impl Contour {
     }
 
     fn spread(&mut self, far: usize) {
-        let [across, both] = &mut self.squares;
-        across.clear();
-        across.resize(self.solid.len(), CLEAR);
-        both.clear();
-        both.resize(self.solid.len(), CLEAR);
-        let stride = self.stride;
-        let seeds = &mut self.sums;
-        seeds.clear();
-        seeds.extend(self.solid.iter().map(|s| if *s > 140 { 0 } else { CLEAR }));
-        let n = stride - far * 2;
-        for (seed, out) in seeds.chunks_exact(stride).zip(across.chunks_exact_mut(stride)) {
-            for k in 0..=far * 2 {
-                let square = (k.abs_diff(far) * k.abs_diff(far)) as i16;
-                lower(&mut out[far..far + n], &seed[k..k + n], square);
+        let [near, next] = &mut self.squares;
+        near.clear();
+        near.extend(self.solid.iter().map(|s| if *s > 140 { 0 } else { CLEAR }));
+        next.clear();
+        next.resize(near.len(), CLEAR);
+        for apart in [1, self.stride] {
+            let n = near.len() - apart * 2;
+            for step in 1..=far {
+                let farther = (step * 2 - 1) as i16;
+                let sides = near[..n].iter().zip(&near[apart * 2..]);
+                for ((o, here), (a, b)) in next[apart..][..n].iter_mut().zip(&near[apart..]).zip(sides) {
+                    *o = (*here).min((*a).min(*b) + farther);
+                }
+                std::mem::swap(near, next);
             }
         }
-        for y in far..both.len() / stride - far {
-            let out = &mut both[y * stride..(y + 1) * stride];
-            for k in 0..=far * 2 {
-                let from = (y + k - far) * stride;
-                let square = (k.abs_diff(far) * k.abs_diff(far)) as i16;
-                lower(out, &across[from..from + stride], square);
-            }
-        }
-    }
-}
-
-fn lower(out: &mut [i16], from: &[i16], add: i16) {
-    for (o, v) in out.iter_mut().zip(from) {
-        *o = (*o).min(*v + add);
     }
 }
 
@@ -208,6 +211,20 @@ mod tests {
                 |r: f32| c.away[c.spot((40.0 + k * r).round() as usize, (40.0 + s * r).round() as usize)];
             assert!(at(17.0) < 0.6, "{}", at(17.0));
             assert!((at(27.0) - 7.0).abs() < 1.3, "{}", at(27.0));
+        }
+    }
+
+    #[test]
+    fn distances_are_measured_in_a_straight_line() {
+        let (c, reach) = traced(|x, y| (x + 12.0).hypot(y * 1.7) < 14.0 || (x - y * 0.4 - 18.0).abs() < 4.0);
+        let seeds: Vec<(usize, usize)> =
+            (0..c.solid.len()).filter(|i| c.solid[*i] > 140).map(|i| (i % c.stride, i / c.stride)).collect();
+        assert!(!seeds.is_empty());
+        let from = c.margin - 3;
+        for (x, y) in (0..86 * 86).map(|i| (i % 86 + from, i / 86 + from)) {
+            let near = seeds.iter().map(|s| (x.abs_diff(s.0), y.abs_diff(s.1)));
+            let near = near.filter(|(w, h)| w.max(h) <= &reach.far).map(|(w, h)| (w * w + h * h) as i16);
+            assert_eq!(c.squares[0][y * c.stride + x], near.min().unwrap_or(CLEAR), "{x},{y}");
         }
     }
 
