@@ -8,7 +8,7 @@ use super::relay::{self, Shared};
 use super::tray::Tray;
 use crate::desk::{Desk, Screen};
 use crate::menu::{Item, Order};
-use crate::stage::{Failure, Frame, Stage};
+use crate::stage::{Failure, Frame, Patch, Stage};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::fs::MemfdFlags;
 use std::fs::File;
@@ -98,6 +98,7 @@ struct Buffer {
     file: File,
     wl: wl_buffer::WlBuffer,
     size: (i32, i32),
+    drawn: Option<Patch>,
     busy: bool,
 }
 
@@ -109,6 +110,7 @@ struct Shown {
     fractional: Option<WpFractionalScaleV1>,
     ready: bool,
     size: (i32, i32),
+    last: Option<((i32, i32), Patch)>,
 }
 
 impl Shown {
@@ -322,7 +324,7 @@ impl State {
         let pool = self.globals.shm.create_pool(file.as_fd(), bytes, q, ());
         let wl = pool.create_buffer(0, size.0, size.1, size.0 * 4, wl_shm::Format::Argb8888, q, ());
         pool.destroy();
-        self.buffers.push(Buffer { file, wl, size, busy: false });
+        self.buffers.push(Buffer { file, wl, size, drawn: None, busy: false });
         Ok(Some(self.buffers.len() - 1))
     }
 
@@ -360,8 +362,16 @@ impl State {
         layer.set_keyboard_interactivity(KeyboardInteractivity::None);
         layer.set_size(1, 1);
         surface.commit();
-        self.shown =
-            Some(Shown { output: name, surface, layer, viewport, fractional, ready: false, size: (1, 1) });
+        self.shown = Some(Shown {
+            output: name,
+            surface,
+            layer,
+            viewport,
+            fractional,
+            ready: false,
+            size: (1, 1),
+            last: None,
+        });
     }
 }
 
@@ -447,14 +457,15 @@ impl Stage for Wayland {
         let Some(i) = self.state.buffer(size, &q)? else {
             return Ok(());
         };
-        self.bytes.clear();
-        self.bytes.extend(f.canvas.pixels.iter().flat_map(|p| {
-            let [r, g, b, a] = p.to_le_bytes();
-            [b, g, r, a]
-        }));
-        self.state.buffers[i].file.write_all_at(&self.bytes, 0)?;
-        self.state.buffers[i].busy = true;
-        let buffer = self.state.buffers[i].wl.clone();
+        let now = Patch::drawn(f.canvas);
+        let sheet = &mut self.state.buffers[i];
+        let stale = Patch { left: 0, right: f.canvas.width, ..Patch::since(sheet.drawn, f.canvas) };
+        stale.bytes(f.canvas, &mut self.bytes);
+        sheet.drawn = None;
+        sheet.file.write_all_at(&self.bytes, (stale.top * stale.wide() * 4) as u64)?;
+        sheet.drawn = Some(now);
+        sheet.busy = true;
+        let buffer = sheet.wl.clone();
         let Some(s) = &mut self.state.shown else {
             return Ok(());
         };
@@ -472,7 +483,15 @@ impl Stage for Wayland {
         }
         s.layer.set_margin(f.top - f.screen.y as i32, 0, 0, f.left - f.screen.x as i32);
         s.surface.attach(Some(&buffer), 0, 0);
-        s.surface.damage_buffer(0, 0, size.0, size.1);
+        let before = s.last.filter(|(old, _)| *old == size).map(|(_, drawn)| drawn);
+        let fresh = Patch::since(before, f.canvas);
+        s.last = Some((size, now));
+        s.surface.damage_buffer(
+            fresh.left as i32,
+            fresh.top as i32,
+            fresh.wide() as i32,
+            fresh.tall() as i32,
+        );
         s.surface.commit();
         unless_busy(self.conn.flush())?;
         Ok(())

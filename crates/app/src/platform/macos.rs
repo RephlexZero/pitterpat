@@ -3,7 +3,7 @@
 use crate::desk::{Desk, Screen};
 use crate::menu::{Item, Order};
 use crate::news::Question;
-use crate::stage::{Failure, Frame, Stage, bgra};
+use crate::stage::{Failure, Frame, Patch, Stage, bgra};
 use block2::RcBlock;
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::{AnyObject, NSObjectProtocol, ProtocolObject};
@@ -16,6 +16,7 @@ use objc2_core_graphics::{
 use objc2_foundation::*;
 use objc2_io_surface::*;
 use objc2_quartz_core::{CALayer, CATransaction};
+use pitterpat_core::raster::Canvas;
 use std::cell::{Cell, RefCell};
 use std::ptr::NonNull;
 use std::rc::Rc;
@@ -256,7 +257,10 @@ fn image(pixels: &[u32], width: usize, height: usize, size: NSSize) -> Option<Re
 
 const BGRA: i32 = i32::from_be_bytes(*b"BGRA");
 
-struct Sheet(CFRetained<IOSurfaceRef>);
+struct Sheet {
+    surface: CFRetained<IOSurfaceRef>,
+    drawn: Option<Patch>,
+}
 
 impl Sheet {
     fn new(width: usize, height: usize) -> Option<Sheet> {
@@ -267,30 +271,32 @@ impl Sheet {
             IOSurfaceRef::new(details.as_opaque())?
         };
         unsafe { surface.set_value(kIOSurfaceColorSpace, kCGColorSpaceSRGB) };
-        Some(Sheet(surface))
+        Some(Sheet { surface, drawn: None })
     }
 
     fn hold<T>(&mut self, work: impl FnOnce(&mut [u32], usize) -> T) -> Option<T> {
-        let across = self.0.bytes_per_row() / size_of::<u32>();
+        let across = self.surface.bytes_per_row() / size_of::<u32>();
         let (options, seed) = (IOSurfaceLockOptions::empty(), std::ptr::null_mut());
         unsafe {
-            if self.0.lock(options, seed) != 0 {
+            if self.surface.lock(options, seed) != 0 {
                 return None;
             }
-            let start = self.0.base_address().cast::<u32>().as_ptr();
-            let done = work(std::slice::from_raw_parts_mut(start, across * self.0.height()), across);
-            self.0.unlock(options, seed);
+            let start = self.surface.base_address().cast::<u32>().as_ptr();
+            let done = work(std::slice::from_raw_parts_mut(start, across * self.surface.height()), across);
+            self.surface.unlock(options, seed);
             Some(done)
         }
     }
 
-    fn paint(&mut self, pixels: &[u32]) -> Option<()> {
-        let width = self.0.width();
+    fn paint(&mut self, canvas: &Canvas) -> Option<()> {
+        let stale = Patch::since(self.drawn, canvas);
         self.hold(|dots, across| {
-            for (to, from) in dots.chunks_exact_mut(across).zip(pixels.chunks_exact(width)) {
-                to.iter_mut().zip(from).for_each(|(to, from)| *to = bgra(*from));
+            for (to, from) in dots.chunks_exact_mut(across).skip(stale.top).zip(stale.rows(canvas)) {
+                to[stale.left..].iter_mut().zip(from).for_each(|(to, from)| *to = bgra(*from));
             }
-        })
+        })?;
+        self.drawn = Some(Patch::drawn(canvas));
+        Some(())
     }
 }
 
@@ -298,17 +304,17 @@ impl Sheet {
 struct Pad(Vec<Sheet>);
 
 impl Pad {
-    const MOST: usize = 4;
+    const MOST: usize = 8;
 
     fn blank(&mut self, width: usize, height: usize) -> Option<&mut Sheet> {
-        self.0.retain(|s| (s.0.width(), s.0.height()) == (width, height));
+        self.0.retain(|s| (s.surface.width(), s.surface.height()) == (width, height));
         let older = self.0.len().saturating_sub(1);
-        let free = self.0[..older].iter().position(|s| !s.0.is_in_use());
+        let free = self.0[..older].iter().position(|s| !s.surface.is_in_use());
         let sheet = match free {
             Some(i) => self.0.remove(i),
-            None if self.0.len() < Pad::MOST => Sheet::new(width, height)?,
-            None => self.0.remove(0),
+            None => Sheet::new(width, height)?,
         };
+        self.0.drain(..self.0.len().saturating_sub(Pad::MOST - 1));
         self.0.push(sheet);
         self.0.last_mut()
     }
@@ -434,10 +440,10 @@ impl Stage for Mac {
             let size = NSSize::new(w as f64 / f.screen.density, h as f64 / f.screen.density);
             let origin = NSPoint::new(f64::from(f.left), self.top - f64::from(f.top) - size.height);
             let sheet = self.pad.blank(w, h).ok_or("could not make a picture")?;
-            sheet.paint(&f.canvas.pixels).ok_or("could not paint the picture")?;
+            sheet.paint(f.canvas).ok_or("could not paint the picture")?;
             CATransaction::begin();
             CATransaction::setDisableActions(true);
-            unsafe { self.layer.setContents(Some(sheet.0.as_ref())) };
+            unsafe { self.layer.setContents(Some(sheet.surface.as_ref())) };
             self.window.setFrame_display(NSRect::new(origin, size), true);
             CATransaction::commit();
             if !self.shown {
@@ -451,6 +457,11 @@ impl Stage for Mac {
 
     fn hide(&mut self) {
         self.window.orderOut(None);
+        CATransaction::begin();
+        CATransaction::setDisableActions(true);
+        unsafe { self.layer.setContents(None) };
+        CATransaction::commit();
+        self.pad = Pad::default();
         self.shown = false;
         self.listen_to_wheel(false);
     }
@@ -507,35 +518,55 @@ impl Stage for Mac {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pitterpat_core::glam::vec2;
+    use pitterpat_core::raster::{Glyph, Sprite};
 
     #[test]
-    fn a_sheet_holds_the_picture_whatever_its_width() {
-        for (width, height) in [(1, 1), (7, 5), (320, 301)] {
-            let picture: Vec<u32> = (0..width * height).map(|i| 0xFF00_0000 | i as u32).collect();
-            let mut sheet = Sheet::new(width, height).unwrap();
-            sheet.paint(&picture).unwrap();
+    fn a_sheet_holds_the_newest_picture_and_nothing_of_the_last() {
+        let mut canvas = Canvas::for_scale(40.0);
+        let mut sheet = Sheet::new(canvas.width, canvas.height).unwrap();
+        for (x, y) in [(0.0, 0.5), (0.4, 0.9), (-0.5, 0.2), (-0.5, 0.2)] {
+            canvas.pixels.fill(0);
+            canvas.sprite(&Sprite { glyph: Glyph::Heart, at: vec2(x, -y), size: 0.15, alpha: 1.0 }, 40.0);
+            sheet.paint(&canvas).unwrap();
             let same = sheet.hold(|dots, across| {
-                let rows = dots.chunks_exact(across).flat_map(|row| &row[..width]);
-                rows.copied().eq(picture.iter().map(|p| bgra(*p)))
+                let rows = dots.chunks_exact(across).flat_map(|row| &row[..canvas.width]);
+                rows.copied().eq(canvas.pixels.iter().map(|p| bgra(*p)))
             });
-            assert_eq!(same, Some(true), "{width} x {height}");
+            assert_eq!(same, Some(true), "{x},{y}");
         }
     }
 
     #[test]
     fn a_sheet_that_may_be_on_screen_is_left_alone() {
         let mut pad = Pad::default();
-        let mut next = |width| pad.blank(width, 20).unwrap().0.clone();
+        let mut next = |width| pad.blank(width, 20).unwrap().surface.clone();
         let (first, second) = (next(10), next(10));
         assert_ne!(first.id(), second.id());
         assert_eq!(next(10).id(), first.id());
         second.increment_use_count();
         assert!(![first.id(), second.id()].contains(&next(10).id()));
         assert_eq!(next(11).width(), 11);
-        for _ in 0..20 {
-            next(11).increment_use_count();
-        }
+        let busy: Vec<_> = (0..20).map(|_| next(11)).inspect(|s| s.increment_use_count()).collect();
+        assert!(busy.iter().all(|s| s.use_count() == 1), "a picture on screen was painted over");
         assert_eq!(pad.0.len(), Pad::MOST);
+    }
+
+    #[test]
+    fn a_slow_screen_gets_the_same_few_pictures_again() {
+        let mut pad = Pad::default();
+        let mut on_screen = std::collections::VecDeque::new();
+        let mut seen = std::collections::HashSet::new();
+        for _ in 0..100 {
+            let sheet = pad.blank(20, 20).unwrap().surface.clone();
+            seen.insert(sheet.id());
+            sheet.increment_use_count();
+            on_screen.push_back(sheet);
+            if on_screen.len() > 5 {
+                on_screen.pop_front().unwrap().decrement_use_count();
+            }
+        }
+        assert!(seen.len() <= Pad::MOST, "{} pictures were made", seen.len());
     }
 
     #[test]
