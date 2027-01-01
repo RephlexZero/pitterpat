@@ -1,7 +1,9 @@
+use super::needs;
 use super::relay::{self, Heard, Report, Shared};
 use super::tray::Tray;
 use crate::desk::{Desk, Screen};
 use crate::menu::{Item, Order};
+use crate::need::Need;
 use crate::stage::{Failure, Frame, Stage};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
@@ -238,6 +240,10 @@ impl Stage for X11 {
 
     fn clicked(&mut self) -> bool {
         std::mem::take(&mut self.pressed)
+    }
+
+    fn needs(&self) -> Vec<Need> {
+        needs::find(self.relay.is_some() || !relay::on_wayland())
     }
 
     fn held(&self) -> bool {

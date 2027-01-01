@@ -1,5 +1,6 @@
 use crate::desk::{Desk, Screen};
 use crate::menu::{Item, Order};
+use crate::need::Need;
 use pitterpat_core::raster::Canvas;
 use std::time::Duration;
 
@@ -23,6 +24,9 @@ pub trait Stage {
     fn show(&mut self, frame: &Frame) -> Result<(), Failure>;
     fn hide(&mut self);
     fn film(&mut self, _on: bool) {}
+    fn needs(&self) -> Vec<Need> {
+        Vec::new()
+    }
     fn tray(&mut self, items: Vec<Item>, icon: Vec<u32>, side: usize);
     fn orders(&mut self) -> Vec<Order>;
     fn wait(&mut self, time: Duration) -> Result<(), Failure>;

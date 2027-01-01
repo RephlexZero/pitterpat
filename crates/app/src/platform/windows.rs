@@ -150,6 +150,11 @@ pub fn ask(question: &Question) -> Option<bool> {
     }
 }
 
+pub fn tell(text: &str) {
+    let style = MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND | MB_TOPMOST;
+    unsafe { MessageBoxW(null_mut(), wide(text).as_ptr(), wide(APP).as_ptr(), style) };
+}
+
 pub fn browse(page: &str) -> io::Result<()> {
     let (open, page) = (wide("open"), wide(page));
     let done =
@@ -205,6 +210,9 @@ fn set_startup_task(on: bool) -> io::Result<()> {
     }
     if state == StartupTaskState::DisabledByUser {
         browse(STARTUP_PAGE)?;
+        return Err(io::Error::other(
+            "Windows has it turned off. Switch Pitterpat on in the startup settings that just opened",
+        ));
     }
     Err(io::Error::other("it is turned off in the startup settings of Windows"))
 }

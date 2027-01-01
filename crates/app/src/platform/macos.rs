@@ -33,6 +33,15 @@ pub fn ask(question: &Question) -> Option<bool> {
     (chose(question.yes) || chose(question.no)).then(|| chose(question.yes))
 }
 
+pub fn tell(text: &str) {
+    const SHOW: &str =
+        "display dialog (item 1 of argv) with title \"Pitterpat\" buttons {\"OK\"} default button 1";
+    let words = ["-e", "on run argv", "-e", SHOW, "-e", "end run", text];
+    if let Err(e) = std::process::Command::new("osascript").args(words).output() {
+        eprintln!("pitterpat: could not show a message: {e}");
+    }
+}
+
 pub fn open() -> Result<Box<dyn Stage>, Failure> {
     let main = MainThreadMarker::new().ok_or("the pet must start on the main thread")?;
     Ok(Box::new(Mac::open(main)))

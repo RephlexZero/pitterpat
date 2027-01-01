@@ -160,7 +160,7 @@ mod theme {
             if std::fs::read_to_string(&file).ok().as_ref() != Some(&line) {
                 std::fs::create_dir_all(file.parent().unwrap_or(Path::new(".")))?;
                 std::fs::write(file, line)?;
-                eprintln!("pitterpat: COSMIC reads its cursor when you log in, so log out and in to see it");
+                crate::news::tell("To see your new cursor on COSMIC, log out and back in once.".into());
             }
         }
         if choose(&name) { Ok(()) } else { Err(io::Error::other("this desktop did not accept a new cursor")) }

@@ -4,10 +4,12 @@ use super::cosmic::{
 };
 use super::fronts::Fronts;
 use super::mouse::Mice;
+use super::needs;
 use super::relay::{self, Shared};
 use super::tray::Tray;
 use crate::desk::{Desk, Screen};
 use crate::menu::{Item, Order};
+use crate::need::Need;
 use crate::stage::{Failure, Frame, Stage};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::fs::MemfdFlags;
@@ -416,6 +418,10 @@ impl Stage for Wayland {
             Some(r) if r.lock().is_ok_and(|h| h.held().is_some()) => relay::take_click(r),
             _ => own,
         }
+    }
+
+    fn needs(&self) -> Vec<Need> {
+        needs::find(self.relay.is_some() || self.hyprland.is_some() || self.state.globals.captures.is_some())
     }
 
     fn held(&self) -> bool {

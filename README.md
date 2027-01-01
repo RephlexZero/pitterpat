@@ -106,7 +106,7 @@ In this mode the animal keeps going while something is full screen. It stays beh
 | KDE, Hyprland, Sway | yes | yes |
 | Xfce, Cinnamon, MATE | yes | yes |
 
-Hiding from full-screen windows works on all of them. OBS mode is only for Windows.
+When the pet needs something from you first, such as a new login or a permission, it says so on your screen. Hiding from full-screen windows works on all of them. OBS mode is only for Windows.
 
 Wayland hides the cursor from other programs. On GNOME, Pitterpat adds a small shell extension that tells it where the cursor is; on KDE it loads a KWin script and a small effect that notices the main mouse button. On other desktops it uses a transparent layer that passes clicks through.
 

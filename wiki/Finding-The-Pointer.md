@@ -35,7 +35,7 @@ What can't be felt outside GNOME: tapping a touchpad, and natural scrolling, whi
 On Wayland the first source with an answer wins:
 
 1. Hyprland's own socket, asked for `cursorpos`.
-2. `relay.rs`, a D-Bus service that `kwin.js` or `gnome.js` reports to. GNOME needs one logout before it loads its extension. Until then `gnome.rs` shows a notification at every start and puts the extension in GNOME's own list, so the next login switches it on.
+2. `relay.rs`, a D-Bus service that `kwin.js` or `gnome.js` reports to. GNOME needs one logout before it loads its extension. Until then `gnome.rs` shows a notification at every start and puts the extension in GNOME's own list, so the next login switches it on. It also says when GNOME has all extensions switched off, and when an update of ours waits for a login.
 3. The pointer seen by `wayland.rs` itself: cursor capture sessions where the compositor has them.
 
 Most accounts may not read `/dev/input`. `wheel.rs` offers to change that with a `udev` rule that gives whoever sits at the computer the mice and touchpads, and never a device that is also a keyboard. `mouse.rs` watches the folder, so a mouse that is plugged in, wakes up or becomes readable is heard within half a second.

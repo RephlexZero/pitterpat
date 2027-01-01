@@ -507,7 +507,7 @@ mod tests {
         for line in ["speed = 1\n", "protocol = 1\n", "update = none\n", "starts = false\n"] {
             assert!(state.contains(line), "{line} is missing from {state}");
         }
-        assert!(!state.contains("offered") && !state.contains("asked_to_start"));
+        assert!(!state.contains("offered") && !state.contains("asked_to_start") && !state.contains("told"));
         let changed = ask(&link, "POST", "set", &from_ours(&link), "speed = 1.5\nlook = fox.arctic");
         assert!(changed.contains("speed = 1.5\n") && changed.contains("look = fox.arctic."), "{changed}");
         assert_eq!(link.wishes().collect::<Vec<_>>(), [Wish::Change("speed=1.5&look=fox.arctic".into())]);

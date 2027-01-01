@@ -4,6 +4,7 @@ mod autostart;
 mod desk;
 mod link;
 mod menu;
+mod need;
 mod news;
 mod page;
 mod platform;
@@ -185,7 +186,9 @@ fn start() -> Result<(), Failure> {
     }
     #[cfg(windows)]
     news::sweep_up_after_an_update();
-    let mut stage = platform::open()?;
+    let mut stage = platform::open().inspect_err(|e| {
+        platform::tell(&format!("Pitterpat could not start: {e}"));
+    })?;
     let ending = run::run(stage.as_mut())?;
     drop((stage, lock));
     if ending == run::Ending::Restart {

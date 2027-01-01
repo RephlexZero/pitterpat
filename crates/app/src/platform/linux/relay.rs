@@ -105,6 +105,10 @@ pub fn desktop(name: &str) -> bool {
     std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().split(':').any(|d| d.eq_ignore_ascii_case(name))
 }
 
+pub fn on_wayland() -> bool {
+    std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty())
+}
+
 pub fn listen() -> Option<Shared> {
     let kde = desktop("KDE");
     let gnome = desktop("GNOME");
@@ -129,8 +133,10 @@ pub fn listen() -> Option<Shared> {
             std::future::pending::<()>().await;
             Ok::<(), zbus::Error>(())
         });
-        if let Err(e) = served {
-            eprintln!("pitterpat: cannot follow the pointer on this desktop: {e}");
+        if let Err(e) = served
+            && on_wayland()
+        {
+            crate::news::tell(format!("Your pet can't see the cursor on this desktop: {e}."));
         }
     });
     if gnome {
