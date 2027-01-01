@@ -3,7 +3,7 @@
 use crate::desk::{Desk, Screen};
 use crate::menu::{Item, Order};
 use crate::news::Question;
-use crate::stage::{Failure, Frame, Stage};
+use crate::stage::{Failure, Frame, Stage, bgra};
 use pitterpat_core::cursor::Cursor;
 use std::cell::RefCell;
 use std::ffi::{OsString, c_void};
@@ -527,10 +527,6 @@ impl Page<'_> {
     }
 }
 
-fn bgra(p: u32) -> u32 {
-    (p & 0xFF00_FF00) | ((p & 0xFF) << 16) | ((p >> 16) & 0xFF)
-}
-
 fn straight(p: u32) -> u32 {
     let a = p >> 24;
     if a == 0 {
@@ -943,11 +939,6 @@ mod tests {
     fn a_moving_mouse_never_wakes_the_program() {
         assert_eq!(ALL_BUT_RAW_INPUT & QS_RAWINPUT, 0);
         assert_eq!(ALL_BUT_RAW_INPUT | QS_RAWINPUT, QS_ALLINPUT);
-    }
-
-    #[test]
-    fn colours_swap_red_and_blue_and_keep_alpha() {
-        assert_eq!(bgra(0x80_11_22_33), 0x80_33_22_11);
     }
 
     #[test]

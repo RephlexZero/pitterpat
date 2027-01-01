@@ -3,14 +3,19 @@
 use crate::desk::{Desk, Screen};
 use crate::menu::{Item, Order};
 use crate::news::Question;
-use crate::stage::{Failure, Frame, Stage};
+use crate::stage::{Failure, Frame, Stage, bgra};
 use block2::RcBlock;
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::{AnyObject, NSObjectProtocol, ProtocolObject};
 use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::*;
-use objc2_core_graphics::{CGDisplayScreenSize, CGWindowListCopyWindowInfo, CGWindowListOption};
+use objc2_core_foundation::{CFDictionary, CFNumber, CFRetained};
+use objc2_core_graphics::{
+    CGDisplayScreenSize, CGWindowListCopyWindowInfo, CGWindowListOption, kCGColorSpaceSRGB,
+};
 use objc2_foundation::*;
+use objc2_io_surface::*;
+use objc2_quartz_core::{CALayer, CATransaction};
 use std::cell::{Cell, RefCell};
 use std::ptr::NonNull;
 use std::rc::Rc;
@@ -74,7 +79,8 @@ pub struct Mac {
     app: Retained<NSApplication>,
     window: Retained<NSWindow>,
     lookouts: Vec<Retained<NSWindow>>,
-    view: Retained<NSImageView>,
+    layer: Retained<CALayer>,
+    pad: Pad,
     status: Retained<NSStatusItem>,
     picker: Retained<Picker>,
     sound: Option<Retained<NSSound>>,
@@ -95,8 +101,10 @@ impl Mac {
             app.finishLaunching();
             let area = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(1.0, 1.0));
             let window = glass(main, area, NSWindowCollectionBehavior::FullScreenAuxiliary);
-            let view = NSImageView::initWithFrame(NSImageView::alloc(main), area);
-            view.setImageScaling(NSImageScaling::ScaleAxesIndependently);
+            let layer = CALayer::layer();
+            let view = NSView::initWithFrame(NSView::alloc(main), area);
+            view.setLayer(Some(&layer));
+            view.setWantsLayer(true);
             window.setContentView(Some(&view));
             let status = NSStatusBar::systemStatusBar().statusItemWithLength(NSVariableStatusItemLength);
             let awake = NSProcessInfo::processInfo().beginActivityWithOptions_reason(
@@ -108,7 +116,8 @@ impl Mac {
                 app,
                 window,
                 lookouts: Vec::new(),
-                view,
+                layer,
+                pad: Pad::default(),
                 status,
                 picker: Picker::new(main),
                 sound: None,
@@ -245,6 +254,66 @@ fn image(pixels: &[u32], width: usize, height: usize, size: NSSize) -> Option<Re
     Some(image)
 }
 
+const BGRA: i32 = i32::from_be_bytes(*b"BGRA");
+
+struct Sheet(CFRetained<IOSurfaceRef>);
+
+impl Sheet {
+    fn new(width: usize, height: usize) -> Option<Sheet> {
+        let numbers = [width as i32, height as i32, 4, BGRA].map(CFNumber::new_i32);
+        let surface = unsafe {
+            let names = [kIOSurfaceWidth, kIOSurfaceHeight, kIOSurfaceBytesPerElement, kIOSurfacePixelFormat];
+            let details = CFDictionary::from_slices(&names, &numbers.each_ref().map(|n| &**n));
+            IOSurfaceRef::new(details.as_opaque())?
+        };
+        unsafe { surface.set_value(kIOSurfaceColorSpace, kCGColorSpaceSRGB) };
+        Some(Sheet(surface))
+    }
+
+    fn hold<T>(&mut self, work: impl FnOnce(&mut [u32], usize) -> T) -> Option<T> {
+        let across = self.0.bytes_per_row() / size_of::<u32>();
+        let (options, seed) = (IOSurfaceLockOptions::empty(), std::ptr::null_mut());
+        unsafe {
+            if self.0.lock(options, seed) != 0 {
+                return None;
+            }
+            let start = self.0.base_address().cast::<u32>().as_ptr();
+            let done = work(std::slice::from_raw_parts_mut(start, across * self.0.height()), across);
+            self.0.unlock(options, seed);
+            Some(done)
+        }
+    }
+
+    fn paint(&mut self, pixels: &[u32]) -> Option<()> {
+        let width = self.0.width();
+        self.hold(|dots, across| {
+            for (to, from) in dots.chunks_exact_mut(across).zip(pixels.chunks_exact(width)) {
+                to.iter_mut().zip(from).for_each(|(to, from)| *to = bgra(*from));
+            }
+        })
+    }
+}
+
+#[derive(Default)]
+struct Pad(Vec<Sheet>);
+
+impl Pad {
+    const MOST: usize = 4;
+
+    fn blank(&mut self, width: usize, height: usize) -> Option<&mut Sheet> {
+        self.0.retain(|s| (s.0.width(), s.0.height()) == (width, height));
+        let older = self.0.len().saturating_sub(1);
+        let free = self.0[..older].iter().position(|s| !s.0.is_in_use());
+        let sheet = match free {
+            Some(i) => self.0.remove(i),
+            None if self.0.len() < Pad::MOST => Sheet::new(width, height)?,
+            None => self.0.remove(0),
+        };
+        self.0.push(sheet);
+        self.0.last_mut()
+    }
+}
+
 fn notches(content_down: f64, precise: bool) -> f32 {
     const POINTS_PER_NOTCH: f64 = 40.0;
     if precise {
@@ -363,10 +432,14 @@ impl Stage for Mac {
         autoreleasepool(|_| {
             let (w, h) = (f.canvas.width, f.canvas.height);
             let size = NSSize::new(w as f64 / f.screen.density, h as f64 / f.screen.density);
-            let picture = image(&f.canvas.pixels, w, h, size).ok_or("could not make a picture")?;
-            self.view.setImage(Some(&picture));
             let origin = NSPoint::new(f64::from(f.left), self.top - f64::from(f.top) - size.height);
+            let sheet = self.pad.blank(w, h).ok_or("could not make a picture")?;
+            sheet.paint(&f.canvas.pixels).ok_or("could not paint the picture")?;
+            CATransaction::begin();
+            CATransaction::setDisableActions(true);
+            unsafe { self.layer.setContents(Some(sheet.0.as_ref())) };
             self.window.setFrame_display(NSRect::new(origin, size), true);
+            CATransaction::commit();
             if !self.shown {
                 self.window.orderFrontRegardless();
                 self.shown = true;
@@ -434,6 +507,36 @@ impl Stage for Mac {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_sheet_holds_the_picture_whatever_its_width() {
+        for (width, height) in [(1, 1), (7, 5), (320, 301)] {
+            let picture: Vec<u32> = (0..width * height).map(|i| 0xFF00_0000 | i as u32).collect();
+            let mut sheet = Sheet::new(width, height).unwrap();
+            sheet.paint(&picture).unwrap();
+            let same = sheet.hold(|dots, across| {
+                let rows = dots.chunks_exact(across).flat_map(|row| &row[..width]);
+                rows.copied().eq(picture.iter().map(|p| bgra(*p)))
+            });
+            assert_eq!(same, Some(true), "{width} x {height}");
+        }
+    }
+
+    #[test]
+    fn a_sheet_that_may_be_on_screen_is_left_alone() {
+        let mut pad = Pad::default();
+        let mut next = |width| pad.blank(width, 20).unwrap().0.clone();
+        let (first, second) = (next(10), next(10));
+        assert_ne!(first.id(), second.id());
+        assert_eq!(next(10).id(), first.id());
+        second.increment_use_count();
+        assert!(![first.id(), second.id()].contains(&next(10).id()));
+        assert_eq!(next(11).width(), 11);
+        for _ in 0..20 {
+            next(11).increment_use_count();
+        }
+        assert_eq!(pad.0.len(), Pad::MOST);
+    }
 
     #[test]
     fn a_click_of_the_wheel_is_one_notch_however_fast_and_touchpads_scroll_in_parts() {

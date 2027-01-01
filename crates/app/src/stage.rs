@@ -14,6 +14,11 @@ pub struct Frame<'a> {
     pub screen: Screen,
 }
 
+#[cfg(any(windows, target_os = "macos"))]
+pub fn bgra(p: u32) -> u32 {
+    (p & 0xFF00_FF00) | ((p & 0xFF) << 16) | ((p >> 16) & 0xFF)
+}
+
 pub trait Stage {
     fn desk(&mut self) -> Desk;
     fn pointer(&mut self) -> Option<(f64, f64)>;
@@ -27,4 +32,14 @@ pub trait Stage {
     fn orders(&mut self) -> Vec<Order>;
     fn wait(&mut self, time: Duration) -> Result<(), Failure>;
     fn sound(&mut self, wav: Vec<u8>);
+}
+
+#[cfg(all(test, any(windows, target_os = "macos")))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn colours_swap_red_and_blue_and_keep_alpha() {
+        assert_eq!(bgra(0x80_11_22_33), 0x80_33_22_11);
+    }
 }
