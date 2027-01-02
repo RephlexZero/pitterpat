@@ -66,7 +66,7 @@ Every outside package comes from crates.io at an exact version with a checksum. 
 | Linux | `~/.local/bin/pitterpat` | The program |
 | | `~/.config/pitterpat` | Settings, the update script, and on KDE the script that finds the pointer |
 | | `~/.local/share/applications`, `~/.local/share/icons` | Its menu entry and icon, and a cursor theme if you choose one |
-| | `~/.local/share/gnome-shell/extensions` | On GNOME, the extension that finds the pointer |
+| | `~/.local/share/gnome-shell/extensions` | On GNOME, the extension that finds the pointer and keeps the tray menu open |
 | | `~/.local/share/kwin/effects/pitterpat` | On KDE, the effect that notices the main mouse button |
 | | `~/.config/autostart` | One file, only if it starts with the computer |
 | | `~/.config/environment.d` | On COSMIC, one file if you choose a cursor |

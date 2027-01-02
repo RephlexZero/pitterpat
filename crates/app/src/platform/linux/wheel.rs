@@ -16,6 +16,8 @@ const CLOSE: &str = r#"for d in /dev/input/event*; do
   if udevadm info --query=property "$d" | grep -qE '^ID_INPUT_(MOUSE|TOUCHPAD)=1$'; then setfacl -b "$d"; fi
 done"#;
 
+const PKEXEC_WAS_CLOSED: i32 = 126;
+
 pub fn state() -> Option<bool> {
     static HAD_ACCESS: OnceLock<bool> = OnceLock::new();
     let on = Path::new(RULE_FILE).exists();
@@ -32,6 +34,8 @@ pub fn set(on: bool) -> std::io::Result<()> {
         .map_err(|e| Error::new(e.kind(), format!("pkexec did not start: {e}")))?;
     if done.success() {
         Ok(())
+    } else if done.code() == Some(PKEXEC_WAS_CLOSED) {
+        Err(Error::new(ErrorKind::Interrupted, "the password window was closed"))
     } else {
         Err(Error::new(ErrorKind::PermissionDenied, "the change was not allowed or did not work"))
     }

@@ -1,8 +1,10 @@
+use super::needs;
 use super::relay::{self, Heard, Report, Shared};
 use super::tray::Tray;
 use crate::desk::{Desk, Screen};
 use crate::menu::{Item, Order};
-use crate::stage::{Failure, Frame, Stage};
+use crate::need::Need;
+use crate::stage::{Failure, Frame, Patch, Stage};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 use x11rb::connection::{Connection, RequestConnection};
@@ -21,6 +23,7 @@ pub struct X11 {
     window: Window,
     gc: Gcontext,
     size: (u16, u16),
+    drawn: Option<Patch>,
     shown: bool,
     frames: u32,
     bytes: Vec<u8>,
@@ -91,6 +94,7 @@ impl X11 {
             window,
             gc,
             size: (1, 1),
+            drawn: None,
             shown: false,
             frames: 0,
             bytes: Vec::new(),
@@ -240,6 +244,10 @@ impl Stage for X11 {
         std::mem::take(&mut self.pressed)
     }
 
+    fn needs(&self) -> Vec<Need> {
+        needs::find(self.relay.is_some() || !relay::on_wayland())
+    }
+
     fn held(&self) -> bool {
         self.held
     }
@@ -251,15 +259,11 @@ impl Stage for X11 {
 
     fn show(&mut self, f: &Frame) -> Result<(), Failure> {
         let (w, h) = (f.canvas.width as u16, f.canvas.height as u16);
-        self.bytes.clear();
-        self.bytes.extend(f.canvas.pixels.iter().flat_map(|p| {
-            let [r, g, b, a] = p.to_le_bytes();
-            [b, g, r, a]
-        }));
         let mut change = ConfigureWindowAux::new().x(f.left).y(f.top);
         if self.size != (w, h) {
             change = change.width(u32::from(w)).height(u32::from(h));
             self.size = (w, h);
+            self.drawn = None;
         }
         if self.frames.is_multiple_of(30) {
             change = change.stack_mode(StackMode::ABOVE);
@@ -271,17 +275,20 @@ impl Stage for X11 {
             self.listen_to_wheel(true);
             self.shown = true;
         }
-        let rows = (self.conn.maximum_request_bytes() - 64) / (usize::from(w) * 4);
-        for (i, part) in self.bytes.chunks(rows.max(1) * usize::from(w) * 4).enumerate() {
-            let lines = (part.len() / (usize::from(w) * 4)) as u16;
+        let patch = Patch::since(self.drawn, f.canvas);
+        self.drawn = Some(Patch::drawn(f.canvas));
+        patch.bytes(f.canvas, &mut self.bytes);
+        let row = (patch.wide() * 4).max(1);
+        let rows = ((self.conn.maximum_request_bytes() - 64) / row).max(1);
+        for (i, part) in self.bytes.chunks(rows * row).enumerate() {
             self.conn.put_image(
                 ImageFormat::Z_PIXMAP,
                 self.window,
                 self.gc,
-                w,
-                lines,
-                0,
-                (i * rows) as i16,
+                patch.wide() as u16,
+                (part.len() / row) as u16,
+                patch.left as i16,
+                (patch.top + i * rows) as i16,
                 0,
                 32,
                 part,
@@ -293,6 +300,7 @@ impl Stage for X11 {
 
     fn hide(&mut self) {
         let _ = self.conn.unmap_window(self.window);
+        self.drawn = None;
         self.listen_to_wheel(false);
         let _ = self.conn.flush();
         self.shown = false;
