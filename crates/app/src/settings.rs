@@ -20,6 +20,7 @@ pub struct Settings {
     pub obs: bool,
     pub asked_to_start: bool,
     pub offered: Version,
+    pub told: String,
 }
 
 impl Default for Settings {
@@ -38,6 +39,7 @@ impl Default for Settings {
             obs: false,
             asked_to_start: false,
             offered: Version::default(),
+            told: String::new(),
         }
     }
 }
@@ -106,6 +108,7 @@ impl Settings {
                 "obs" => s.obs = switch,
                 "asked_to_start" => s.asked_to_start = switch,
                 "offered" => s.offered = Version::parse(value).unwrap_or_default(),
+                "told" => s.told = value.into(),
                 _ => {}
             }
         }
@@ -127,7 +130,8 @@ impl Settings {
              updates = {}\n\
              obs = {}\n\
              asked_to_start = {}\n\
-             offered = {}\n",
+             offered = {}\n\
+             told = {}\n",
             self.look.code(),
             self.cursor.map_or("off".into(), |c| c.code()),
             self.speed,
@@ -140,7 +144,8 @@ impl Settings {
             self.updates,
             self.obs,
             self.asked_to_start,
-            self.offered
+            self.offered,
+            self.told
         )
     }
 }
@@ -166,6 +171,7 @@ mod tests {
             obs: true,
             asked_to_start: true,
             offered: Version([1, 20, 3]),
+            told: "mouse.tray".into(),
         };
         assert_eq!(Settings::parse(&s.render()), s);
     }

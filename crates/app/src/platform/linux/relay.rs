@@ -1,11 +1,9 @@
-use std::io::Write;
+use super::gnome;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 pub const NAME: &str = "io.github.rephlexzero.Pitterpat";
-const GNOME_ID: &str = "pitterpat@rephlexzero.github.io";
 const KWIN_SCRIPT: &str = include_str!("kwin.js");
-const GNOME_SCRIPT: &str = include_str!("gnome.js");
 const KWIN_FORGETS_ITS_LIST: Duration = Duration::from_secs(25);
 const KWIN_EFFECT: &str = "pitterpat";
 const KWIN_EFFECT_SCRIPT: &str = include_str!("kwin-button.js");
@@ -107,6 +105,10 @@ pub fn desktop(name: &str) -> bool {
     std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().split(':').any(|d| d.eq_ignore_ascii_case(name))
 }
 
+pub fn on_wayland() -> bool {
+    std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty())
+}
+
 pub fn listen() -> Option<Shared> {
     let kde = desktop("KDE");
     let gnome = desktop("GNOME");
@@ -131,26 +133,14 @@ pub fn listen() -> Option<Shared> {
             std::future::pending::<()>().await;
             Ok::<(), zbus::Error>(())
         });
-        if let Err(e) = served {
-            eprintln!("pitterpat: cannot follow the pointer on this desktop: {e}");
+        if let Err(e) = served
+            && on_wayland()
+        {
+            crate::news::tell(format!("Your pet can't see the cursor on this desktop: {e}."));
         }
     });
     if gnome {
-        match install_gnome_extension() {
-            Ok(true) => eprintln!(
-                "pitterpat: added a small GNOME extension so the pet can see your pointer.\n\
-                 Log out and back in once to switch it on."
-            ),
-            Ok(false) => {
-                let _ = std::process::Command::new("gnome-extensions")
-                    .args(["enable", GNOME_ID])
-                    .stdout(std::process::Stdio::null())
-                    .stderr(std::process::Stdio::null())
-                    .spawn()
-                    .map(|mut c| std::thread::spawn(move || c.wait()));
-            }
-            Err(e) => eprintln!("pitterpat: could not add the GNOME extension: {e}"),
-        }
+        gnome::follow(&data());
     }
     Some(shared)
 }
@@ -191,23 +181,6 @@ fn data() -> std::path::PathBuf {
         .map(std::path::PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".local/share")))
         .unwrap_or_default()
-}
-
-fn install_gnome_extension() -> std::io::Result<bool> {
-    let folder = data().join("gnome-shell/extensions").join(GNOME_ID);
-    if std::fs::read_to_string(folder.join("extension.js")).is_ok_and(|t| t == GNOME_SCRIPT) {
-        return Ok(false);
-    }
-    std::fs::create_dir_all(&folder)?;
-    std::fs::write(folder.join("extension.js"), GNOME_SCRIPT)?;
-    let mut meta = std::fs::File::create(folder.join("metadata.json"))?;
-    let versions: Vec<String> = (45..=60).map(|v| format!("\"{v}\"")).collect();
-    writeln!(
-        meta,
-        "{{\"uuid\":\"{GNOME_ID}\",\"name\":\"Pitterpat pointer\",\"description\":\"Tells Pitterpat where the pointer is\",\"shell-version\":[{}],\"url\":\"https://github.com/RephlexZero/pitterpat\"}}",
-        versions.join(",")
-    )?;
-    Ok(true)
 }
 
 #[cfg(test)]

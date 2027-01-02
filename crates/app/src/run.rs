@@ -1,6 +1,7 @@
 use crate::desk::Desk;
 use crate::link::{self, Before, Link, Status, Wish};
 use crate::menu::{self, Order};
+use crate::need;
 use crate::news::{self, News, Update, Wanted};
 use crate::settings::{Settings, folder};
 use crate::stage::{Failure, Frame, Stage};
@@ -19,6 +20,7 @@ const ICON: usize = 32;
 const VISIBLE_PIXELS: f32 = 0.3;
 const HIDDEN_POLL: Duration = Duration::from_millis(500);
 const GOOD_MANNERS: Duration = Duration::from_secs(20);
+const NEEDS_AGAIN: Duration = Duration::from_secs(3600);
 
 pub fn quit_file() -> std::path::PathBuf {
     folder().join("quit")
@@ -66,6 +68,7 @@ pub fn run(stage: &mut dyn Stage) -> Result<Ending, Failure> {
     let mut next = last;
     let mut chores = last;
     let ask_at = last + GOOD_MANNERS;
+    let mut tell_at = ask_at;
     let mut shown: Option<Picture> = None;
     let mut feels = wheel::state();
 
@@ -99,7 +102,7 @@ pub fn run(stage: &mut dyn Stage) -> Result<Ending, Failure> {
                 Order::Film(on) => fresh.obs = on,
                 Order::StartWithComputer(on) => {
                     if let Err(e) = autostart::set(on) {
-                        eprintln!("pitterpat: could not change start with computer: {e}");
+                        news::tell(format!("I could not change whether I start with your computer: {e}."));
                     }
                     changed = true;
                 }
@@ -185,6 +188,18 @@ pub fn run(stage: &mut dyn Stage) -> Result<Ending, Failure> {
                     eprintln!("pitterpat: could not save settings: {e}");
                 }
                 seen = Settings::changed_at();
+            } else if now >= tell_at {
+                tell_at = now + NEEDS_AGAIN;
+                for need in need::untold(&stage.needs(), &settings.told) {
+                    news::tell(need.text.into());
+                    fresh.told = need::remember(&fresh.told, need);
+                }
+                if fresh.told != settings.told {
+                    if let Err(e) = fresh.save() {
+                        eprintln!("pitterpat: could not save settings: {e}");
+                    }
+                    seen = Settings::changed_at();
+                }
             }
         }
         if fresh != settings {
@@ -291,10 +306,11 @@ pub fn run(stage: &mut dyn Stage) -> Result<Ending, Failure> {
 }
 
 fn feel(on: bool) {
-    std::thread::spawn(move || {
-        if let Err(e) = wheel::set(on) {
-            eprintln!("pitterpat: could not change who may read the mouse: {e}");
+    std::thread::spawn(move || match wheel::set(on) {
+        Err(e) if e.kind() != std::io::ErrorKind::Interrupted => {
+            news::tell(format!("I could not change whether I feel clicks and scrolling: {e}."));
         }
+        _ => {}
     });
 }
 

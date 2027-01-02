@@ -238,6 +238,11 @@ fn home() -> PathBuf {
         .unwrap_or_default()
 }
 
+pub fn tell(text: String) {
+    eprintln!("pitterpat: {text}");
+    std::thread::spawn(move || platform::tell(&text));
+}
+
 pub fn from_store() -> bool {
     #[cfg(windows)]
     return platform::from_store();

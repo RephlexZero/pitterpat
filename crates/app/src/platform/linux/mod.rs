@@ -1,7 +1,9 @@
 mod ask;
 mod cosmic;
 mod fronts;
+mod gnome;
 mod mouse;
+mod needs;
 mod relay;
 mod tray;
 mod wayland;
@@ -12,7 +14,7 @@ use crate::stage::{Failure, Stage};
 use std::io::Write;
 use std::process::{Command, Stdio};
 
-pub use ask::ask;
+pub use ask::{ask, tell};
 
 pub fn prepare_console() {}
 
