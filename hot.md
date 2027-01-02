@@ -1,6 +1,6 @@
 # Hot: what's in progress
 
-As of 2027-01-01 (log.md to 2027-01-01).
+As of 2027-01-02 (log.md to 2027-01-01).
 
 ## In progress
 
@@ -20,7 +20,7 @@ Version 0.7.2 fixes KDE under Wayland: clicks and the cursor setting did nothing
 
 Version 0.10.0 adds a distance from the cursor in millimetres (issue 31), puts the animals in seven groups in the tray menu (issue 30), feels scrolling on GNOME, KDE and COSMIC (issue 29) and shows the jellyfish's backpack. Scrolling still has to be tried with a real touchpad and on somebody's real KDE and COSMIC.
 
-Next version: the animal is drawn faster, and only what changed goes to the screen.
+Version 0.11.0 draws the animal faster and sends only what changed to the screen (pull request 33 and our work on it), says on screen whatever the animal needs from you first, and keeps the GNOME tray menu open after a choice. Most of the new messages, and more than one screen, still have to be seen on a real desktop.
 
 ## Next, in order
 
